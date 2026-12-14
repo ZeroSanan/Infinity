@@ -1490,7 +1490,7 @@
   .mv-stale { display:inline-block; margin-left:4px; padding:1px 6px; border-radius:99px; background:var(--orange-bg); color:var(--orange); font-size:9px; font-weight:700; letter-spacing:.4px; text-transform:uppercase; }
   .mv-side-seg { display:none; width:100%; margin-bottom:12px; }
   .mv-side-seg button { flex:1; padding:8px; font-size:13px; }
-  .mv-grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  .mv-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:16px; }
   .mv-card { padding:16px 0 8px; }
   .mv-card-title { display:flex; align-items:center; gap:8px; padding:0 16px 10px; font-size:14px; font-weight:700; }
   .mv-card-title .mv-dot { width:8px; height:8px; border-radius:50%; }
@@ -1542,6 +1542,85 @@
     .mv-vol-sub { display:block; }
     .mv-quote { display:none; }
     .mv-pill { min-width:68px; padding:6px 8px; }
+  }
+
+  /* ── Movers × Price Action: setup chips, filter, detail panel ── */
+  .mv-tools { display:flex; align-items:center; gap:8px; margin-bottom:12px; }
+  .mv-tools .mv-side-seg { margin-bottom:0; flex:1; }
+  .mv-filter { margin-left:auto; flex-shrink:0; padding:6px 12px; border-radius:99px; border:1px solid var(--border2); background:var(--surface);
+    color:var(--text2); font-size:12px; font-weight:600; cursor:pointer; white-space:nowrap; transition:all .15s; }
+  .mv-filter[aria-pressed="true"] { background:var(--blue); border-color:var(--blue); color:#fff; }
+  .mv-table td.mv-c-setup { text-align:left; width:1%; }
+  .mv-setup { display:flex; flex-direction:column; align-items:flex-start; gap:3px; }
+  .mv-setup-m { display:none; margin-top:4px; }
+  .mvs-chip { display:inline-block; padding:2px 7px; border-radius:6px; font-size:11px; font-weight:600; line-height:16px; white-space:nowrap; border:1px solid transparent; }
+  .mvs-chip.mvs-active.mvs-bull { background:#1f9d42; color:#fff; }
+  .mvs-chip.mvs-active.mvs-bear { background:#d70015; color:#fff; }
+  .mvs-chip.mvs-armed.mvs-bull  { background:var(--green-bg); color:#1d8a3b; border-color:rgba(52,199,89,.35); }
+  .mvs-chip.mvs-armed.mvs-bear  { background:var(--red-bg); color:#c41f1f; border-color:rgba(255,59,48,.30); }
+  .mvs-chip.mvs-wait   { background:var(--orange-bg); color:#a05c00; }
+  .mvs-chip.mvs-blocked{ background:rgba(142,142,147,.12); color:var(--muted); }
+  .mvs-na { color:var(--muted); font-size:12px; }
+  .mvs-skel { display:block; width:78px; height:16px; border-radius:6px; background:linear-gradient(90deg, var(--surface2) 25%, var(--border2) 50%, var(--surface2) 75%); background-size:200% 100%; animation:mvShimmer 1.2s linear infinite; }
+  .mv-table tr.mv-open { background:var(--surface2); }
+  .mv-table tr.mv-open td { border-bottom-color:transparent; }
+  .mv-table tbody tr.mv-detail-row { cursor:default; background:transparent !important; }
+  .mv-table tr.mv-detail-row > td { padding:0 !important; text-align:left; white-space:normal; height:auto; }
+  .mv-filter-empty { display:block; }
+  /* width:0 + min-width:100% keeps the panel's contents from widening the table */
+  .mvd { width:0; min-width:100%; box-sizing:border-box; padding:12px 16px 16px; background:var(--surface2); border-bottom:1px solid var(--border); font-size:12px; color:var(--text2); }
+  .mvd-top { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; margin-bottom:10px; }
+  .mvd-states { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+  .mvd-states .ms-pill { padding:3px 9px; }
+  .mvd-lbl { font-size:10px; font-weight:700; letter-spacing:.5px; color:var(--muted); text-transform:uppercase; }
+  .mvd-actions { display:flex; align-items:center; gap:8px; margin-left:auto; }
+  .mvd-actions .mv-seg button { padding:5px 12px; }
+  .mvd-btn { padding:6px 12px; border-radius:var(--radius-sm); border:1px solid var(--border2); background:var(--surface); color:var(--blue); font-size:12px; font-weight:600; cursor:pointer; white-space:nowrap; }
+  .mvd-chart { background:var(--surface); border-radius:var(--radius-sm); border:1px solid var(--border); overflow:hidden; }
+  .mvd-chart svg { display:block; width:100%; }
+  .mvd-svg text { font-family:inherit; font-size:10px; fill:var(--muted); }
+  .mvd-svg .ax { font-variant-numeric:tabular-nums; }
+  .mvd-svg .lbl-up { fill:#1d8a3b; } .mvd-svg .lbl-dn { fill:#c41f1f; }
+  .mvd-svg .d1 { font-weight:800; font-size:11px; }
+  .mvd-legend { margin:6px 2px 12px; font-size:11px; color:var(--muted); }
+  .mvd-legend i { display:inline-block; width:14px; height:0; vertical-align:middle; margin:0 4px 0 10px; border-top:2px solid; }
+  .mvd-legend i:first-child { margin-left:0; }
+  .mvd-cards { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .mvd-card { background:var(--surface); border:1.5px solid var(--border); border-radius:var(--radius-sm); padding:10px 12px; cursor:pointer; min-width:0; }
+  .mvd-card.sel { border-color:var(--blue); }
+  .mvd-card-h { display:flex; align-items:center; gap:8px; font-weight:700; color:var(--text); font-size:13px; }
+  .mvd-note { margin:6px 0 8px; color:var(--text2); line-height:1.4; }
+  .mvd-kv { display:grid; grid-template-columns:auto 1fr; gap:3px 12px; font-variant-numeric:tabular-nums; }
+  .mvd-kv span:nth-child(odd) { color:var(--muted); }
+  .mvd-kv span:nth-child(even) { color:var(--text); }
+  .mvd-kv small { color:var(--muted); }
+  .mvd-ok { color:#1d8a3b; font-weight:600; } .mvd-bad { color:#c41f1f; font-weight:600; }
+  .mvd-hist { margin-top:10px; padding:10px 12px; background:var(--surface); border-radius:var(--radius-sm); border:1px solid var(--border); line-height:1.45; }
+  .mvd-hist b { color:var(--text); }
+  .mvd-hist small { display:block; color:var(--muted); margin-top:2px; }
+  .mvd-msg { padding:14px; background:var(--surface); border-radius:var(--radius-sm); border:1px solid var(--border); }
+  .mvd-skel { height:240px; border-radius:var(--radius-sm); background:linear-gradient(90deg, var(--surface) 25%, var(--border) 50%, var(--surface) 75%); background-size:200% 100%; animation:mvShimmer 1.2s linear infinite; }
+  /* Two tables side by side with the Setup column: tighten so it fits the card */
+  .mv-grid .mv-card { min-width:0; container:mvcard / inline-size; }
+  @media (min-width: 861px) and (max-width: 1440px) {
+    .mv-table th, .mv-table td { padding-left:5px; padding-right:5px; }
+    .mv-range { width:48px; }
+    .mv-table th:first-child, .mv-table td:first-child { padding-left:12px; }
+    .mv-table th:last-child,  .mv-table td:last-child  { padding-right:12px; }
+  }
+  /* Narrow cards (two tables side by side on small laptops): drop columns, keep Setup */
+  @container mvcard (max-width: 545px) { .mv-table .mv-c-range { display:none; } }
+  @container mvcard (max-width: 470px) { .mv-table .mv-c-vol { display:none; } }
+  @container mvcard (max-width: 415px) { .mv-table .mv-c-rank { display:none; } }
+  @media (max-width: 860px) {
+    .mv-filter { margin-left:0; }
+  }
+  @media (max-width: 600px) {
+    .mv-table .mv-c-setup { display:none; }
+    .mv-setup-m { display:block; }
+    .mvd { padding:10px 12px 14px; }
+    .mvd-actions { margin-left:0; width:100%; justify-content:space-between; }
+    .mvd-cards { grid-template-columns:1fr; }
   }
 
   /* ── Movers → History ── */
@@ -2312,16 +2391,24 @@
     </div>
     <div class="mv-pop" id="mv-info" hidden>
       <div data-for="live">Top 24h gainers and losers on Binance. USDT pairs only — stablecoins, leveraged tokens and tokenized stocks/ETFs are excluded.
-        Range bar = where the price sits between its 24h low and high. <strong>TRACKED</strong> = a coin on the Signals tab. Tap a row to open it on Binance.</div>
+        Range bar = where the price sits between its 24h low and high. <strong>TRACKED</strong> = a coin on the Signals tab.
+        <br><strong>Setup</strong> = what the Price Action Model says could happen next, per side (4H candles, Daily trend):
+        <em>signal</em> = a setup passed every gate on one of the last 2 candles · <em>armed</em> = price is in an entry area, waiting for a 4H trigger ·
+        <em>% away</em> = trend agrees, price must pull back this far into an area · <em>blocked</em> = the Daily trend points the other way.
+        Tap a row for the chart, both scenarios and what happened after similar moves.</div>
       <div data-for="history" hidden><strong>Mover Events</strong>: every 24h move ≥ the threshold, and the price 1h → 7d later.
         <strong>Reversed</strong> = price at the horizon moved against the original move (a gainer below, a loser above its detection price).
         Max ↑ / ↓ = highest high / lowest low before the horizon. Backfilled events only cover pairs listed today — delisted coins are missing (survivorship bias).</div>
     </div>
 
     <div id="mv-live">
-      <div class="mv-seg mv-side-seg" id="mv-side-seg" role="group" aria-label="Show">
-        <button class="active" data-side="gain" onclick="mvSetSide('gain')">Gainers</button>
-        <button data-side="lose" onclick="mvSetSide('lose')">Losers</button>
+      <div class="mv-tools">
+        <div class="mv-seg mv-side-seg" id="mv-side-seg" role="group" aria-label="Show">
+          <button class="active" data-side="gain" onclick="mvSetSide('gain')">Gainers</button>
+          <button data-side="lose" onclick="mvSetSide('lose')">Losers</button>
+        </div>
+        <button class="mv-filter" id="mv-filter" aria-pressed="false" onclick="mvSetSetupsOnly(!mvSetupsOnly)"
+                title="Show only coins with an active or armed Price Action setup">Setups only</button>
       </div>
       <div id="mv-body"></div>
     </div><!-- /mv-live -->
@@ -3667,6 +3754,12 @@ let mvhHorizon    = '24h';                // horizon shown in the bucket tables
 let mvhSeq        = 0;
 let mvhLast       = null;                 // {stats, events}
 let mvhLoadedAt   = 0;
+let mvSetupsOnly  = false;                // "Setups only" filter (saved)
+const MV_H4       = 4 * 3600e3;
+const mvPam       = { spot: {}, futures: {} };   // market -> symbol -> {d, at}: compact PAM read
+const mvDetail    = {};                   // "market|symbol|bucket" -> {d, at}: detail panel data
+let mvOpen        = null;                 // open detail panel: {sym, market, row, side, url, change, base, d}
+let mvDetailSeq   = 0;
 
 const mvKey = () => `${mvMarket}|${mvMinVol}`;
 
@@ -3674,7 +3767,8 @@ const mvKey = () => `${mvMarket}|${mvMinVol}`;
 function mvSavePrefs(){
   try {
     localStorage.setItem(MV_PREFS_KEY, JSON.stringify({
-      market: mvMarket, minVol: mvMinVol, side: mvSide, view: mvView, hist: mvhF, horizon: mvhHorizon }));
+      market: mvMarket, minVol: mvMinVol, side: mvSide, view: mvView, hist: mvhF, horizon: mvhHorizon,
+      setupsOnly: mvSetupsOnly }));
   } catch (e) {}
 }
 function mvLoadPrefs(){
@@ -3692,12 +3786,14 @@ function mvLoadPrefs(){
     }
   }
   if (['1h','4h','24h','3d','7d'].includes(p.horizon)) mvhHorizon = p.horizon;
+  if (typeof p.setupsOnly === 'boolean') mvSetupsOnly = p.setupsOnly;
 }
 function mvSyncControls(){
   document.getElementById('mv-market-sel').value = mvMarket;
   document.getElementById('mv-vol-sel').value = String(mvMinVol);
   document.querySelectorAll('#mv-view-seg button').forEach(b => b.classList.toggle('active', b.dataset.view === mvView));
   document.querySelectorAll('#mv-side-seg button').forEach(b => b.classList.toggle('active', b.dataset.side === mvSide));
+  document.getElementById('mv-filter').setAttribute('aria-pressed', String(mvSetupsOnly));
   document.querySelectorAll('#mv-history [data-mvh]').forEach(seg =>
     seg.querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.v === mvhF[seg.dataset.mvh])));
   const live = mvView === 'live';
@@ -3751,19 +3847,23 @@ function mvRows(rows, side){
     const range = pos == null ? '<span style="color:var(--muted)">—</span>'
       : `<span class="mv-range" title="24h low ${esc(mvFmtPrice(r.low))} · high ${esc(mvFmtPrice(r.high))} · at ${pos}% of range"><i style="left:${pos}%"></i></span>`;
     return `<tr class="${tracked ? 'mv-tracked' : ''}" tabindex="0" data-url="${esc(mvPairUrl(r.base))}"
-              title="Open ${esc(r.base)}/USDT on Binance">
+              data-sym="${esc(r.symbol)}" data-base="${esc(r.base)}" data-change="${r.change_pct}" aria-expanded="false"
+              title="Show the price-action chart for ${esc(r.base)}">
       <td class="mv-c-rank">${i + 1}</td>
       <td class="mv-l"><span class="mv-coin">${esc(r.base)}</span><span class="mv-quote">/USDT</span>${tracked ? '<span class="mv-badge">TRACKED</span>' : ''}
-        <span class="mv-vol-sub">Vol ${mvFmtVol(r.quote_volume)}</span></td>
+        <span class="mv-vol-sub">Vol ${mvFmtVol(r.quote_volume)}</span><span class="mv-setup-m">${mvSetupSkel(true)}</span></td>
       <td>${mvFmtPrice(r.last_price)}</td>
       <td><span class="mv-pill ${r.change_pct > 0 ? 'up' : 'down'}">${mvFmtPct(r.change_pct)}</span></td>
       <td class="mv-c-vol">${mvFmtVol(r.quote_volume)}</td>
       <td class="mv-c-range">${range}</td>
+      <td class="mv-c-setup">${mvSetupSkel(false)}</td>
     </tr>`;
   }).join('');
   return `<div class="mv-scroll"><table class="mv-table">
-    <thead><tr><th class="mv-c-rank">#</th><th class="mv-l">Coin</th><th>Price</th><th>24h %</th><th class="mv-c-vol">Volume</th><th class="mv-c-range">24h Range</th></tr></thead>
-    <tbody>${body}</tbody></table></div>`;
+    <thead><tr><th class="mv-c-rank">#</th><th class="mv-l">Coin</th><th>Price</th><th>24h %</th><th class="mv-c-vol">Volume</th><th class="mv-c-range">24h Range</th><th class="mv-l mv-c-setup">Setup</th></tr></thead>
+    <tbody>${body}</tbody></table></div>
+    <div class="mv-empty mv-filter-empty" hidden>No active or armed setups among these ${side === 'gain' ? 'gainers' : 'losers'}.
+      <button class="mvd-btn" style="margin-left:6px" onclick="mvSetSetupsOnly(false)">Show all</button></div>`;
 }
 
 function mvCard(side, inner){
@@ -3775,16 +3875,20 @@ function mvRenderData(data){
   document.getElementById('mv-body').innerHTML =
     `<div class="mv-grid" data-side="${mvSide}">${mvCard('gain', mvRows(data.gainers || [], 'gain'))}${mvCard('lose', mvRows(data.losers || [], 'lose'))}</div>`;
   mvUpdateLabel();
+  mvReattachDetail();
+  mvPamFill();
 }
 
 function mvRenderSkeleton(){
-  const row = '<tr><td colspan="6" style="padding:14px 16px"><div class="mv-skel"></div></td></tr>';
+  mvCloseDetail();
+  const row = '<tr><td colspan="7" style="padding:14px 16px"><div class="mv-skel"></div></td></tr>';
   const skel = `<table class="mv-table"><tbody style="pointer-events:none">${row.repeat(8)}</tbody></table>`;
   document.getElementById('mv-body').innerHTML = `<div class="mv-grid" data-side="${mvSide}">${mvCard('gain', skel)}${mvCard('lose', skel)}</div>`;
   document.getElementById('mv-updated').textContent = 'Loading…';
 }
 
 function mvRenderError(msg){
+  mvCloseDetail();
   document.getElementById('mv-body').innerHTML =
     `<div class="card mv-error"><strong>Couldn't load Binance movers</strong>
       <p>${esc(msg || 'Unknown error')}</p>
@@ -3863,15 +3967,375 @@ function mvStart(){
 }
 function mvStop(){ if (mvTimer) { clearInterval(mvTimer); mvTimer = null; } mvTick = 0; }
 
-// ── Click / keyboard on a mover row → open on Binance ──
+// ── Movers × Price Action: setup chips, "Setups only", detail panel ──────────
+const MV_STATE = { BULL: ['Bull', 'green'], BULL_PENDING: ['Bull pending', 'yellow'], RANGE: ['Range', 'grey'],
+                   BEAR_PENDING: ['Bear pending', 'yellow'], BEAR: ['Bear', 'red'] };
+
+// Fresh until a 4H candle has closed since the fetch (+2 min for the server).
+// Per-symbol errors retry after 5 min.
+function mvPamFresh(entry){
+  if (!entry) return false;
+  const now = Date.now(), st = entry.d && entry.d.status;
+  if (st !== 'ok' && st !== 'insufficient_history') return now - entry.at < 5 * 60e3;
+  return Math.floor((now - 120e3) / MV_H4) === Math.floor((entry.at - 120e3) / MV_H4);
+}
+
+function mvSetupSkel(mobile){ return mobile ? '<span class="mvs-skel"></span>' : '<div class="mv-setup"><span class="mvs-skel"></span><span class="mvs-skel"></span></div>'; }
+
+function mvChipTitle(side, s, daily){
+  const B = side === 'bull' ? 'Bull' : 'Bear';
+  const parts = [`Daily ${daily || '—'}`];
+  if (s.R != null) parts.push(`R ${fmt(s.R, 1)}${s.viable ? ' — passes' : ' — fails a gate'}`);
+  return `${B}: ${s.status.toLowerCase()} · ${parts.join(' · ')}`;
+}
+function mvChip(side, s, daily){
+  const B = side === 'bull' ? 'Bull' : 'Bear';
+  const t = esc(mvChipTitle(side, s, daily));
+  switch (s.status) {
+    case 'ACTIVE':  return `<span class="mvs-chip mvs-active mvs-${side}" title="${t}">${B} signal</span>`;
+    case 'ARMED':   return `<span class="mvs-chip mvs-armed mvs-${side}" title="${t}">${B} armed</span>`;
+    case 'WAITING': return `<span class="mvs-chip mvs-wait" title="${t}">${B} ${s.distance_pct != null ? fmt(s.distance_pct, 1) + '% away' : 'waiting'}</span>`;
+    default:        return `<span class="mvs-chip mvs-blocked" title="${t}">${B} blocked</span>`;
+  }
+}
+// -> {full, mobile, setup}: desktop cell, phone chip, whether either side is ACTIVE/ARMED (null = unknown)
+function mvSetupHtml(entry){
+  if (!entry) return { full: mvSetupSkel(false), mobile: mvSetupSkel(true), setup: null };
+  const d = entry.d;
+  if (d.status === 'insufficient_history') {
+    const c = `<span class="mvs-chip mvs-blocked" title="${esc(d.message || 'Too little 4H history')}">New listing</span>`;
+    return { full: c, mobile: c, setup: false };
+  }
+  if (d.status !== 'ok') {
+    const c = `<span class="mvs-na" title="${esc(d.message || 'Price action unavailable')}">—</span>`;
+    return { full: c, mobile: '', setup: false };
+  }
+  const full = `<div class="mv-setup">${mvChip('bull', d.bull, d.daily_state)}${mvChip('bear', d.bear, d.daily_state)}</div>`;
+  const mobile = d.lead ? mvChip(d.lead, d[d.lead], d.daily_state)
+                        : '<span class="mvs-chip mvs-blocked" title="Both sides blocked by the Daily trend">No setup</span>';
+  const live = s => s && (s.status === 'ACTIVE' || s.status === 'ARMED');
+  return { full, mobile, setup: live(d.bull) || live(d.bear) };
+}
+
+function mvPamPaint(market){
+  if (market !== mvShownMarket()) return;
+  const cache = mvPam[market];
+  document.querySelectorAll('#mv-body tr[data-sym]').forEach(tr => {
+    const h = mvSetupHtml(cache[tr.dataset.sym]);
+    const cell = tr.querySelector('.mv-c-setup'), m = tr.querySelector('.mv-setup-m');
+    if (cell && cell.innerHTML !== h.full) cell.innerHTML = h.full;
+    if (m && m.innerHTML !== h.mobile) m.innerHTML = h.mobile;
+    const hide = mvSetupsOnly && h.setup === false;
+    if (tr.hidden !== hide) tr.hidden = hide;
+    if (hide && mvOpen && mvOpen.row.previousElementSibling === tr) mvCloseDetail();
+  });
+  document.querySelectorAll('#mv-body .mv-card').forEach(card => {
+    const rows = [...card.querySelectorAll('tr[data-sym]')];
+    const empty = card.querySelector('.mv-filter-empty');
+    const table = card.querySelector('.mv-scroll');
+    const none = mvSetupsOnly && rows.length > 0 && rows.every(r => r.hidden);
+    if (empty) empty.hidden = !none;
+    if (table) table.hidden = none;
+  });
+}
+
+async function mvPamFill(){
+  const market = mvShownMarket(), cache = mvPam[market];
+  const syms = [...new Set([...document.querySelectorAll('#mv-body tr[data-sym]')].map(r => r.dataset.sym))];
+  mvPamPaint(market);
+  const need = syms.filter(s => !mvPamFresh(cache[s])).slice(0, 50);
+  if (!need.length) return;
+  try {
+    const d = await api(`/api/movers/pam?market=${market}&symbols=${need.map(encodeURIComponent).join(',')}`);
+    const now = Date.now();
+    for (const s of need) if (d && d[s]) cache[s] = { d: d[s], at: now };
+  } catch (e) {
+    const now = Date.now();
+    for (const s of need) if (!cache[s]) cache[s] = { d: { status: 'error', message: e.message }, at: now };
+  }
+  mvPamPaint(market);
+}
+
+function mvSetSetupsOnly(on){
+  mvSetupsOnly = !!on; mvSavePrefs(); mvSyncControls();
+  mvPamPaint(mvShownMarket());
+}
+
+// ── Detail panel (in-flow under the row; one at a time) ──
+function mvBucketKey(change){ const a = Math.abs(change); return (change >= 0 ? '+' : '-') + (a < 25 ? 0 : a < 40 ? 1 : a < 60 ? 2 : 3); }
+
+function mvCloseDetail(focusRow){
+  if (!mvOpen) return;
+  const o = mvOpen; mvOpen = null;
+  const prev = o.row.previousElementSibling;
+  o.row.remove();
+  if (prev && prev.matches('tr[data-sym]')) { prev.classList.remove('mv-open'); prev.setAttribute('aria-expanded', 'false'); if (focusRow) prev.focus(); }
+}
+
+function mvToggleDetail(tr){
+  const sym = tr.dataset.sym, market = mvShownMarket();
+  if (mvOpen && mvOpen.sym === sym && mvOpen.market === market && mvOpen.row.previousElementSibling === tr) { mvCloseDetail(true); return; }
+  mvCloseDetail();
+  const row = document.createElement('tr');
+  row.className = 'mv-detail-row';
+  row.innerHTML = '<td colspan="7"><div class="mvd" role="region" aria-label="Price action detail"></div></td>';
+  tr.after(row);
+  tr.classList.add('mv-open'); tr.setAttribute('aria-expanded', 'true');
+  mvOpen = { sym, market, row, side: null, url: tr.dataset.url, change: Number(tr.dataset.change), base: tr.dataset.base, d: null };
+  mvDetailLoad();
+}
+
+// After the 60 s refresh rebuilds the tables, put the open panel back under its row.
+function mvReattachDetail(){
+  if (!mvOpen) return;
+  const tr = mvOpen.market === mvShownMarket() &&
+             [...document.querySelectorAll('#mv-body tr[data-sym]')].find(r => r.dataset.sym === mvOpen.sym);
+  if (!tr || tr.hidden) { mvOpen = null; return; }
+  tr.after(mvOpen.row);
+  tr.classList.add('mv-open'); tr.setAttribute('aria-expanded', 'true');
+}
+
+async function mvDetailLoad(){
+  const o = mvOpen; if (!o) return;
+  const box = o.row.querySelector('.mvd');
+  const key = `${o.market}|${o.sym}|${mvBucketKey(o.change)}`;
+  const c = mvDetail[key];
+  if (c && mvPamFresh(c)) { o.d = c.d; mvDetailRender(); return; }
+  box.innerHTML = `<div class="mvd-top"><span class="mvd-lbl">${esc(o.base)} · loading price action…</span>${mvDetailActions(o, null)}</div><div class="mvd-skel"></div>`;
+  const seq = ++mvDetailSeq;
+  let d;
+  try { d = await api(`/api/movers/pam/${encodeURIComponent(o.sym)}?market=${o.market}&change_pct=${o.change}`); }
+  catch (e) { d = { status: 'error', message: e.message, history: null }; }
+  if (seq !== mvDetailSeq || mvOpen !== o) return;
+  if (d.status === 'ok' || d.status === 'insufficient_history') mvDetail[key] = { d, at: Date.now() };
+  o.d = d;
+  mvDetailRender();
+}
+
+function mvDetailActions(o, d){
+  const ok = d && d.status === 'ok';
+  const side = o.side || (ok && d.chart.scenarios.lead) || 'bull';
+  const seg = ok ? `<div class="mv-seg" role="group" aria-label="Scenario lines">
+      <button class="${side === 'bull' ? 'active' : ''}" onclick="mvDetailSide('bull')">Bull</button>
+      <button class="${side === 'bear' ? 'active' : ''}" onclick="mvDetailSide('bear')">Bear</button></div>` : '';
+  return `<div class="mvd-actions">${seg}<button class="mvd-btn" onclick="window.open(${esc(JSON.stringify(o.url))}, '_blank', 'noopener')">Open on Binance ↗</button></div>`;
+}
+
+function mvDetailSide(side){ if (!mvOpen) return; mvOpen.side = side; mvDetailRender(); }
+
+function mvStatePill(st){ const [t, c] = MV_STATE[st] || [st || '—', 'grey']; return `<span class="ms-pill ${c}">${esc(t)}</span>`; }
+
+function mvDetailRender(){
+  const o = mvOpen; if (!o || !o.d) return;
+  const d = o.d, box = o.row.querySelector('.mvd');
+  if (d.status !== 'ok') {
+    const msg = d.status === 'insufficient_history'
+      ? `<b>New listing.</b> Only ${d.candles} closed 4H candles so far; the Price Action Model needs 60.`
+      : `<b>Price action unavailable.</b> ${esc(d.message || 'Unknown error')} <button class="mvd-btn" style="margin-left:6px" onclick="mvDetailLoad()">Retry</button>`;
+    box.innerHTML = `<div class="mvd-top"><span class="mvd-lbl">${esc(o.base)}</span>${mvDetailActions(o, d)}</div>
+      <div class="mvd-msg">${msg}</div>${mvHistoryHtml(d.history, o.change)}`;
+    return;
+  }
+  const c = d.chart, side = o.side || c.scenarios.lead || 'bull';
+  const close = new Date(d.last_candle_close);
+  const closeTxt = close.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'UTC' }) + ' UTC';
+  box.innerHTML =
+    `<div class="mvd-top">
+       <div class="mvd-states"><span class="mvd-lbl">Daily</span>${mvStatePill(c.daily_state)}<span class="mvd-lbl" style="margin-left:4px">4H</span>${mvStatePill(c.h4_state)}
+         <span class="mvd-lbl" style="margin-left:4px;text-transform:none;letter-spacing:0;font-weight:500">Last 4H close ${esc(closeTxt)}</span></div>
+       ${mvDetailActions(o, d)}
+     </div>
+     <div class="mvd-chart"></div>
+     <div class="mvd-legend"><i style="border-color:var(--blue);border-top-style:dashed"></i>Entry / trigger<i style="border-color:#d70015"></i>Stop<i style="border-color:#1f9d42"></i>Target<i style="border-color:#a05c00;border-top-style:dashed"></i>Flip level<i style="border-color:var(--muted);border-top-style:dotted"></i>BOS / CHoCH</div>
+     <div class="mvd-cards">${mvScenarioCard('bull', c.scenarios.bull, side)}${mvScenarioCard('bear', c.scenarios.bear, side)}</div>
+     ${mvHistoryHtml(d.history, o.change)}`;
+  const holder = box.querySelector('.mvd-chart');
+  holder.innerHTML = mvChartSvg(c, side, holder.clientWidth || 600);
+}
+
+function mvPctTxt(v, d = 1){ return v == null ? '—' : fmt(v, d) + '%'; }
+function mvFailText(s){
+  if (s.stop_pct != null && (s.stop_pct < 2 || s.stop_pct > 5)) return `stop ${fmt(s.stop_pct, 1)}% (needs 2–5%)`;
+  if (s.R == null) return 'no target';
+  if (s.R < 3) return 'needs ≥ 3R';
+  return 'fails a gate';
+}
+function mvScenarioCard(side, s, sel){
+  const B = side === 'bull' ? 'Bull' : 'Bear';
+  const P = mvFmtPrice, kv = [];
+  const note = s.note ? s.note.charAt(0).toUpperCase() + s.note.slice(1) + '.' : '';
+  if (s.status === 'BLOCKED') {
+    if (s.flip_level != null && s.price) {
+      const dist = (s.flip_level - s.price) / s.price * 100;
+      kv.push(['Flip level', `${P(s.flip_level)} <small>(${mvFmtPct(dist)} from price)</small>`]);
+    }
+  } else {
+    if (s.area) kv.push(['Area', `${P(s.area.lo)}–${P(s.area.hi)} <small>${esc(s.area.source)}</small>`]);
+    if (s.status === 'ARMED' && s.trigger != null) kv.push(['Trigger', P(s.trigger)]);
+    else if (s.entry != null) kv.push([s.status === 'WAITING' ? 'Entry (estimate)' : 'Entry', P(s.entry)]);
+    if (s.stop != null) kv.push(['Stop', `${P(s.stop)} <small>(${mvPctTxt(s.stop_pct, 2)})</small>`]);
+    if (s.tp != null) kv.push(['Target', `${P(s.tp)} <small>${esc(s.tp_source || '')}</small>`]);
+    if (s.entry != null) kv.push(['Reward', s.viable
+      ? `${fmt(s.R, 1)}R · <span class="mvd-ok">passes</span>`
+      : `${s.R != null ? fmt(s.R, 1) + 'R' : '—'} · <span class="mvd-bad">${esc(mvFailText(s))}</span>`]);
+    if (s.status === 'ACTIVE' && s.score != null) kv.push(['Grade', `${s.score >= 70 ? 'A' : s.score >= 50 ? 'B' : 'C'} <small>(score ${Math.round(s.score)})</small>`]);
+  }
+  return `<div class="mvd-card ${side === sel ? 'sel' : ''}" onclick="mvDetailSide('${side}')">
+    <div class="mvd-card-h">${B} ${mvChip(side, s, s.daily_state)}</div>
+    ${note ? `<div class="mvd-note">${esc(note)}</div>` : ''}
+    ${kv.length ? `<div class="mvd-kv">${kv.map(([k, v]) => `<span>${k}</span><span>${v}</span>`).join('')}</div>` : ''}
+  </div>`;
+}
+
+function mvHistoryHtml(h, change){
+  if (!h) return '';
+  if (h.error) return `<div class="mvd-hist">Mover history unavailable.</div>`;
+  const gain = h.direction === 'gain', sg = gain ? '+' : '−';
+  if (h.bucket === '<25%')
+    return `<div class="mvd-hist">Mover Events only records moves of 25% or more, so there is no history for a ${esc(mvFmtPct(change))} day yet.</div>`;
+  const label = h.bucket === '60%+' ? `${sg}60% or more` : sg + h.bucket;
+  const word = gain ? 'lower' : 'higher';
+  const H = h.horizons, d = H['24h'];
+  if (!d || !d.n) return `<div class="mvd-hist">After ${esc(label)} days (${esc(h.market)}): no earlier events with a 24h outcome yet.</div>`;
+  const sub = ['4h', '3d'].map(k => {
+    const x = H[k];
+    return x && x.n ? `${k}: ${word} ${fmt(x.reversed_pct, 0)}% of the time, median ${mvFmtPct(x.median)} (n = ${x.n}${x.small_sample ? ', small sample' : ''})` : `${k}: no data yet`;
+  }).join(' · ');
+  return `<div class="mvd-hist">After <b>${esc(label)}</b> days (${esc(h.market)}, n = ${d.n}): 24h later price was <b>${word} ${fmt(d.reversed_pct, 0)}%</b> of the time, median <b>${mvFmtPct(d.median)}</b>${d.small_sample ? ' · <span class="mvd-bad">small sample</span>' : ''}
+    <small>${sub} · middle half of outcomes ${mvFmtPct(d.p25)} to ${mvFmtPct(d.p75)}</small></div>`;
+}
+
+// Hand-rolled SVG: 4H candles, zones, swings, BOS/CHoCH, scenario lines for one side.
+function mvChartSvg(c, side, W){
+  W = Math.max(280, Math.round(W));
+  const narrow = W < 520;
+  const H = narrow ? 250 : 320, padR = 64, padT = 12, padB = 18;
+  const plotW = W - padR, plotH = H - padT - padB;
+  const cs = c.candles, n = cs.length;
+  if (!n) return '';
+  let lo = Math.min(...cs.map(k => k[3])), hi = Math.max(...cs.map(k => k[2]));
+  const s = c.scenarios[side], lines = [];
+  if (s) {
+    const ent = s.status === 'ARMED' && s.trigger != null ? s.trigger : s.entry;
+    if (ent != null) lines.push({ p: ent, col: 'var(--blue)', dash: '5 4', lbl: s.status === 'ARMED' && s.trigger != null ? 'Trigger' : s.status === 'WAITING' ? 'Entry est.' : 'Entry' });
+    if (s.stop != null) lines.push({ p: s.stop, col: '#d70015', dash: '', lbl: 'Stop' });
+    if (s.tp != null) lines.push({ p: s.tp, col: '#1f9d42', dash: '', lbl: 'Target' });
+    if (s.status === 'BLOCKED' && s.flip_level != null) lines.push({ p: s.flip_level, col: '#a05c00', dash: '6 3', lbl: 'Flip' });
+  }
+  const span = (hi - lo) || hi * 0.01 || 1, capLo = lo - 0.6 * span, capHi = hi + 0.6 * span;
+  for (const L of lines) if (L.p >= capLo && L.p <= capHi) { lo = Math.min(lo, L.p); hi = Math.max(hi, L.p); }
+  const pad = (hi - lo) * 0.06; lo -= pad; hi += pad;
+  const y = p => padT + (hi - p) / (hi - lo) * plotH;
+  const inY = p => p >= lo && p <= hi;
+  const step = plotW / n, x = i => (i + 0.5) * step;
+  const idx = t => { if (t <= cs[0][0]) return 0; let a = 0, b = n - 1; if (t >= cs[b][0]) return b;
+                     while (a < b) { const m = (a + b) >> 1; if (cs[m][0] < t) a = m + 1; else b = m; } return a; };
+  const D = 24 * 3600e3, f = v => v.toFixed(1);
+  const out = [], ticks = [];
+  // simple label collision: keep the first label placed in any spot
+  const placed = [], fits = (x0, y0, w, h) => {
+    x0 -= 4; w += 8; y0 -= 1; h += 2;      // breathing room so labels never touch
+    if (placed.some(b => x0 < b[0] + b[2] && b[0] < x0 + w && y0 < b[1] + b[3] && b[1] < y0 + h)) return false;
+    placed.push([x0, y0, w, h]); return true;
+  };
+  const tw = (t, px) => t.length * px * 0.62 + 2;
+  // grid (price tick labels are drawn after the tags, skipping any a tag covers)
+  for (let k = 0; k <= 4; k++) {
+    const p = lo + (hi - lo) * k / 4, yy = y(p);
+    out.push(`<line x1="0" x2="${plotW}" y1="${f(yy)}" y2="${f(yy)}" stroke="var(--border)" />`);
+    ticks.push([p, yy]);
+  }
+  // zones
+  const zoneLbls = [];
+  for (const z of c.zones) {
+    const top = Math.max(padT, y(Math.min(z.hi, hi))), bot = Math.min(padT + plotH, y(Math.max(z.lo, lo)));
+    if (bot <= top) continue;
+    const x0 = Math.max(0, x(idx(z.t)) - step / 2), col = z.kind === 'demand' ? '52,199,89' : '255,59,48';
+    out.push(`<rect x="${f(x0)}" y="${f(top)}" width="${f(plotW - x0)}" height="${f(bot - top)}" fill="rgba(${col},${z.tf === '1D' ? .13 : .09})" stroke="rgba(${col},.35)" stroke-width="0.5" />`);
+    const zt = `${z.tf} ${z.kind}`, zy = Math.min(bot - 2, top + 10);
+    zoneLbls.push([x0 + 3, zy, zt, z.kind]);
+  }
+  // candles
+  const bw = Math.max(1, Math.min(8, step * 0.62));
+  for (let i = 0; i < n; i++) {
+    const [, o, h, l, cl] = cs[i], up = cl >= o, col = up ? '#1f9d42' : '#d70015', xx = x(i);
+    out.push(`<line x1="${f(xx)}" x2="${f(xx)}" y1="${f(y(h))}" y2="${f(y(l))}" stroke="${col}" stroke-width="1" />`);
+    const yt = y(Math.max(o, cl)), yb = y(Math.min(o, cl));
+    out.push(`<rect x="${f(xx - bw / 2)}" y="${f(yt)}" width="${f(bw)}" height="${f(Math.max(1, yb - yt))}" fill="${col}" />`);
+  }
+  // BOS / CHoCH: dotted line at the broken level, from the broken swing to the break bar
+  const evLbls = [], t0 = cs[0][0];
+  for (const e of c.events) {
+    if (!inY(e.level) || e.t < t0) continue;
+    const piv = c.pivots.filter(p => p.tf === e.tf && p.t <= e.t && Math.abs(p.price - e.level) <= Math.abs(e.level) * 1e-9).pop();
+    const xb = x(idx(e.tf === '1D' ? e.t + D - 4 * 3600e3 : e.t));
+    const xa = piv ? x(idx(piv.tf === '1D' ? piv.t + D / 2 : piv.t)) : 0;
+    const upEv = e.type.endsWith('UP'), col = upEv ? '#1d8a3b' : '#c41f1f', yy = y(e.level);
+    const tag = (e.type.startsWith('BOS') ? 'BOS' : 'CHoCH') + (e.tf === '1D' ? ' 1D' : '');
+    out.push(`<line x1="${f(xa)}" x2="${f(xb)}" y1="${f(yy)}" y2="${f(yy)}" stroke="${col}" stroke-width="${e.tf === '1D' ? 1.4 : 1}" stroke-dasharray="2 3" />`);
+    evLbls.push([Math.max(2, Math.min(plotW - 40, (xa + xb) / 2 - 12)), upEv ? yy - 3 : yy + 10, tag, upEv ? 'lbl-up' : 'lbl-dn']);
+  }
+  // scenario lines + right-axis price tags (pushed apart so they never overlap)
+  const tags = [];
+  for (const L of lines) {
+    if (inY(L.p)) {
+      out.push(`<line x1="0" x2="${plotW}" y1="${f(y(L.p))}" y2="${f(y(L.p))}" stroke="${L.col}" stroke-width="1.3" ${L.dash ? `stroke-dasharray="${L.dash}"` : ''} />`);
+      tags.push({ y: y(L.p), col: L.col, txt: mvFmtPrice(L.p), lbl: L.lbl });
+    } else {
+      const above = L.p > hi;
+      tags.push({ y: above ? padT + 6 : padT + plotH - 6, col: L.col, txt: (above ? '▲ ' : '▼ ') + mvFmtPrice(L.p), lbl: L.lbl });
+    }
+  }
+  const last = cs[n - 1][4];
+  tags.push({ y: y(last), col: 'var(--text)', txt: mvFmtPrice(last), lbl: 'Last' });
+  tags.sort((a, b) => a.y - b.y);
+  for (let i = 1; i < tags.length; i++) if (tags[i].y - tags[i - 1].y < 14) tags[i].y = tags[i - 1].y + 14;
+  for (const t of tags) t.y = Math.max(padT + 6, Math.min(H - 8, t.y));
+  for (const t of tags) if (t.lbl !== 'Last') fits(plotW - 3 - tw(t.lbl, 9), t.y - 10, tw(t.lbl, 9), 10);
+  // swing labels: 1D first, then newest first; anything older than the window is skipped
+  const pivs = c.pivots.filter(p => p.label && inY(p.price) && p.t >= t0 - (p.tf === '1D' ? D / 2 : 0))
+    .sort((a, b) => (b.tf === '1D') - (a.tf === '1D') || b.t - a.t);
+  for (const p of pivs) {
+    const high = /H$/.test(p.label), good = /^(HH|HL)$/.test(p.label), bad = /^(LH|LL)$/.test(p.label);
+    const xx = x(idx(p.tf === '1D' ? p.t + D / 2 : p.t)), yy = y(p.price);
+    const cls = (good ? 'lbl-up' : bad ? 'lbl-dn' : '') + (p.tf === '1D' ? ' d1' : '');
+    const lx = Math.min(plotW - 14, Math.max(2, xx - 7)), ly = high ? yy - 4 : yy + 11, w = tw(p.label, 10);
+    if (fits(lx, ly - 9, w, 10)) out.push(`<text x="${f(lx)}" y="${f(ly)}" class="${cls}">${esc(p.label)}</text>`);
+  }
+  for (const [lx, ly, t, cls] of evLbls)
+    if (fits(lx, ly - 8, tw(t, 9), 9)) out.push(`<text x="${f(lx)}" y="${f(ly)}" class="${cls}" style="font-size:9px">${t}</text>`);
+  for (const [lx, ly, t, kind] of zoneLbls)
+    if (fits(lx, ly - 8, tw(t, 9), 9)) out.push(`<text x="${f(lx)}" y="${f(ly)}" class="${kind === 'demand' ? 'lbl-up' : 'lbl-dn'}" style="font-size:9px">${t}</text>`);
+  for (const [p, yy] of ticks)
+    if (!tags.some(t => Math.abs(t.y - yy) < 11)) out.push(`<text class="ax" x="${plotW + 6}" y="${f(yy + 3)}">${esc(mvFmtPrice(p))}</text>`);
+  for (const t of tags) {
+    const ty = t.y;
+    out.push(`<rect x="${plotW + 1}" y="${f(ty - 7)}" width="${padR - 2}" height="13" rx="3" fill="${t.col}" />`);
+    out.push(`<text x="${plotW + 4}" y="${f(ty + 3)}" style="fill:#fff;font-weight:600;font-size:9.5px">${esc(t.txt)}</text>`);
+    if (t.lbl !== 'Last') out.push(`<text x="${plotW - 3}" y="${f(ty - 2)}" text-anchor="end" style="fill:${t.col};font-size:9px;font-weight:600">${t.lbl}</text>`);
+  }
+  // dates
+  const dfmt = t => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+  [0, Math.floor(n / 2), n - 1].forEach((i, k) =>
+    out.push(`<text x="${f(k === 0 ? 2 : k === 2 ? plotW - 2 : x(i))}" y="${H - 4}" text-anchor="${k === 0 ? 'start' : k === 2 ? 'end' : 'middle'}">${dfmt(cs[i][0])}</text>`));
+  return `<svg class="mvd-svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="4H chart with price-action levels">${out.join('')}</svg>`;
+}
+
+// ── Click / keyboard: a row opens or closes its detail panel; Esc closes ──
 document.addEventListener('click', e => {
-  const tr = e.target.closest && e.target.closest('#page-movers tr[data-url]');
-  if (tr) window.open(tr.dataset.url, '_blank', 'noopener');
+  const tr = e.target.closest && e.target.closest('#page-movers tr[data-sym]');
+  if (tr) mvToggleDetail(tr);
 });
 document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && mvOpen) { mvCloseDetail(true); return; }
   if (e.key !== 'Enter') return;
-  const tr = e.target.closest && e.target.closest('#page-movers tr[data-url]');
-  if (tr) window.open(tr.dataset.url, '_blank', 'noopener');
+  const tr = e.target.closest && e.target.closest('#page-movers tr[data-sym]');
+  if (tr && e.target === tr) { e.preventDefault(); mvToggleDetail(tr); }
+});
+let mvResizeT = null;
+window.addEventListener('resize', () => {
+  clearTimeout(mvResizeT);
+  mvResizeT = setTimeout(() => { if (mvOpen && mvOpen.d && mvOpen.d.status === 'ok') mvDetailRender(); }, 150);
 });
 
 // ── Movers → History (Mover Events) ───────────────────────────────────────────
