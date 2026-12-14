@@ -1,141 +1,111 @@
-# Dynamic Spot DCA Trading System
+# Infinity
 
-An automated spot DCA (Dollar-Cost Averaging) bot connected to Binance via API.
+A crypto market-analysis dashboard. It reads public market data from Binance and
+macro feeds, condenses it into three signal layers for **BTC, ETH, SOL, ZEC and
+XAUT** (Tether Gold), and sends Telegram alerts.
 
----
+It **does not trade**. It holds no exchange keys and calls no private endpoint:
+every Binance request is public market data. It helps you decide before you
+place an order somewhere else.
 
-## How It Works
-
-1. You set a **reference top price** (ATH, local top, or manual)
-2. The bot monitors live price and calculates the **dump % from reference**
-3. It **buys in layers** when configured dump levels are hit (-10%, -15%, etc.)
-4. After each buy it recalculates the **weighted average entry**
-5. When price recovers above `average_entry × (1 + TP%)` → **full exit, full profit**
-6. System resets and waits for the next cycle
-
-No leverage. No futures. Spot only.
+The full design is in [`WHITEPAPER.md`](WHITEPAPER.md). The Price Action Model
+is specified in [`docs/PRICE_ACTION_MODEL.md`](docs/PRICE_ACTION_MODEL.md).
 
 ---
 
-## Project Structure
+## What's on the dashboard
+
+Two tabs, in one self-contained page (`web/templates/index.html`, no build step):
+
+**📈 Signals** (per coin)
+- **Layer 1 — Macro Environment:** Fed funds, 10-year yield, CPI, DXY, VIX, fear & greed, and more.
+- **Layer 2 — Market Positioning:** funding, open interest, long/short ratios, liquidations.
+- **Market Mechanics:** whether a move is driven by spot ownership or by leverage.
+- **Layer 3 — Entry Timing:** volume divergence, price structure, momentum, order book, and ATR volatility.
+- **Master Summary Bar:** the three layers in one read.
+- **Tiered Signal System:** six criteria scored for LONG and SHORT (`NONE` / `DEVELOPING` / `STRONG`), with Telegram alerts.
+- **Level Alerts** and **Price Alerts:** Telegram alerts when price approaches your saved levels or targets.
+- Chart, signal history, and **AI Market Analysis** (an on-demand narrative from Claude).
+
+**🚀 Movers**
+- Biggest 24h movers on Binance spot and futures.
+- **Mover Events:** a recorder of ≥ 25% moves, with their later outcomes and statistics.
+
+The page can be added to an iPhone home screen and runs like an app
+(`web/static/manifest.webmanifest`).
+
+---
+
+## Project structure
 
 ```
-DCA Project/
-├── main.py                  # Entry point
-├── requirements.txt
-├── .env                     # Your API keys (create from .env.example)
-├── config/
-│   └── coins.json           # Per-coin DCA strategies
-├── core/
-│   ├── binance_client.py    # Binance API wrapper
-│   ├── dca_engine.py        # Main trading logic
-│   ├── state_manager.py     # State persistence
-│   └── logger.py            # Coloured console + file logging
-├── models/
-│   └── dca_config.py        # Data classes
-├── utils/
-│   └── calculations.py      # Pure math formulas
-├── data/                    # Persisted position state (auto-created)
-└── logs/                    # Daily log files (auto-created)
+web/
+  app.py                 # Flask app: fetchers, routes, scheduler jobs
+  templates/index.html   # the whole UI
+  static/                # PWA manifest and icons
+core/
+  db.py                  # SQLite (WAL) storage
+  signal_evaluator.py    # Tiered Signal System
+  signal_recorder.py     # layer snapshots for signal history
+  level_watcher.py       # Level Alerts
+  price_alerts.py        # Price Alerts
+  mover_events.py        # Mover Events recorder
+  price_action.py        # Price Action Model (PAM)
+  telegram_notifier.py
+scripts/backfill_movers.py
+tests/
+deploy/setup-vps.sh      # one-time VPS setup (venv + systemd service)
+docs/PRICE_ACTION_MODEL.md
 ```
+
+Data lives in `data/infinity.db` (created on first run).
 
 ---
 
-## Setup
+## Running it
 
 ```bash
-# 1. Install dependencies
+python3 -m venv venv && source venv/bin/activate
 pip install -r requirements.txt
-
-# 2. Create your .env file
-cp .env.example .env
-# Edit .env and add your Binance API key and secret
-
-# 3. Configure your coins
-nano config/coins.json
+cp .env.example .env        # then fill in the keys you want
+python web/app.py           # http://localhost:5050
 ```
+
+All keys in `.env` are optional; each card that needs a missing key shows a
+fallback instead of failing:
+
+| Variable | Used for |
+|---|---|
+| `ANTHROPIC_API_KEY` | AI Market Analysis |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Telegram alerts |
+| `FRED_API_KEY` | Layer 1: Fed funds, 10-year yield, CPI |
+| `TWELVE_DATA_API_KEY` | Layer 1: DXY, VIX |
+
+See `.env.example` for the rest (alert bands, Movers thresholds, port).
+
+Background jobs run inside the same process (APScheduler, UTC): Layer 2
+snapshots and signal evaluation hourly, Layer 1 every 6 hours, Layer 3 daily,
+level and price alerts every minute, and Mover Events every 15 / 30 minutes.
 
 ---
 
-## Configuration (config/coins.json)
-
-```json
-{
-  "coin": "BTC",
-  "symbol": "BTCUSDT",
-  "enabled": true,
-  "step_count": 6,
-  "dump_levels": [-10, -15, -20, -25, -30, -35],
-  "order_sizes": [1500, 2000, 2750, 5500, 5000, 5000],
-  "take_profit_percent": 5,
-  "reference_price": null
-}
-```
-
-| Field | Description |
-|-------|-------------|
-| `dump_levels` | Negative % from reference top to trigger each buy |
-| `order_sizes` | USDT amount to spend at each level |
-| `take_profit_percent` | % above average entry to exit the full position |
-| `reference_price` | Set manually or via CLI flag |
-
----
-
-## Usage
+## Tests
 
 ```bash
-# Run all enabled coins
-python main.py
-
-# Run BTC only
-python main.py --coin BTC
-
-# Set reference price = current market price, then run
-python main.py --coin BTC --set-ref
-
-# Set a manual reference price, then run
-python main.py --coin BTC --ref 95000
-
-# Check current position status (no trading)
-python main.py --status
-python main.py --coin BTC --status
+python3 -m pytest tests -q          # Price Action Model and /api/pam
+python3 tests/test_level_watcher.py
+python3 tests/test_price_alerts.py
+python3 tests/test_movers.py
+python3 tests/test_mover_events.py
 ```
+
+No network is needed: Binance is mocked.
 
 ---
 
-## Safety Features
+## Deployment
 
-- ✅ Balance check before every buy
-- ✅ Duplicate step prevention (state persisted to disk)
-- ✅ API retry logic (3 attempts with back-off)
-- ✅ Lot size rounding (prevents Binance filter errors)
-- ✅ Full order fill verification
-- ✅ Crash-safe: state survives restarts
-
----
-
-## DCA Math
-
-**Weighted Average Entry**
-```
-avg = SUM(order_size × fill_price) / SUM(order_size)
-```
-
-**Dump %**
-```
-dump % = ((current_price - reference_price) / reference_price) × 100
-```
-
-**Take Profit Price**
-```
-tp_price = avg_entry × (1 + tp_percent / 100)
-```
-
----
-
-## ⚠️ Risk Warning
-
-This bot trades with real money on Binance Spot.
-- Always test on **Testnet** first (`USE_TESTNET=true` in `.env`)
-- Never invest more than you can afford to lose
-- Past DCA performance does not guarantee future results
+The VPS runs the app as the systemd service `infinity-web` (set up once with
+`deploy/setup-vps.sh`). A push to `master` is pulled by the VPS within about a
+minute. After `requirements.txt` changes, run `pip install -r requirements.txt`
+in the VPS venv.

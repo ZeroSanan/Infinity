@@ -1,20 +1,29 @@
 # Project notes for Claude
 
-## Keep signal_lab in sync with the live signal system
+Infinity is a read-only crypto market dashboard (Flask, one process). See
+`README.md` for the layout and `WHITEPAPER.md` for the design. Where the
+whitepaper and the code disagree, the code is right.
 
-`signal_lab/signal_fn.py` is a standalone, side-effect-free COPY of the
-regime/entry decision logic in `core/regime_live.py` (used by
-`core/mixed_engine.py`). It powers the Backtester's research tools:
+## Layout
 
-- Signal Replay / Point-in-Time Test (`POST /api/backtest/replay`)
-- Signal Scan (`POST /api/backtest/signal-scan`, via `signal_lab/harness.py`)
+- `web/app.py`: every fetcher, route and scheduler job.
+- `web/templates/index.html`: the whole UI (inline CSS/JS, no build step).
+- `core/`: storage (`db.py`) and the logic modules (signal evaluator, level and
+  price alerts, Mover Events, Price Action Model, Telegram).
 
-**Whenever `core/regime_live.py`'s regime score, confirmation/override state
-machine, or entry indicator (`compute_regime_state`, `score_entry`, related
-helpers) is changed, mirror the equivalent change into
-`signal_lab/signal_fn.py`.** Otherwise these tools will silently report
-verdicts that no longer match what the live engine would actually do.
+## Conventions
 
-`signal_lab/harness.py` and `signal_lab/klines.py` generally don't need
-changes for live-logic tweaks — they just call `signal_fn.get_verdict()` —
-unless `get_verdict()`'s return shape (keys used by the UI/route) changes too.
+- **Degrade, never fail:** a fetcher catches its own errors and returns an error
+  payload (HTTP 200), so one broken source never breaks the dashboard.
+- Per-symbol caches are plain dicts `{symbol: {..., "ts": time}}` with a TTL.
+- Binance is public market data only. Never add exchange keys or trading calls.
+- `core/price_action.py` must stay pure (no I/O) and must not repaint: run
+  `python3 -m pytest tests/test_pam.py` after any change to it. Its spec is
+  `docs/PRICE_ACTION_MODEL.md`.
+- Don't change signal thresholds unless asked.
+
+## Tests
+
+`python3 -m pytest tests -q` runs the pytest suites. The older suites are
+scripts: `python3 tests/test_level_watcher.py`, `test_price_alerts.py`,
+`test_movers.py`, `test_mover_events.py`. Binance is always mocked.

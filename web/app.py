@@ -946,7 +946,7 @@ def _layer3_order_book(symbol: str) -> dict:
 
 
 def _layer3_atr(klines: list) -> dict:
-    """ATR(14) volatility context — no directional signal, DCA sizing guide."""
+    """ATR(14) volatility context — no directional signal."""
     if len(klines) < 15:
         return {"error": "insufficient data"}
     recent = klines[-15:]
@@ -962,20 +962,16 @@ def _layer3_atr(klines: list) -> dict:
 
     if atr_pct < 1:
         color, label = "blue",   "Very Calm"
-        dca_note     = "DCA steps: use tight spacing (3–5% steps)"
-        vol_flag     = "😴 Low Volatility — tight DCA steps ok"
+        vol_flag     = "😴 Low Volatility — small moves"
     elif atr_pct < 2:
         color, label = "green",  "Normal"
-        dca_note     = "DCA steps: use standard spacing (5–10% steps)"
         vol_flag     = ""
     elif atr_pct < 4:
         color, label = "yellow", "Elevated"
-        dca_note     = "DCA steps: use wider spacing (10–15% steps)"
         vol_flag     = ""
     else:
         color, label = "red",    "High Volatility"
-        dca_note     = "DCA steps: use very wide spacing (15%+ steps) or wait for volatility to settle"
-        vol_flag     = "⚡ High Volatility — wider DCA steps recommended"
+        vol_flag     = "⚡ High Volatility — expect wide swings"
 
     def _fmt_usd(v: float) -> str:
         return f"${v:,.0f}" if v >= 1000 else f"${v:.2f}"
@@ -986,7 +982,6 @@ def _layer3_atr(klines: list) -> dict:
         "atr_pct":     round(atr_pct, 2),
         "label":       label,
         "color":       color,
-        "dca_note":    dca_note,
         "vol_flag":    vol_flag,
         "atr_history": [round(t, 4) for t in trs[-14:]],
         "signal":      0,
@@ -1235,7 +1230,7 @@ _PROFESSIONAL_SYSTEM_PROMPT = (
     "One of: LONG / SHORT / WAIT.\n"
     "If LONG or SHORT:\n"
     "  - Entry approach (immediate or wait for X)\n"
-    "  - Step spacing recommendation (use the ATR data provided)\n"
+    "  - Stop placement: how much room the trade needs (use the ATR data provided)\n"
     "  - The specific signal change that would be your exit or stop signal\n"
     "  - If liquidation clusters were provided, incorporate them into the entry/exit logic\n"
     "If WAIT:\n"
@@ -1244,14 +1239,6 @@ _PROFESSIONAL_SYSTEM_PROMPT = (
     "End every response with this exact line:\n"
     "\"⚠️ This is analytical context to support your own decision — not financial advice. "
     "You make the final call.\""
-)
-
-_PROFESSIONAL_DCA_ADDENDUM = (
-    "\n\nWhen DCA model levels are provided, incorporate them specifically into your "
-    "SUGGESTION section. Comment on whether the step placement makes sense given "
-    "the current ATR and any liquidation clusters. Flag any step sitting above a "
-    "cluster and recommend the adjusted multiplier. Reference specific dollar "
-    "levels ('$65,785'), not vague descriptions."
 )
 
 _PROFESSIONAL_TP_ADDENDUM = (
@@ -1287,7 +1274,7 @@ _PLAIN_SYSTEM_PROMPT = (
     "One of: BUY / SELL / WAIT, explained simply.\n"
     "If BUY or SELL:\n"
     "  - When to get in (now, or wait for X)\n"
-    "  - How far apart to space DCA steps (use the ATR data provided)\n"
+    "  - How much room to give the trade before it is wrong (use the ATR data provided)\n"
     "  - The specific thing that would make you bail out\n"
     "  - If liquidation clusters were provided, weave them into the entry/exit thinking\n"
     "If WAIT:\n"
@@ -1296,13 +1283,6 @@ _PLAIN_SYSTEM_PROMPT = (
     "End every response with this exact line:\n"
     "\"⚠️ This is analytical context to support your own decision — not financial advice. "
     "You make the final call.\""
-)
-
-_PLAIN_DCA_ADDENDUM = (
-    "\n\nWhen DCA model levels are provided, weave them into your IS YOUR PLAN GOOD? section "
-    "in plain language. Say whether the step placement makes sense given the current volatility "
-    "and any liquidation clusters. Flag any step sitting above a cluster and suggest the wider "
-    "spacing in everyday terms. Reference specific dollar levels ('$65,785'), not vague descriptions."
 )
 
 _PLAIN_TP_ADDENDUM = (
@@ -1455,46 +1435,10 @@ def api_ai_analysis():
         if l3.get("atr"):
             atr = l3["atr"]
             lines.append(f"- ATR Volatility: {atr.get('atr_pct','?')}% — {atr.get('label','')}")
-            if atr.get("dca_note"):
-                lines.append(f"  DCA implication: {atr['dca_note']}")
 
     # Take Profit plan (Pre-Trade Checklist), if provided
     if plan:
         lines.extend(_format_tp_plan_lines(plan))
-
-    # DCA model levels (if provided by the visualizer panel)
-    dca = payload.get("dca_model")
-    if dca:
-        dca_lines: list[str] = [
-            "",
-            f"SELECTED DCA MODEL: {dca.get('name', 'Unknown')} ({dca.get('side', 'long').upper()} side)",
-            f"ATR MULTIPLIER: {dca.get('multiplier', 1.5)}×",
-            "",
-            "CALCULATED ENTRY LEVELS:",
-        ]
-        for step in dca.get("steps", []):
-            cw  = f"  {step['cluster_warning']}" if step.get("cluster_warning") else ""
-            dca_lines.append(
-                f"- Step {step['index']}: ${step.get('price', 0):,.2f}"
-                f" ({step.get('pct_from_anchor', 0):+.2f}%)"
-                f" — ${step.get('size_usdt', 0):,.0f} USDT{cw}"
-            )
-        tp = dca.get("tp_price")
-        if tp:
-            dca_lines.append(
-                f"- Take Profit: ${tp:,.2f}"
-                f" ({dca.get('tp_pct_from_avg', 0):+.1f}% from avg entry,"
-                f" {dca.get('tp_pct_from_current', 0):+.1f}% from current)"
-            )
-        dca_lines.extend([
-            f"- Total capital if all filled: ${dca.get('total_capital', 0):,.0f}",
-            f"- Avg entry if all steps fill: ${dca.get('avg_entry', 0):,.2f}",
-        ])
-        if dca.get("suggested_multiplier"):
-            dca_lines.extend(["",
-                f"CLUSTER INTERACTION: Consider {dca['suggested_multiplier']}× multiplier "
-                f"to place steps below liquidation clusters."])
-        lines.extend(dca_lines)
 
     closing = "Please provide your analysis." if style == "plain" else "Please provide your professional analysis."
     lines.extend(["", closing])
@@ -1502,14 +1446,10 @@ def api_ai_analysis():
 
     if style == "plain":
         system_prompt = _PLAIN_SYSTEM_PROMPT
-        if dca:
-            system_prompt += _PLAIN_DCA_ADDENDUM
         if plan:
             system_prompt += _PLAIN_TP_ADDENDUM
     else:
         system_prompt = _PROFESSIONAL_SYSTEM_PROMPT
-        if dca:
-            system_prompt += _PROFESSIONAL_DCA_ADDENDUM
         if plan:
             system_prompt += _PROFESSIONAL_TP_ADDENDUM
 

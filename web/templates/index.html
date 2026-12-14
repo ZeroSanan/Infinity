@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>DCA System</title>
+<title>Infinity</title>
 <!-- Home-screen app (iPhone: Safari → Share → Add to Home Screen) -->
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
@@ -416,7 +416,7 @@
   .ms-hist-table-title { font-size: 11px; font-weight: 700; letter-spacing: .5px; color: var(--text2); margin: 18px 0 8px; }
   .ms-hist-table-title:first-of-type { margin-top: 0; }
   .ms-hist-table-wrap { overflow-x: auto; }
-  .ms-hist-table-wrap .ms-dca-tbl th, .ms-hist-table-wrap .ms-dca-tbl td { font-size: 12px; }
+  .ms-hist-table-wrap .ms-hist-tbl th, .ms-hist-table-wrap .ms-hist-tbl td { font-size: 12px; }
 
 
 
@@ -1994,7 +1994,6 @@
             </div>
             <div class="ms-stat-sub" id="ms-l3-atr-pct">—</div>
             <svg id="ms-l3-atr-spark" class="ms-sparkline" viewBox="0 0 300 46" preserveAspectRatio="none"></svg>
-            <div class="ms-stat-sub ms-l3-dca-note" id="ms-l3-dca-note"></div>
           </div>
 
         </div><!-- /ms-layer3-grid -->
@@ -2165,13 +2164,13 @@
           <button class="ms-hist-days-btn" id="ms-hist-days-21" onclick="setHistDays(21)">21D</button>
         </div>
 
-        <div id="ms-hist-loading" class="ms-dca-updating">⟳ Loading history…</div>
-        <div id="ms-hist-empty" class="ms-dca-empty" style="display:none">No history yet — snapshots accumulate automatically as the dashboard runs (Layer 2 hourly, Layer 1 every 6h, Layer 3 once daily).</div>
+        <div id="ms-hist-loading" class="ms-hist-updating">⟳ Loading history…</div>
+        <div id="ms-hist-empty" class="ms-hist-empty-msg" style="display:none">No history yet — snapshots accumulate automatically as the dashboard runs (Layer 2 hourly, Layer 1 every 6h, Layer 3 once daily).</div>
 
         <div id="ms-hist-content" style="display:none">
           <!-- Layer 2 History (most prominent) -->
           <div class="ms-hist-table-title">Layer 2 — Market Positioning</div>
-          <div class="ms-hist-table-wrap"><table class="ms-dca-tbl" id="ms-hist-l2-tbl">
+          <div class="ms-hist-table-wrap"><table class="ms-hist-tbl" id="ms-hist-l2-tbl">
             <thead><tr>
               <th>Time</th><th>Funding</th><th>OI Change</th><th>OI Label</th>
               <th>Global Long%</th><th>Top Trader Long%</th><th>Position Long%</th><th>Gap</th>
@@ -2182,7 +2181,7 @@
 
           <!-- Layer 1 History -->
           <div class="ms-hist-table-title">Layer 1 — Macro Environment</div>
-          <div class="ms-hist-table-wrap"><table class="ms-dca-tbl" id="ms-hist-l1-tbl">
+          <div class="ms-hist-table-wrap"><table class="ms-hist-tbl" id="ms-hist-l1-tbl">
             <thead><tr>
               <th>Time</th><th>Fear/Greed</th><th>BTC Dom</th><th>DXY</th><th>VIX</th>
               <th>Fed Rate</th><th>Bullish</th><th>Bearish</th><th>Verdict</th>
@@ -2192,7 +2191,7 @@
 
           <!-- Layer 3 History (daily) -->
           <div class="ms-hist-table-title">Layer 3 — Entry Timing (Daily)</div>
-          <div class="ms-hist-table-wrap"><table class="ms-dca-tbl" id="ms-hist-l3-tbl">
+          <div class="ms-hist-table-wrap"><table class="ms-hist-tbl" id="ms-hist-l3-tbl">
             <thead><tr>
               <th>Date</th><th>Volume</th><th>Structure</th><th>Momentum</th><th>Order Book</th>
               <th>ATR%</th><th>Score</th><th>Verdict</th>
@@ -2202,7 +2201,7 @@
 
           <!-- Market Mechanics History (hourly, piggybacks on Layer 2 snapshots) -->
           <div class="ms-hist-table-title">Market Mechanics (Hourly)</div>
-          <div class="ms-hist-table-wrap"><table class="ms-dca-tbl" id="ms-hist-mech-tbl">
+          <div class="ms-hist-table-wrap"><table class="ms-hist-tbl" id="ms-hist-mech-tbl">
             <thead><tr>
               <th>Time</th><th>Taker Buy%</th><th>Taker Label</th>
               <th>Spot Vol</th><th>Futures Vol</th><th>S/F Ratio</th><th>Vol Label</th>
@@ -3519,10 +3518,8 @@ const MS_MODAL = {
       <p>ATR (Average True Range) measures how much the asset typically moves per candle — its natural breathing room. It is NOT a directional signal. It tells you the SIZE of moves, not their direction.</p>
       <p>Think of it like measuring the waves at a beach before deciding how far to swim:</p>
       <p><strong>Calm day (low ATR%):</strong> Small moves, predictable conditions. Swim close to shore.<br><strong>Rough day (high ATR%):</strong> Large moves, less predictable. Need to go much further out to avoid being knocked around.</p>
-      <p><strong>WHY THIS MATTERS FOR DCA:</strong><br>Your DCA system places buy orders at fixed percentage intervals below the current price. If ATR is 1% and your first DCA step is at -3%, that is 3 normal daily moves away — unlikely to trigger on noise. If ATR is 4% and your step is at -3%, a single normal candle can trigger your first buy accidentally — on noise, not a real dip.</p>
-      <p><strong>ATR-CALIBRATED STEP SIZING:</strong><br>The rule of thumb: set DCA steps at a minimum of 2–3× the current ATR%. This ensures your steps only trigger on meaningful moves.</p>
-      <p>ATR% = 1.5% → minimum step spacing = 3–4.5%<br>ATR% = 3% → minimum step spacing = 6–9%<br>ATR% = 5% → minimum step spacing = 10–15%</p>
-      <p><strong>RISING VS FALLING ATR:</strong><br>The sparkline shows whether volatility is expanding or contracting. Rising ATR → market becoming more explosive, widen your steps. Falling ATR → market calming down, tighter steps become appropriate again.</p>
+      <p><strong>HOW TO USE IT:</strong><br>ATR tells you how much room a trade needs. A stop closer than about 1× ATR sits inside normal noise and is likely to be hit by an ordinary candle, not by the market proving you wrong.</p>
+      <p><strong>RISING VS FALLING ATR:</strong><br>The sparkline shows whether volatility is expanding or contracting. Rising ATR → market becoming more explosive, moves (and stops) need more room. Falling ATR → market calming down, smaller moves are normal again.</p>
     `
   },
 
@@ -4361,7 +4358,6 @@ function renderL3Atr(d) {
   const pct  = document.getElementById('ms-l3-atr-pct');
   const pill = document.getElementById('ms-l3-atr-pill');
   const spk  = document.getElementById('ms-l3-atr-spark');
-  const note = document.getElementById('ms-l3-dca-note');
   if (!d || d.error) {
     if (usd)  usd.textContent  = '—';
     if (pill) { pill.textContent = 'Unavailable'; pill.className = 'ms-pill grey'; }
@@ -4370,7 +4366,6 @@ function renderL3Atr(d) {
   if (usd)  usd.textContent  = d.atr_usd;
   if (pct)  pct.textContent  = 'ATR: ' + d.atr_pct + '% of price';
   if (pill) { pill.textContent = d.label; pill.className = 'ms-pill ' + d.color; }
-  if (note) note.textContent  = d.dca_note;
   if (spk && d.atr_history && d.atr_history.length > 1) spk.innerHTML = msSparkline(d.atr_history);
 }
 
@@ -5268,7 +5263,7 @@ function collectL3AiData() {
     structure:  (g('ms-l3-structure-pill') && g('ms-l3-structure-pill') !== '—') ? { label: g('ms-l3-structure-pill') } : null,
     momentum:   (g('ms-l3-roc6') && g('ms-l3-roc6') !== '—') ? { roc6: g('ms-l3-roc6').replace('%','').trim(), roc14: g('ms-l3-roc14').replace('%','').trim(), label: g('ms-l3-momentum-pill') } : null,
     ob:         (bidRaw && bidRaw !== '—') ? { bid_pct: bidRaw, ask_pct: askRaw, label: g('ms-l3-ob-pill') } : null,
-    atr:        (atrUsd && atrUsd !== '—') ? { atr_pct: atrPctRaw, label: g('ms-l3-atr-pill'), dca_note: g('ms-l3-dca-note') } : null,
+    atr:        (atrUsd && atrUsd !== '—') ? { atr_pct: atrPctRaw, label: g('ms-l3-atr-pill') } : null,
   };
 }
 
@@ -5288,14 +5283,6 @@ function collectAiPayload() {
     layer3:         collectL3AiData(),
     style:          _aiStyle,
   };
-  // NOTE: a `dca_model` block used to be attached here from the DCA Visualizer
-  // panel. That panel was removed, but the block was left behind referencing
-  // five variables (_dcaLevelsData, _dcaSelectedId, _dcaModels, _dcaSide,
-  // _dcaMultiplier) that nothing declares — so reading them threw a
-  // ReferenceError on every run, which generateAiAnalysis()'s try/catch turned
-  // into "⚠️ ANALYSIS FAILED". The request was never even sent.
-  // /api/ai/analysis still accepts dca_model and still appends its prompt
-  // addendum, so re-adding a visualizer only means populating it again here.
   return payload;
 }
 
