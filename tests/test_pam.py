@@ -178,3 +178,55 @@ def test_current_read_last_events(df):
         ev = cr[key]
         assert ev is None or (ev["event"] in ("BOS_UP", "BOS_DN", "CHOCH_UP", "CHOCH_DN")
                               and pd.Timestamp(ev["time"]) <= df.index[-1])
+
+
+# ── scenarios() / chart_data(): Movers "possibilities" ───────────────────────
+
+CUTS = list(range(900, 6500, 211))
+
+
+@pytest.mark.parametrize("cut", CUTS[::3])
+def test_scenarios_symmetry(df, cut):
+    """Bear scenario on df == bull scenario on the mirrored series, prices negated."""
+    from core.price_action import scenarios
+    d = df.iloc[:cut]
+    a, b = scenarios(d)["bear"], scenarios(mirror(d))["bull"]
+    assert a["status"] == b["status"]
+    for k in ("entry", "stop", "tp", "trigger", "flip_level"):
+        assert (a[k] is None) == (b[k] is None)
+        if a[k] is not None:
+            assert a[k] == pytest.approx(-b[k], rel=1e-9)
+
+
+def test_scenarios_status_rules(df):
+    from core.price_action import scenarios
+    for cut in CUTS:
+        d = df.iloc[:cut]
+        setups = detect(d)
+        sc = scenarios(d, setups=setups)
+        last = setups[(setups.status == "SIGNAL") & (setups.bar >= cut - 2)]
+        for side, key, sign in (("bull", "LONG", 1), ("bear", "SHORT", -1)):
+            s = sc[side]
+            fired = (last.side == key).any()
+            assert (s["status"] == "ACTIVE") == fired          # ACTIVE ⟺ a real SIGNAL on the last 2 bars
+            if s["status"] == "BLOCKED":
+                assert s["daily_state"] != ("BULL" if side == "bull" else "BEAR")
+                assert s["entry"] is None
+            if s["status"] in ("ARMED", "WAITING") and s["entry"] is not None and s["stop"] is not None:
+                assert sign * (s["entry"] - s["stop"]) > 0       # stop on the correct side
+                if s["tp"] is not None:
+                    assert sign * (s["tp"] - s["entry"]) > 0
+            if s["viable"]:
+                assert 2.0 <= s["stop_pct"] <= 5.0 and s["R"] >= 3.0
+
+
+def test_chart_data_shape(df):
+    import json
+    from core.price_action import chart_data
+    cd = chart_data(df.iloc[:4000], bars=120)
+    assert len(cd["candles"]) == 120
+    t0 = cd["candles"][0][0]
+    assert all(p["t"] >= t0 for p in cd["pivots"]) and all(e["t"] >= t0 for e in cd["events"])
+    assert len([z for z in cd["zones"]]) <= 8 and all(z["lo"] < z["hi"] for z in cd["zones"])
+    assert set(cd["scenarios"]) == {"bull", "bear", "lead"}
+    json.dumps(cd, default=float)                               # serialisable after numpy → float

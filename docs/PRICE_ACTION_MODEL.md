@@ -186,4 +186,44 @@ Done (on simulated 4H data; this workspace cannot reach Binance):
 
 Not done: **any evidence of edge.** Simulated prices have no structure to exploit, so their win rate means nothing. Next step: run `detect()` on 2–3 years of real 4H data for all five coins and record R per signal by grade, as in Roadmap P2 "signal outcome tracking". Only then adjust `swing_mult`, the discount band and `fvg_min`, on one coin and checked on the others.
 
+## 11. Scenarios (what could happen next)
+
+`scenarios()` answers "what could happen next?" for both sides at the last closed
+4H bar. LONG is shown; SHORT is the same logic on the mirrored series.
+
+| Status | Rule |
+|---|---|
+| **ACTIVE** | a SIGNAL fired on one of the last 2 closed 4H bars |
+| **ARMED** | Daily BULL, and price is in an entry area: the lowest low of the last 6 bars ≤ area top, and close ≥ area bottom − 0.5 × ATR |
+| **WAITING** | Daily BULL, price is above every entry area; `distance_pct = (price − area top) / price` |
+| **BLOCKED** | Daily is not BULL. `flip_level` = latest Daily swing high not yet broken by a close: a Daily close above it is the bullish CHoCH (or the confirmation when the Daily is BULL_PENDING) |
+
+**Entry areas** (at or below price): live 4H and 1D demand zones, the Daily
+discount band `[B − 0.886(B − A), B − 0.5(B − A)]`, and saved levels ± 0.5 × ATR.
+A zone or level that price is touching wins; otherwise the highest area (the first
+one price will meet).
+
+**Projected trade**
+
+- ARMED: trigger `T` = the latest 4H internal high above price (preferring the
+  last one). Entry = `T`, stop = lowest low since that high − 0.5 × ATR. This is
+  exactly what `detect()` will use if the next close crosses `T`.
+- WAITING (estimate): entry = area top, stop = area bottom − 0.5 × ATR.
+- Target: nearest of Daily leg high, unbroken Daily swing highs, live supply
+  zones and saved levels above entry, minus 0.1 × ATR (else the measured move).
+- `viable` ⟺ stop 2–5 % and R ≥ 3 (the same gates as a SIGNAL).
+
+`lead` = the side with the most advanced status (ACTIVE > ARMED > WAITING),
+viable first; none if both are BLOCKED.
+
+`chart_data()` adds what a chart needs: the last N candles, 4H and 1D swings in
+the window, BOS / CHoCH events with the broken level, and live zones limited to
+the 2 nearest to price per timeframe and kind.
+
+Tests: bear on a series = bull on the mirrored series (prices negated); ACTIVE ⟺ a
+real SIGNAL on the last 2 bars; BLOCKED ⟹ Daily not in that direction; stops and
+targets on the correct side; viable ⟹ the gates pass.
+
+---
+
 > PAM is decision support. It does not place trades, and nothing in it is financial advice.
