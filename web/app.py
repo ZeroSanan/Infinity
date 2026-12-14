@@ -110,6 +110,17 @@ def index():
     return render_template("index.html")
 
 
+@app.route("/manifest.webmanifest")
+def web_manifest():
+    """Home-screen app manifest (iPhone "Add to Home Screen"). Served from the
+    root, with the proper MIME type, so its scope covers the whole dashboard."""
+    from flask import send_from_directory
+    resp = send_from_directory(app.static_folder, "manifest.webmanifest",
+                               mimetype="application/manifest+json")
+    resp.headers["Cache-Control"] = "no-cache"
+    return resp
+
+
 
 # ── Routes — Layer 2 (Market Positioning) ─────────────────────────────────────
 

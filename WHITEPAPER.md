@@ -1375,6 +1375,15 @@ Two paths, both landing on `git pull && pip install -r requirements.txt && syste
 
 The dashboard displays the deploy time, read from `git log -1 --format=%ci` at process start, so the running version is visible in the UI.
 
+### 14.2a iPhone home-screen app
+
+The dashboard installs on an iPhone as a home-screen app — no App Store, no Xcode, no 7-day re-signing. In Safari, open the dashboard URL → Share → **Add to Home Screen**. It launches full-screen with its own icon and name ("Infinity"), and every deploy reaches it automatically.
+
+- `web/static/manifest.webmanifest` (served at `/manifest.webmanifest` with `application/manifest+json`) plus Apple `<meta>` tags in `index.html`; icons in `web/static/icons/`.
+- In app mode there is no reload button or pull-to-refresh, and iOS freezes the page between launches. Returning to the app after more than 30 minutes away therefore reloads it, which also picks up new deploys. Live data keeps refreshing on its normal timers while the app is open.
+- No service worker: the app needs the server, so offline it shows Safari's connection error. Caching the page would only risk serving a stale build after a deploy.
+- It is the same unauthenticated dashboard (§15): anyone with the URL can open it.
+
 ### 14.3 Environment variables
 
 | Variable | Required | Purpose |

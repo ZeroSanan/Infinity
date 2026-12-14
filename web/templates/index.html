@@ -4,6 +4,15 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>DCA System</title>
+<!-- Home-screen app (iPhone: Safari → Share → Add to Home Screen) -->
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="/static/icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Infinity">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#f2f2f7">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <style>
   :root {
@@ -4109,6 +4118,24 @@ async function mvhLoad(){
     body.innerHTML = `<div class="card mv-error"><strong>Couldn't load mover history</strong><p>${esc(e.message)}</p>
       <button class="btn btn-blue" onclick="mvhLoad()">Retry</button></div>`;
   }
+}
+
+// ── Home-screen app mode ──────────────────────────────────────────────────────
+// Launched from the iPhone home screen there is no browser chrome, so no
+// reload button and no pull-to-refresh. iOS also keeps the page frozen in
+// memory between launches. Coming back after a long absence therefore reloads
+// the page, which also picks up any deploy since it was last opened.
+const APP_MODE = window.navigator.standalone === true ||
+                 window.matchMedia('(display-mode: standalone)').matches;
+const APP_RELOAD_AFTER_MS = 30 * 60 * 1000;
+let _appHiddenAt = null;
+if (APP_MODE) {
+  document.documentElement.classList.add('app-mode');
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { _appHiddenAt = Date.now(); return; }
+    if (_appHiddenAt && Date.now() - _appHiddenAt > APP_RELOAD_AFTER_MS) location.reload();
+    _appHiddenAt = null;
+  });
 }
 
 // ── Page tabs ─────────────────────────────────────────────────────────────────
