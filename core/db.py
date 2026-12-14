@@ -15,6 +15,9 @@ Tables:
   signal_state           — Tiered signal evaluation state (replaces signal_state.json)
   signal_config          — Signal system configuration (replaces signal_config.json)
   price_alerts           — Price Alerts: per-coin target price + band, one-shot
+  mover_events           — Big 24h gainers/losers (live + backfill), for mean-reversion study
+  mover_outcomes         — What price did 1h/4h/24h/3d/7d after each mover event
+  mover_backfill_progress — Symbols the one-off backfill script has finished (resume marker)
 
 Thread safety: SQLite WAL mode + new connection per operation (no shared state).
 """
@@ -135,6 +138,44 @@ CREATE TABLE IF NOT EXISTS price_alerts (
     updated_at           TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_price_alerts_status ON price_alerts (status, coin);
+
+CREATE TABLE IF NOT EXISTS mover_events (
+    id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+    symbol             TEXT NOT NULL,
+    market             TEXT NOT NULL,              -- 'spot' | 'futures'
+    detected_at        INTEGER NOT NULL,           -- UTC epoch ms
+    direction          TEXT NOT NULL,              -- 'gain' | 'loss'
+    change_24h_pct     REAL NOT NULL,
+    price_at_detection REAL NOT NULL,
+    quote_volume_24h   REAL NOT NULL,
+    vol_ratio_7d       REAL,                       -- 24h quote vol / avg daily quote vol of the prior 7 days
+    funding_rate       REAL,                       -- futures only; raw fraction (0.0001 = 0.01%)
+    oi_change_24h_pct  REAL,                       -- futures only
+    source             TEXT NOT NULL,              -- 'live' | 'backfill'
+    UNIQUE (symbol, market, detected_at)
+);
+CREATE INDEX IF NOT EXISTS idx_mover_events_cooldown ON mover_events (symbol, market, direction, detected_at);
+CREATE INDEX IF NOT EXISTS idx_mover_events_time ON mover_events (detected_at);
+
+CREATE TABLE IF NOT EXISTS mover_outcomes (
+    event_id          INTEGER NOT NULL REFERENCES mover_events(id) ON DELETE CASCADE,
+    horizon           TEXT NOT NULL,               -- '1h' | '4h' | '24h' | '3d' | '7d'
+    price_at_horizon  REAL,                        -- NULL = no data (see note); never retried
+    return_pct        REAL,
+    max_up_pct        REAL,
+    max_down_pct      REAL,
+    note              TEXT,
+    filled_at         INTEGER NOT NULL,            -- UTC epoch ms
+    PRIMARY KEY (event_id, horizon)
+);
+
+CREATE TABLE IF NOT EXISTS mover_backfill_progress (
+    symbol      TEXT NOT NULL,
+    market      TEXT NOT NULL,
+    events      INTEGER NOT NULL,
+    finished_at INTEGER NOT NULL,
+    PRIMARY KEY (symbol, market)
+);
 """
 
 _DEFAULT_CONFIG = {
@@ -673,3 +714,128 @@ def price_alerts_delete(alert_id: int) -> bool:
     with _conn() as c:
         cur = c.execute("DELETE FROM price_alerts WHERE id=?", (alert_id,))
         return cur.rowcount > 0
+
+
+# ── Mover events ──────────────────────────────────────────────────────────────
+
+_MOVER_EVENT_COLS = ("symbol", "market", "detected_at", "direction", "change_24h_pct",
+                     "price_at_detection", "quote_volume_24h", "vol_ratio_7d",
+                     "funding_rate", "oi_change_24h_pct", "source")
+_MOVER_OUTCOME_COLS = ("horizon", "price_at_horizon", "return_pct", "max_up_pct",
+                       "max_down_pct", "note", "filled_at")
+
+
+def mover_event_insert(event: dict, outcomes: Optional[list] = None) -> Optional[int]:
+    """Insert one event (and optionally its outcome rows) in one transaction.
+    Returns the new id, or None if (symbol, market, detected_at) already exists."""
+    with _conn() as c:
+        cur = c.execute(
+            f"INSERT OR IGNORE INTO mover_events ({','.join(_MOVER_EVENT_COLS)}) "
+            f"VALUES ({','.join('?' * len(_MOVER_EVENT_COLS))})",
+            tuple(event.get(k) for k in _MOVER_EVENT_COLS),
+        )
+        if cur.rowcount == 0:
+            return None
+        event_id = cur.lastrowid
+        if outcomes:
+            _mover_outcomes_write(c, event_id, outcomes)
+        return event_id
+
+
+def _mover_outcomes_write(c, event_id: int, outcomes: list) -> None:
+    c.executemany(
+        f"INSERT OR IGNORE INTO mover_outcomes (event_id,{','.join(_MOVER_OUTCOME_COLS)}) "
+        f"VALUES (?,{','.join('?' * len(_MOVER_OUTCOME_COLS))})",
+        [(event_id, *(o.get(k) for k in _MOVER_OUTCOME_COLS)) for o in outcomes],
+    )
+
+
+def mover_outcomes_insert(event_id: int, outcomes: list) -> None:
+    with _conn() as c:
+        _mover_outcomes_write(c, event_id, outcomes)
+
+
+def mover_event_near(symbol: str, market: str, direction: str, ts_ms: int, window_ms: int) -> bool:
+    """True if an event for symbol+market+direction exists within ±window_ms of ts_ms."""
+    with _conn() as c:
+        row = c.execute(
+            "SELECT 1 FROM mover_events WHERE symbol=? AND market=? AND direction=? "
+            "AND detected_at > ? AND detected_at < ? LIMIT 1",
+            (symbol, market, direction, ts_ms - window_ms, ts_ms + window_ms),
+        ).fetchone()
+    return row is not None
+
+
+def mover_events_incomplete(n_horizons: int) -> list:
+    """Events with fewer than n_horizons outcome rows, oldest first, each with
+    a `have` set of the horizons already stored."""
+    with _conn() as c:
+        rows = c.execute(
+            "SELECT e.*, (SELECT group_concat(horizon) FROM mover_outcomes o WHERE o.event_id=e.id) AS have "
+            "FROM mover_events e "
+            "WHERE (SELECT count(*) FROM mover_outcomes o WHERE o.event_id=e.id) < ? "
+            "ORDER BY e.detected_at ASC",
+            (n_horizons,),
+        ).fetchall()
+    out = []
+    for r in rows:
+        d = dict(r)
+        d["have"] = set(filter(None, (d.get("have") or "").split(",")))
+        out.append(d)
+    return out
+
+
+def mover_events_query(direction: Optional[str] = None, market: Optional[str] = None,
+                       min_change: float = 0.0, min_vol_ratio: float = 0.0,
+                       source: Optional[str] = None, limit: Optional[int] = None) -> list:
+    """Events matching the filters, newest first, each with an `outcomes`
+    dict {horizon: outcome row}. A horizon absent from the dict is pending."""
+    where, args = ["ABS(change_24h_pct) >= ?"], [min_change]
+    if direction:
+        where.append("direction = ?"); args.append(direction)
+    if market:
+        where.append("market = ?"); args.append(market)
+    if source:
+        where.append("source = ?"); args.append(source)
+    if min_vol_ratio > 0:
+        where.append("vol_ratio_7d >= ?"); args.append(min_vol_ratio)
+    sql = f"SELECT * FROM mover_events WHERE {' AND '.join(where)} ORDER BY detected_at DESC"
+    if limit:
+        sql += f" LIMIT {int(limit)}"
+    with _conn() as c:
+        events = [dict(r) for r in c.execute(sql, args).fetchall()]
+        by_id = {e["id"]: e for e in events}
+        for e in events:
+            e["outcomes"] = {}
+        ids = list(by_id)
+        for i in range(0, len(ids), 900):          # SQLite variable limit
+            chunk = ids[i:i + 900]
+            for o in c.execute(
+                f"SELECT * FROM mover_outcomes WHERE event_id IN ({','.join('?' * len(chunk))})", chunk
+            ).fetchall():
+                o = dict(o)
+                by_id[o.pop("event_id")]["outcomes"][o["horizon"]] = o
+    return events
+
+
+def mover_backfill_done(symbol: str, market: str) -> bool:
+    with _conn() as c:
+        return c.execute("SELECT 1 FROM mover_backfill_progress WHERE symbol=? AND market=?",
+                         (symbol, market)).fetchone() is not None
+
+
+def mover_backfill_mark(symbol: str, market: str, events: int, ts_ms: int) -> None:
+    with _conn() as c:
+        c.execute(
+            "INSERT INTO mover_backfill_progress (symbol, market, events, finished_at) VALUES (?,?,?,?) "
+            "ON CONFLICT(symbol, market) DO UPDATE SET events=excluded.events, finished_at=excluded.finished_at",
+            (symbol, market, events, ts_ms),
+        )
+
+
+def mover_backfill_reset(market: Optional[str] = None) -> None:
+    with _conn() as c:
+        if market:
+            c.execute("DELETE FROM mover_backfill_progress WHERE market=?", (market,))
+        else:
+            c.execute("DELETE FROM mover_backfill_progress")

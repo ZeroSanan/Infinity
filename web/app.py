@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import calendar
 import json
+import math
 import os
 import subprocess
 import sys
@@ -31,6 +32,7 @@ from core.signal_evaluator import (
 from core import db as _db
 from core import level_watcher
 from core import price_alerts
+from core import mover_events
 from core.telegram_notifier import send_telegram_message, is_configured as telegram_configured
 
 load_dotenv(os.path.join(os.path.dirname(__file__), "..", ".env"))
@@ -601,24 +603,8 @@ _MOVERS_DEFAULT_LIMIT = 20
 _MOVERS_MAX_LIMIT = 50
 _MOVERS_DEFAULT_MIN_VOL = 5_000_000.0
 
-# Base assets that are fiat or USD-pegged: their "move" vs USDT is peg noise.
-_MOVERS_STABLE_BASES = {
-    "USDC", "FDUSD", "TUSD", "DAI", "USDP", "BUSD", "USDS", "USDE", "PYUSD",
-    "USD1", "RLUSD", "BFUSD", "XUSD", "USDD", "UST", "SUSD", "GUSD", "LUSD",
-    "EUR", "EURI", "AEUR", "GBP", "AUD", "TRY", "BRL",
-}
-# Binance leveraged tokens are <ROOT><SUFFIX>USDT, e.g. BTCUP, ETHDOWN. The
-# root is always ≥ 3 chars, which keeps genuine coins like JUP out of the net;
-# real coins that still collide are listed explicitly.
-_MOVERS_LEVERAGED_SUFFIXES = ("UP", "DOWN", "BULL", "BEAR")
-_MOVERS_NOT_LEVERAGED = {"SYRUP"}
-
-
-def _movers_is_leveraged(base: str) -> bool:
-    if base in _MOVERS_NOT_LEVERAGED:
-        return False
-    return any(base.endswith(sfx) and len(base) - len(sfx) >= 3
-               for sfx in _MOVERS_LEVERAGED_SUFFIXES)
+# Symbol eligibility (stablecoins, leveraged tokens) lives in core/mover_events.py,
+# shared with the Mover Events recorder and the backfill script.
 
 
 def _movers_fetch_tickers(market: str) -> tuple[list, float]:
@@ -648,10 +634,8 @@ def _movers_fetch_tickers(market: str) -> tuple[list, float]:
 def _movers_row(t: dict, market: str) -> Optional[dict]:
     """Normalise one ticker; None if it fails the symbol / trading filters."""
     symbol = str(t.get("symbol", ""))
-    if not symbol.endswith("USDT"):
-        return None
-    base = symbol[:-4]
-    if not base or base in _MOVERS_STABLE_BASES or _movers_is_leveraged(base):
+    base = mover_events.eligible_base(symbol)
+    if base is None:
         return None
     try:
         last = float(t["lastPrice"])
@@ -727,6 +711,60 @@ def api_movers():
         limit=_num("limit", _MOVERS_DEFAULT_LIMIT, int),
         min_vol=_num("min_vol", _MOVERS_DEFAULT_MIN_VOL, float),
     ))
+
+
+# ── Routes — Mover Events (mean-reversion study) ──────────────────────────────
+# Events and outcomes are written by the scheduler jobs further down and by
+# scripts/backfill_movers.py; these routes only read.
+
+def _mover_filters() -> dict:
+    a = request.args
+    def _f(name, default):
+        try:
+            v = float(a.get(name, default))
+            return v if math.isfinite(v) else default
+        except (TypeError, ValueError):
+            return default
+    direction = a.get("direction", "gain")
+    market = a.get("market", "futures")
+    source = a.get("source", "all")
+    return {
+        "direction": direction if direction in ("gain", "loss") else "gain",
+        "market": market if market in ("spot", "futures") else None,     # 'all' → None
+        "min_change": max(0.0, _f("min_change", mover_events.threshold_pct())),
+        "min_vol_ratio": max(0.0, _f("min_vol_ratio", 0.0)),
+        "source": source if source in ("live", "backfill") else None,
+    }
+
+
+@app.route("/api/movers/stats")
+def api_movers_stats():
+    f = _mover_filters()
+    try:
+        events = _db.mover_events_query(**f)
+        stats = mover_events.build_stats(events, f["direction"],
+                                         include_funding=f["market"] != "spot")
+    except Exception as exc:
+        return jsonify({"status": "error", "message": str(exc)})
+    return jsonify({"status": "ok", "filters": {**f, "market": f["market"] or "all",
+                                                "source": f["source"] or "all"},
+                    "horizons": [h for h, _ in mover_events.HORIZONS],
+                    "threshold_pct": mover_events.threshold_pct(), **stats})
+
+
+@app.route("/api/movers/events")
+def api_movers_events():
+    f = _mover_filters()
+    try:
+        limit = max(1, min(200, int(request.args.get("limit", 50))))
+    except (TypeError, ValueError):
+        limit = 50
+    try:
+        events = _db.mover_events_query(**f, limit=limit)
+    except Exception as exc:
+        return jsonify({"status": "error", "message": str(exc)})
+    return jsonify({"status": "ok", "horizons": [h for h, _ in mover_events.HORIZONS],
+                    "events": events})
 
 
 
@@ -2814,6 +2852,31 @@ def webhook_deploy():
 
 
 
+# ── Mover Events jobs ─────────────────────────────────────────────────────────
+
+def _mover_detect_job():
+    """Every 15 min: record new ≥ MOVER_THRESHOLD_PCT 24h movers on both
+    markets. Reuses the 60 s movers ticker cache, so it costs no extra
+    80-weight call when the Movers tab is open. Each market is isolated."""
+    now_ms = int(time.time() * 1000)
+    for market in ("spot", "futures"):
+        try:
+            tickers, _ = _movers_fetch_tickers(market)
+            mover_events.record_live_events(market, tickers, now_ms)
+        except Exception as exc:
+            print(f"⚠️  Mover events: {market} detection failed: {exc}")
+
+
+def _mover_outcomes_job():
+    """Every 30 min: fill due 1h/4h/24h/3d/7d outcomes (≤ 100 per run)."""
+    try:
+        s = mover_events.fill_outcomes(int(time.time() * 1000))
+        if s["filled"] or s["errors"]:
+            print(f"📊 Mover outcomes: {s}")
+    except Exception as exc:
+        print(f"⚠️  Mover outcomes: job failed: {exc}")
+
+
 # ── Bootstrap ─────────────────────────────────────────────────────────────────
 
 _signal_scheduler = BackgroundScheduler(timezone="UTC")
@@ -2822,6 +2885,10 @@ _signal_scheduler.add_job(_record_layer2_job, "interval", hours=1, id="record_l2
 _signal_scheduler.add_job(_record_layer3_job, "cron", hour=0, minute=0, id="record_l3")
 _signal_scheduler.add_job(_check_levels_job, "interval",
                            seconds=LEVEL_CHECK_INTERVAL_SECONDS, id="check_levels")
+_signal_scheduler.add_job(_mover_detect_job, "interval", minutes=15, id="mover_detect",
+                          next_run_time=datetime.utcnow() + timedelta(minutes=1))
+_signal_scheduler.add_job(_mover_outcomes_job, "interval", minutes=30, id="mover_outcomes",
+                          next_run_time=datetime.utcnow() + timedelta(minutes=3))
 _signal_scheduler.start()
 
 

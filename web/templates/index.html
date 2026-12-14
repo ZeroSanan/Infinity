@@ -1562,6 +1562,22 @@
   .mv-error p { font-size:13px; color:var(--text2); margin:6px 0 12px; word-break:break-word; }
   .mv-skel { height:12px; border-radius:6px; background:linear-gradient(90deg, var(--surface2) 25%, var(--border2) 50%, var(--surface2) 75%); background-size:200% 100%; animation:mvShimmer 1.2s linear infinite; }
   @keyframes mvShimmer { from { background-position:200% 0; } to { background-position:-200% 0; } }
+  .mv-view { margin-bottom:14px; }
+  .mv-view button { padding:7px 22px; font-size:13px; }
+  .mvh-filters { display:flex; flex-wrap:wrap; gap:12px 18px; align-items:flex-end; }
+  .mvh-filters label { display:block; font-size:10px; font-weight:600; color:var(--muted); letter-spacing:.5px; text-transform:uppercase; margin-bottom:4px; }
+  .mvh-note { font-size:12px; color:var(--muted); margin-top:12px; line-height:1.5; }
+  .mvh-card { margin-top:16px; padding:16px 0 8px; }
+  .mvh-card .mv-card-title { color:var(--text); }
+  .mvh-buckets { display:grid; grid-template-columns:1fr; gap:16px; }
+  .mvh-buckets .mvh-card { margin-top:0; }
+  .mv-table td.mvh-pos { color:var(--green); }
+  .mv-table td.mvh-neg { color:var(--red); }
+  .mv-table td.mvh-pend { color:var(--muted); }
+  .mv-table td.mvh-na { color:var(--muted); font-style:italic; }
+  .mv-table.mvh-static tbody tr { cursor:default; }
+  .mv-table.mvh-static td:first-child strong { color:var(--text); }
+  .mvh-sub { display:block; font-size:10px; color:var(--muted); font-weight:400; }
 </style>
 </head>
 <body>
@@ -2453,6 +2469,11 @@
 
   <!-- ══ PAGE: MOVERS ═════════════════════════════════════════════════════════ -->
   <div id="page-movers" class="page">
+    <div class="mv-seg mv-view" id="mv-view-seg" role="group" aria-label="Movers view">
+      <button class="active" data-view="live" onclick="mvSetView('live')">Live</button>
+      <button data-view="history" onclick="mvSetView('history')">History</button>
+    </div>
+    <div id="mv-live">
     <div class="card card-padded">
       <div class="mv-head">
         <div>
@@ -2475,6 +2496,37 @@
       </div>
     </div>
     <div id="mv-body"></div>
+    </div><!-- /mv-live -->
+
+    <div id="mv-history" style="display:none">
+      <div class="card card-padded">
+        <div class="mv-head" style="margin-bottom:14px">
+          <div>
+            <div class="section-label" style="margin:0 0 4px">Mover Events — what happened next</div>
+            <div style="font-size:12px;color:var(--muted)">Every 24h move ≥ the threshold, and the price 1h → 7d later</div>
+          </div>
+          <button class="btn" style="padding:6px 14px;font-size:12px" onclick="mvhLoad()">↻ Refresh</button>
+        </div>
+        <div class="mvh-filters">
+          <div><label>Direction</label><div class="mv-seg" data-mvh="direction">
+            <button class="active" data-v="gain">Gainers</button><button data-v="loss">Losers</button></div></div>
+          <div><label>Market</label><div class="mv-seg" data-mvh="market">
+            <button class="active" data-v="futures">Futures</button><button data-v="spot">Spot</button><button data-v="all">All</button></div></div>
+          <div><label>Min move</label><div class="mv-seg" data-mvh="min_change">
+            <button class="active" data-v="25">25%</button><button data-v="40">40%</button><button data-v="60">60%</button></div></div>
+          <div><label>Min vol ratio</label><div class="mv-seg" data-mvh="min_vol_ratio">
+            <button class="active" data-v="0">Any</button><button data-v="3">3x</button><button data-v="10">10x</button></div></div>
+          <div><label>Source</label><div class="mv-seg" data-mvh="source">
+            <button class="active" data-v="all">All</button><button data-v="live">Live</button><button data-v="backfill">Backfill</button></div></div>
+        </div>
+        <div class="mvh-note">
+          <strong>Reversed</strong> = price at the horizon moved against the original move (a gainer below, a loser above its detection price).
+          Max ↑ / ↓ = highest high / lowest low reached before the horizon. Backfilled events only cover pairs listed today —
+          delisted coins are missing (survivorship bias), so losers look better than they were.
+        </div>
+      </div>
+      <div id="mvh-body"></div>
+    </div><!-- /mv-history -->
   </div><!-- /page-movers -->
 
 
@@ -3909,7 +3961,7 @@ function mvShowCachedThenLoad(){
   mvLoad(true);
 }
 
-function mvActive(){ return document.getElementById('page-movers').classList.contains('active'); }
+function mvActive(){ return document.getElementById('page-movers').classList.contains('active') && mvView === 'live'; }
 
 function mvStart(){
   mvStop();
@@ -3938,13 +3990,134 @@ document.addEventListener('keydown', e => {
   if (tr) window.open(tr.dataset.url, '_blank', 'noopener');
 });
 
+// ── Movers → History (Mover Events) ───────────────────────────────────────────
+let mvView = 'live';
+const mvhF = { direction: 'gain', market: 'futures', min_change: '25', min_vol_ratio: '0', source: 'all' };
+let mvhHorizon = '24h';                    // horizon shown in the bucket tables
+let mvhSeq = 0;
+let mvhLast = null;                        // {stats, events}
+
+function mvSetView(v){
+  mvView = v;
+  document.querySelectorAll('#mv-view-seg button').forEach(b => b.classList.toggle('active', b.dataset.view === v));
+  document.getElementById('mv-live').style.display    = v === 'live' ? '' : 'none';
+  document.getElementById('mv-history').style.display = v === 'history' ? '' : 'none';
+  mvEnterView();
+}
+function mvEnterView(){
+  if (mvView === 'live') mvStart();
+  else { mvStop(); mvhLoad(); }
+}
+
+document.querySelectorAll('#mv-history [data-mvh]').forEach(seg => {
+  seg.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    mvhF[seg.dataset.mvh] = b.dataset.v;
+    seg.querySelectorAll('button').forEach(x => x.classList.toggle('active', x === b));
+    mvhLoad();
+  });
+});
+
+const mvhPct = (v) => v == null ? '—' : mvFmtPct(v);
+const mvhCls = (v) => v == null ? '' : v > 0 ? 'mvh-pos' : v < 0 ? 'mvh-neg' : '';
+
+function mvhStatCells(s){
+  if (!s || !s.n) return '<td>0</td>' + '<td>—</td>'.repeat(7);
+  return `<td>${s.n}</td><td><strong>${fmt(s.reversed_pct,1)}%</strong></td>
+    <td class="${mvhCls(s.median)}">${mvhPct(s.median)}</td><td class="${mvhCls(s.mean)}">${mvhPct(s.mean)}</td>
+    <td class="${mvhCls(s.p25)}">${mvhPct(s.p25)}</td><td class="${mvhCls(s.p75)}">${mvhPct(s.p75)}</td>
+    <td class="mvh-pos">${mvhPct(s.avg_max_up)}</td><td class="mvh-neg">${mvhPct(s.avg_max_down)}</td>`;
+}
+const MVH_STAT_HEAD = '<th>n</th><th>Reversed</th><th>Median</th><th>Mean</th><th>P25</th><th>P75</th><th>Avg max ↑</th><th>Avg max ↓</th>';
+
+function mvhStatsTable(stats){
+  const rows = stats.horizons.map(h =>
+    `<tr><td class="mv-l"><strong>${h}</strong></td>${mvhStatCells(stats.overall[h])}</tr>`).join('');
+  return `<div class="card mvh-card"><div class="mv-card-title">Outcomes by horizon
+      <span style="font-weight:400;color:var(--muted);font-size:12px">· ${stats.events} event${stats.events === 1 ? '' : 's'}</span></div>
+    <div class="mv-scroll"><table class="mv-table mvh-static"><thead><tr><th class="mv-l">Horizon</th>${MVH_STAT_HEAD}</tr></thead>
+    <tbody>${rows}</tbody></table></div></div>`;
+}
+
+function mvhBucketTable(title, buckets){
+  const rows = buckets.map(b =>
+    `<tr><td class="mv-l"><strong>${esc(b.label)}</strong><span class="mvh-sub">${b.events} events</span></td>${mvhStatCells(b.horizons[mvhHorizon])}</tr>`).join('');
+  return `<div class="card mvh-card"><div class="mv-card-title">${title}</div>
+    <div class="mv-scroll"><table class="mv-table mvh-static"><thead><tr><th class="mv-l">Bucket</th>${MVH_STAT_HEAD}</tr></thead>
+    <tbody>${rows}</tbody></table></div></div>`;
+}
+
+function mvhSetHorizon(h){ mvhHorizon = h; if (mvhLast) mvhRender(mvhLast.stats, mvhLast.events); }
+
+function mvhEventsTable(events, horizons){
+  if (!events.length) return `<div class="card mvh-card"><div class="mv-card-title">Latest events</div>
+    <div class="mv-empty">No events match these filters yet. Live events appear as ≥ ${esc(mvhF.min_change)}% moves happen; run <code>scripts/backfill_movers.py</code> for history.</div></div>`;
+  const rows = events.map(e => {
+    const d = new Date(e.detected_at);
+    const when = d.toLocaleString('en-GB', { timeZone:'UTC', day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit' });
+    const base = e.symbol.replace(/USDT$/, '');
+    const cells = horizons.map(h => {
+      const o = e.outcomes[h];
+      if (!o) return '<td class="mvh-pend" title="pending">…</td>';
+      if (o.return_pct == null) return `<td class="mvh-na" title="${esc(o.note || 'no data')}">n/a</td>`;
+      return `<td class="${mvhCls(o.return_pct)}" title="max ↑ ${mvhPct(o.max_up_pct)} · max ↓ ${mvhPct(o.max_down_pct)}">${mvhPct(o.return_pct)}</td>`;
+    }).join('');
+    return `<tr><td class="mv-l" style="color:var(--muted)">${esc(when)}</td>
+      <td class="mv-l"><span class="mv-coin">${esc(base)}</span>${MV_TRACKED.has(base) ? '<span class="mv-badge">TRACKED</span>' : ''}
+        <span class="mvh-sub">${esc(e.market)}${e.source === 'backfill' ? ' · backfill' : ''}</span></td>
+      <td class="${mvhCls(e.change_24h_pct)}"><strong>${mvhPct(e.change_24h_pct)}</strong></td>
+      <td>${e.vol_ratio_7d == null ? '—' : fmt(e.vol_ratio_7d, 1) + 'x'}</td>
+      <td>${e.funding_rate == null ? '—' : fmt(e.funding_rate * 100, 4) + '%'}</td>${cells}</tr>`;
+  }).join('');
+  return `<div class="card mvh-card"><div class="mv-card-title">Latest ${events.length} events
+      <span style="font-weight:400;color:var(--muted);font-size:12px">· return from detection price · … = pending · hover for max ↑/↓</span></div>
+    <div class="mv-scroll"><table class="mv-table mvh-static"><thead><tr><th class="mv-l">Detected (UTC)</th><th class="mv-l">Coin</th>
+      <th>24h move</th><th>Vol ×7d</th><th>Funding</th>${horizons.map(h => `<th>${h}</th>`).join('')}</tr></thead>
+    <tbody>${rows}</tbody></table></div></div>`;
+}
+
+function mvhRender(stats, events){
+  const hz = stats.horizons.map(h =>
+    `<button class="${h === mvhHorizon ? 'active' : ''}" onclick="mvhSetHorizon('${h}')">${h}</button>`).join('');
+  const b = stats.buckets;
+  document.getElementById('mvh-body').innerHTML =
+    mvhStatsTable(stats) +
+    `<div style="display:flex;align-items:center;gap:10px;margin:20px 0 12px">
+       <div class="section-label" style="margin:0">Buckets at horizon</div><div class="mv-seg">${hz}</div></div>
+     <div class="mvh-buckets">
+       ${mvhBucketTable('Move size', b.move_size)}
+       ${mvhBucketTable('Volume vs prior 7 days', b.vol_ratio)}
+       ${b.funding ? mvhBucketTable('Funding at detection', b.funding) : ''}
+     </div>` +
+    mvhEventsTable(events.events, events.horizons);
+}
+
+async function mvhLoad(){
+  const seq = ++mvhSeq;
+  const q = new URLSearchParams(mvhF).toString();
+  const body = document.getElementById('mvh-body');
+  if (!mvhLast) body.innerHTML = `<div class="card mvh-card"><table class="mv-table"><tbody>${
+    '<tr><td colspan="6" style="padding:10px 16px"><div class="mv-skel"></div></td></tr>'.repeat(6)}</tbody></table></div>`;
+  try {
+    const [stats, events] = await Promise.all([api(`/api/movers/stats?${q}`), api(`/api/movers/events?${q}&limit=50`)]);
+    if (seq !== mvhSeq) return;
+    if (stats.status !== 'ok' || events.status !== 'ok') throw new Error(stats.message || events.message || 'no data');
+    mvhLast = { stats, events };
+    mvhRender(stats, events);
+  } catch (e) {
+    if (seq !== mvhSeq) return;
+    body.innerHTML = `<div class="card mv-error"><strong>Couldn't load mover history</strong><p>${esc(e.message)}</p>
+      <button class="btn btn-blue" onclick="mvhLoad()">Retry</button></div>`;
+  }
+}
+
 // ── Page tabs ─────────────────────────────────────────────────────────────────
 function showPage(id, btn){
   document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
   document.querySelectorAll('.seg-btn').forEach(b => b.classList.remove('active'));
   document.getElementById('page-'+id).classList.add('active');
   btn.classList.add('active');
-  if(id === 'movers') mvStart(); else mvStop();
+  if(id === 'movers') mvEnterView(); else mvStop();
   if(id === 'market-signals')  { loadLayer2(); loadLayer1(); loadLayer3(); renderMsChart(msCoin); liqRestoreValues(); liq24hRestore(msCoin); efRestore(msCoin); whaleRestoreWatchlist(msCoin); }
 }
 

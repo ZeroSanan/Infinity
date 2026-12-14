@@ -26,6 +26,7 @@
 12. [Resistance / Support Level Alerts](#12-resistance--support-level-alerts)
 13. [Price Alerts](#13-price-alerts)
    - [13A. Movers — Top 24h Gainers / Losers](#13a-movers--top-24h-gainers--losers)
+   - [13B. Mover Events — Mean-Reversion Recorder](#13b-mover-events--mean-reversion-recorder)
 14. [Deployment & Operations](#14-deployment--operations)
 15. [Security Considerations](#15-security-considerations)
 16. [Limitations, Known Gaps & Honest Context](#16-limitations-known-gaps--honest-context)
@@ -686,8 +687,11 @@ Responses are parsed by a hand-rolled Markdown renderer (`aiMd` / `renderAiRespo
 | `signal_state` | `symbol` | Tier, direction, both counts, criteria detail JSON, timestamps, last notified tier. |
 | `signal_config` | `config_key` | Signal system configuration, JSON values, merged over defaults on read. |
 | `price_alerts` | auto id | Price Alerts: target price, band, status and per-stage send receipts. One row per target, several per coin allowed (§13.2). |
+| `mover_events` | auto id, unique `(symbol, market, detected_at)` | Big 24h gainers/losers, live and backfilled (§13B). Timestamps are epoch ms. |
+| `mover_outcomes` | `(event_id, horizon)` | Price, return, max up/down 1h → 7d after each mover event (§13B). |
+| `mover_backfill_progress` | `(symbol, market)` | Symbols the backfill script has finished — its resume marker. |
 
-Every table carries `updated_at` in ISO-8601 UTC (`%Y-%m-%dT%H:%M:%SZ`). Timestamps are the basis of every staleness badge in the UI.
+Every table except the mover tables carries `updated_at` in ISO-8601 UTC (`%Y-%m-%dT%H:%M:%SZ`). Timestamps are the basis of every staleness badge in the UI.
 
 ### 8.2 Concurrency and safety
 
@@ -728,6 +732,8 @@ Caches are per-symbol dicts of `{"data": …, "ts": …}` checked against `time.
 | `record_l1` | Every 6 h | Snapshot Layer 1 → `signal_history`; prune records older than 90 days |
 | `record_l2` | Every 1 h | Per symbol: snapshot Layer 2 + Mechanics + Master Summary → then **evaluate tier and notify** |
 | `record_l3` | Cron, 00:00 UTC | Per symbol: snapshot Layer 3 — one daily structural datapoint |
+| `mover_detect` | Every 15 min | Record new ≥ threshold 24h movers on spot + futures (§13B.2) |
+| `mover_outcomes` | Every 30 min | Fill due 1h/4h/24h/3d/7d outcomes, ≤ 100 per run (§13B.3) |
 | `check_levels` | Every 60 s | One batched price call for the union of level-alert and price-alert coins, then both features in turn: confirmed level approaches (§12) and price-target alerts (§13) |
 
 The recording cadence is matched to the **information rate of the underlying data**, not to what the API would tolerate. Layer 3 records once daily because an order-book snapshot from six hours ago is noise in a history table — it is useful live and worthless historically.
@@ -765,6 +771,8 @@ Client intervals mirror server TTLs so a poll generally lands on fresh data rath
 | `/api/layer3/<symbol>` | GET | Timing: volume, structure, momentum, order book, ATR + verdict + price |
 | `/api/market_mechanics/<symbol>` | GET | Taker ratio, spot/futures volume ratio |
 | `/api/movers` | GET | Top 24h gainers / losers on Binance; `?market=spot\|futures&limit=20&min_vol=5000000` (§13A) |
+| `/api/movers/stats` | GET | Mover-event outcome stats per horizon and bucket (§13B.5) |
+| `/api/movers/events` | GET | Latest mover events with their outcomes; same filters + `limit` (≤ 200) |
 
 ### History, state and configuration
 | Route | Method | Description |
@@ -1277,6 +1285,67 @@ Survivors are sorted by `priceChangePercent`. Gainers are the top `limit` with a
 
 ---
 
+## 13B. Mover Events — Mean-Reversion Recorder
+
+The Movers tab shows *today's* big movers. This feature remembers them, then records what price did 1h, 4h, 24h, 3d and 7d later, so "big pumps fade" can be measured rather than assumed. Logic lives in `core/mover_events.py`; it touches no signal layer, the checklist, or Telegram.
+
+### 13B.1 Data model
+
+`mover_events` — one row per detected move: `symbol`, `market` (`spot`/`futures`), `detected_at` (UTC ms), `direction` (`gain`/`loss`), `change_24h_pct`, `price_at_detection`, `quote_volume_24h`, `vol_ratio_7d`, futures-only `funding_rate` (raw fraction, 0.0001 = 0.01 %) and `oi_change_24h_pct`, and `source` (`live`/`backfill`). Unique on `(symbol, market, detected_at)`.
+
+`mover_outcomes` — one row per `(event_id, horizon)`: `price_at_horizon`, `return_pct` (from `price_at_detection`), `max_up_pct` / `max_down_pct` (highest high / lowest low in the window), `note`, `filled_at`. A row with NULL prices and a `note` means "no data, never retry". A *missing* row means pending.
+
+**vol_ratio_7d** = 24h quote volume ÷ average daily quote volume of the 7 days *before* that 24h window. The baseline excludes the move, so a 10× spike reads 10×. Needs ≥ 3 days of baseline, else NULL.
+
+**oi_change_24h_pct** is measured in contracts (`sumOpenInterest`), not USD — after a 30 % move the USD value of OI rises by itself, which would hide whether positions were opened or closed.
+
+### 13B.2 Live detection (`mover_detect`, every 15 min)
+
+1. Read both markets' 24hr tickers through the Movers 60 s cache (§13A) — no extra 80-weight call when the tab is open.
+2. Apply the `/api/movers` filters (USDT, no stablecoins / leveraged tokens, spot must be trading, quote volume ≥ `MOVER_MIN_VOL`, default $5 M).
+3. Keep `|priceChangePercent| ≥ MOVER_THRESHOLD_PCT` (default 25).
+4. **Cooldown:** skip if an event for the same symbol + market + direction exists within ±24 h (any source). One pump is one event, not 96.
+5. Enrich — 1h klines for the volume baseline; futures also `/fapi/v1/premiumIndex` (funding) and `/futures/data/openInterestHist` (period 1h, limit 25). Each enrichment degrades to NULL on error; the event is still stored.
+
+### 13B.3 Outcome filling (`mover_outcomes`, every 30 min)
+
+```
+for each event with < 5 outcome rows, oldest first (stop at 100 fills):
+    due = horizons whose window has closed (+60 s grace) and have no row
+    one 1h-kline request: anchor → anchor + largest due horizon
+    compute every due horizon from that one response
+```
+
+- **Anchor** = first hour boundary at or after `detected_at`. Backfill events are detected on an hourly close, so anchor = detection. A live event at 12:47 is anchored at 13:00: its 24h price is the close of the candle ending 13:00 next day, and max up/down covers 13:00 → horizon. The anchor is never *before* detection, so pre-detection highs cannot leak into "what happened next"; the cost is up to 59 minutes of unobserved range on live events.
+- **Self-healing:** klines are fetched by time range, so a missed run or a day of downtime is simply caught up.
+- **Errors:** timeouts / 5xx store nothing (retried next run). HTTP 400 (unknown symbol), or a window with no candle at the horizon, stores NULL rows with a note — delisted coins are not retried forever. A 418/429 ends the run.
+
+### 13B.4 Historical backfill — `scripts/backfill_movers.py`
+
+One-off, run by hand on the VPS. For every *currently listed* eligible USDT pair it pulls 12 months (+ 8 days of baseline) of 1h klines, computes the rolling 24h change at every hourly close (`close / open-24h-ago − 1`, Binance's own definition), applies the same threshold, volume floor and cooldown (in-series and against existing DB events), and fills outcomes from the same candles. Futures events get the last *settled* funding rate at or before detection from `/fapi/v1/fundingRate`; OI is NULL (Binance keeps only 30 days). Horizons that haven't elapsed are left for the live filler.
+
+It is resumable (`mover_backfill_progress`), logs per-symbol progress, retries transient errors, sleeps through rate limits, and ends with a **survivorship-bias warning**: delisted coins are missing, and they are disproportionately the ones that kept falling. Backfill stats therefore flatter losers and "gains hold"; weight live events more as they accumulate.
+
+### 13B.5 Stats
+
+`GET /api/movers/stats?direction=gain|loss&market=futures|spot|all&min_change=25&min_vol_ratio=0&source=all|live|backfill`
+
+Per horizon over outcomes with a non-NULL return: `n`, `reversed_pct` (return opposite to the move — negative for a gainer, positive for a loser), `median`, `mean`, `p25`, `p75` (linear interpolation), `avg_max_up`, `avg_max_down`. The same per-horizon block is computed for each bucket:
+
+| Bucket set | Buckets |
+|---|---|
+| Move size (\|change\|) | 25–40 %, 40–60 %, 60 %+ (and <25 % only if the threshold was lowered) |
+| `vol_ratio_7d` | <3×, 3–10×, 10×+, unknown |
+| Funding (futures / all only) | negative < −0.01 %, neutral, positive ≥ +0.01 % — the Layer 2 funding band — and unknown |
+
+`GET /api/movers/events` takes the same filters plus `limit` and returns the newest events with an `outcomes` map; an absent horizon is pending.
+
+### 13B.6 UI
+
+Movers tab → **History**: filter chips (direction, market, min move, min vol ratio, source), the per-horizon stats table, the three bucket tables at a selectable horizon, and the latest 50 events with each horizon's return (… = pending, *n/a* = no data, hover for max ↑/↓). The live Movers 60 s refresh pauses while History is open.
+
+---
+
 ## 14. Deployment & Operations
 
 ### 14.1 Provisioning
@@ -1317,6 +1386,8 @@ The dashboard displays the deploy time, read from `git log -1 --format=%ci` at p
 | `LEVEL_ALERT_DEFAULT_PCT` | No | Fallback alert band for level alerts with no per-coin `alert_pct`. Default 3.0. |
 | `LEVEL_MIN_MOVE_PCT` | No | Minimum per-check move toward a level for it to count as approaching. Default 0.1. |
 | `PRICE_ALERT_DEFAULT_PCT` | No | Default band around a price-alert target. Default 1.0. |
+| `MOVER_THRESHOLD_PCT` | No | Minimum \|24h change\| for a mover event, live and backfill. Default 25. |
+| `MOVER_MIN_VOL` | No | Minimum 24h quote volume (USD) for a mover event. Default 5000000. |
 | `DASHBOARD_PORT` | No | Default 5050 |
 | `DEPLOY_TOKEN` | For webhook | Shared secret for `POST /deploy` |
 | `BINANCE_API_KEY` / `BINANCE_SECRET_KEY` / `USE_TESTNET` | **No** | Present in `.env.example` from the predecessor DCA bot. **Unused by the current system** — every Binance call is public and unauthenticated. |
