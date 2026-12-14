@@ -1600,8 +1600,13 @@
   .mvd-hist small { display:block; color:var(--muted); margin-top:2px; }
   .mvd-msg { padding:14px; background:var(--surface); border-radius:var(--radius-sm); border:1px solid var(--border); }
   .mvd-skel { height:240px; border-radius:var(--radius-sm); background:linear-gradient(90deg, var(--surface) 25%, var(--border) 50%, var(--surface) 75%); background-size:200% 100%; animation:mvShimmer 1.2s linear infinite; }
-  /* The Movers tab uses more of a wide screen than the Signals tab */
-  .container:has(#page-movers.active) { max-width: 1480px; }
+  /* Only the two Movers tables use more of a wide screen; the header and bars
+     keep the page width. The block is centred on the page and never wider than
+     the screen minus 20 px a side. */
+  @media (min-width: 861px) {
+    #mv-body { --mv-w: min(1440px, 100vw - 40px);
+               width: var(--mv-w); margin-left: calc((100% - var(--mv-w)) / 2); }
+  }
   /* Column spacing follows each table's own width (two tables side by side) */
   .mv-grid .mv-card { min-width:0; container:mvcard / inline-size; }
   @media (min-width: 861px) {
