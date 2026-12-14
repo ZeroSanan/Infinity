@@ -939,7 +939,7 @@ When the trader has a saved TP for that coin, the alert runs `_tp_achievability_
 | 1 | A STRETCH |
 | 0 | UNLIKELY |
 
-When the rating is "a stretch" or "unlikely" and cluster data exists, the message appends a **cluster-based realistic target** — it does not just reject the plan, it proposes the number the data supports. If a `STRONG` signal fires with no TP saved, the message still tells the trader to open the Checklist tab and set one — a tab that no longer exists (§16.8).
+When the rating is "a stretch" or "unlikely" and cluster data exists, the message appends a **cluster-based realistic target** — it does not just reject the plan, it proposes the number the data supports. If no TP is saved for the coin, the block is simply left out (§16.8).
 
 ### 11.3 Price Action (PAM) signals
 
@@ -1584,9 +1584,9 @@ The leftovers of the predecessor trading bot (an unserved template, two unrefere
 - **Tests exist but CI does not run them.** `tests/` holds a pytest suite for PAM, its route, the Layer 3 vote and the alert job (`python3 -m pytest tests`), plus script-style suites for level alerts, price alerts, Movers and Mover Events. Binance is always mocked. The older scoring functions (`_layer2_verdict`, `_layer1_verdict`, `_evaluate_direction`, `compute_position_account_divergence`) are pure but still uncovered.
 - **Single point of failure.** One VPS, one process, one SQLite file. `data/` is git-ignored, so **the database is not backed up by the deploy mechanism.**
 
-### 16.8 STRONG alerts point to a removed tab
+### 16.8 STRONG alerts pointed to a removed tab — fixed
 
-When a `STRONG` signal fires and no TP is saved for the coin, the Telegram message ends with "💡 Open Checklist tab to set a TP target" (`web/app.py`, `_format_telegram_message`). The Checklist tab was removed from the UI, so the hint leads nowhere. The line should be dropped or reworded.
+**Resolved.** When a `STRONG` signal fired with no TP saved, the Telegram message ended with "💡 Open Checklist tab to set a TP target" — a tab removed from the UI. The hint was dropped: with no UI to set a target, the message now just omits the TP block for that coin.
 
 ### 16.9 Level alerts store state outside the database
 
@@ -1617,7 +1617,6 @@ Ordered by value-to-effort as the code stands:
 | **P2** | Signal outcome tracking for the Tiered Signal System | Record what price did after each `STRONG` signal — the prerequisite for ever knowing whether the six criteria work |
 | **P2** | Longer candle history for PAM | Keep 4H candles in SQLite beyond the 1,000 Binance returns, for backtests and a longer Daily structure |
 | **P2** | Backtesting over `signal_history` | 90 days of snapshots already accumulate |
-| **P2** | Fix the STRONG alert's Checklist hint (§16.8) | One line |
 | **P3** | Liquidation cluster API integration | Removes the largest manual dependency (criterion 6, Scenario 1 Target, Scenario 2 cluster check) |
 | **P3** | WSGI server + scheduler extraction | Prerequisite for horizontal scaling |
 | **P3** | Per-coin threshold tuning | Every threshold is currently global; ZEC and XAUT do not behave like BTC |

@@ -2346,9 +2346,6 @@ def _format_telegram_message(symbol: str, tier: str, direction: str,
                 if cpct:
                     lines.append(f"  Cluster-based realistic target: {cpct:.1f}%")
         lines.append("")
-    elif include_tp and tier == "STRONG" and (not tp or tp.get("tp_pct") is None):
-        lines.append("💡 Open Checklist tab to set a TP target for achievability analysis.")
-        lines.append("")
 
     lines.append(f"_{dir_emoji} Open dashboard to review full breakdown_")
     return "\n".join(lines)
