@@ -1077,6 +1077,139 @@ def api_layer3(symbol):
     return jsonify(_get_layer3_data(symbol))
 
 
+# ── Routes — Price Action Model (PAM) ─────────────────────────────────────────
+# Rule-based market structure + setup detection (core/price_action.py, spec in
+# docs/PRICE_ACTION_MODEL.md). Phase 1: read-only API, no effect on any layer
+# verdict, tier, or alert.
+#
+# core.price_action needs pandas + numpy. It is imported lazily inside the
+# fetcher so a server that has not installed them yet still starts, and the
+# route degrades to an error payload instead of taking the dashboard down.
+
+_pam_cache: dict = {}      # symbol -> {"df": DataFrame, "ts": float, "result": dict, "levels": tuple}
+_PAM_TTL = 900             # 15 min — 4H candles close every 4h; this only bounds staleness
+_PAM_KLINES_LIMIT = 1000   # ≈ 166 days of 4H bars (weight 2 on spot)
+_PAM_SETUP_ROWS = 10
+
+
+def _pam_symbol(symbol: str) -> Optional[str]:
+    s = (symbol or "").strip().upper()
+    if not s.endswith("USDT"):
+        s += "USDT"
+    return s if s.isalnum() and 5 <= len(s) <= 20 else None
+
+
+def _pam_jsonable(v):
+    """numpy / pandas scalars → plain Python; NaN / ±inf → None (JSON has no NaN)."""
+    import numpy as np
+    import pandas as pd
+    if isinstance(v, dict):
+        return {str(k): _pam_jsonable(x) for k, x in v.items()}
+    if isinstance(v, (list, tuple)):
+        return [_pam_jsonable(x) for x in v]
+    if isinstance(v, pd.Timestamp):
+        return v.isoformat()
+    if isinstance(v, (bool, np.bool_)):
+        return bool(v)
+    if isinstance(v, (int, np.integer)):
+        return int(v)
+    if isinstance(v, (float, np.floating)):
+        f = float(v)
+        return f if math.isfinite(f) else None
+    return v
+
+
+def _pam_klines(symbol: str):
+    """Closed 4H candles as the DataFrame core.price_action expects
+    (UTC DatetimeIndex, float open/high/low/close)."""
+    import requests
+    import pandas as pd
+    resp = requests.get(f"{_BINANCE_SPOT}/api/v3/klines",
+                        params={"symbol": symbol, "interval": "4h", "limit": _PAM_KLINES_LIMIT},
+                        timeout=8)
+    resp.raise_for_status()
+    rows = resp.json()
+    if not isinstance(rows, list) or not rows:
+        raise ValueError("no kline data")
+    # The no-repaint guarantee only holds for closed candles: drop the last one
+    # while its close time is still in the future.
+    if int(rows[-1][6]) > int(time.time() * 1000):
+        rows = rows[:-1]
+    if len(rows) < 60:
+        raise ValueError(f"only {len(rows)} closed 4H candles — not enough history")
+    df = pd.DataFrame(
+        {"open":  [float(k[1]) for k in rows], "high": [float(k[2]) for k in rows],
+         "low":   [float(k[3]) for k in rows], "close": [float(k[4]) for k in rows]},
+        index=pd.to_datetime([int(k[0]) for k in rows], unit="ms", utc=True),
+    )
+    return df
+
+
+def _pam_levels(symbol: str) -> tuple:
+    """The coin's saved Level Alert levels (empty when not watched)."""
+    coin = symbol[:-4]
+    try:
+        return tuple(sorted(float(v) for v in level_watcher.get_coin(coin)["levels"]))
+    except Exception as exc:
+        print(f"⚠️  PAM: could not read levels for {coin}: {exc}")
+        return ()
+
+
+def _get_pam_data(symbol: str) -> dict:
+    """current_read() plus the last _PAM_SETUP_ROWS rows of detect() for one coin.
+
+    Closed 4H candles are cached per symbol for _PAM_TTL seconds. The computed
+    result is reused while neither the candles nor the coin's saved levels have
+    changed. Errors are returned as a payload and never cached."""
+    sym = _pam_symbol(symbol)
+    if sym is None:
+        return {"status": "error", "symbol": symbol, "message": "invalid symbol"}
+    try:
+        import pandas as pd
+        from core import price_action as pam
+    except Exception as exc:                 # pandas / numpy missing on this server
+        return {"status": "error", "symbol": sym,
+                "message": f"price action model unavailable: {exc}"}
+
+    now = time.time()
+    levels = _pam_levels(sym)
+    cached = _pam_cache.get(sym)
+    try:
+        if cached and now - cached["ts"] < _PAM_TTL:
+            df = cached["df"]
+            if cached.get("levels") == levels and cached.get("result"):
+                return cached["result"]
+        else:
+            df = _pam_klines(sym)
+            cached = {"df": df, "ts": now}
+        read = pam.current_read(df)
+        setups = pam.detect(df, levels=list(levels))
+        rows = []
+        for r in setups.tail(_PAM_SETUP_ROWS).to_dict("records"):
+            r["grade"] = pam.tier(r["score"]) if r.get("score") is not None else None
+            rows.append(r)
+        result = _pam_jsonable({
+            "status": "ok",
+            "symbol": sym,
+            "candles": len(df),
+            "last_candle_close": df.index[-1] + pd.Timedelta(hours=4),   # close of the newest closed 4H bar
+            "levels": list(levels),
+            "read": read,
+            "setups": rows,
+            "updated_at": int(cached["ts"] * 1000),
+        })
+    except Exception as exc:
+        return {"status": "error", "symbol": sym, "message": str(exc)}
+    cached.update(result=result, levels=levels)
+    _pam_cache[sym] = cached
+    return result
+
+
+@app.route("/api/pam/<symbol>")
+def api_pam(symbol):
+    return jsonify(_get_pam_data(symbol))
+
+
 # ── AI Analysis route ──────────────────────────────────────────────────────────
 
 _PROFESSIONAL_SYSTEM_PROMPT = (

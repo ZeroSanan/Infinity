@@ -1,8 +1,23 @@
-"""Tests: no-repaint, long/short symmetry, outcome sanity on simulated data."""
-import sys, time
-import numpy as np, pandas as pd
-sys.path.insert(0, "/home/claude")
-from price_action import detect, current_read, mirror, PAMConfig
+"""Tests for core/price_action.py: no-repaint, long/short symmetry, outcome sanity.
+
+Run:  python3 -m pytest tests/test_pam.py -q        (add -s to see the summary prints)
+
+Simulated 4H data only: these tests prove the mechanics (no look-ahead,
+symmetric rules, gates respected), NOT that the model has an edge.
+"""
+import os
+import sys
+import time
+
+import numpy as np
+import pandas as pd
+import pytest
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+
+from core.price_action import (  # noqa: E402
+    BEAR, BULL, STATE_NAME, PAMConfig, current_read, detect, mirror, tier,
+)
 
 
 def synth(seed, bars=6570, sub=24):
@@ -21,12 +36,13 @@ def synth(seed, bars=6570, sub=24):
 
 
 def outcome(df, s, horizon=90):
+    """R multiple of one signal: stop or TP, whichever is hit first (stop wins a same-bar tie)."""
     h, l, c = df.high.values, df.low.values, df.close.values
     b, E, SL, TP = s.bar, s.entry, s.stop, s.tp
     risk = abs(E - SL)
     for i in range(b + 1, min(b + 1 + horizon, len(df))):
         if s.side == "LONG":
-            if l[i] <= SL: return -1.0          # stop checked first on the same bar (conservative)
+            if l[i] <= SL: return -1.0
             if h[i] >= TP: return (TP - E) / risk
         else:
             if h[i] >= SL: return -1.0
@@ -35,38 +51,98 @@ def outcome(df, s, horizon=90):
     return ((last - E) if s.side == "LONG" else (E - last)) / risk
 
 
-df = synth(7)
-t0 = time.time(); full = detect(df); dt = time.time() - t0
-print(f"bars={len(df)}  candidates={len(full)}  runtime={dt:.1f}s")
+KEY = ["bar", "side", "status", "entry", "stop", "tp"]
 
-# 1. no-repaint: truncating the data must not change any earlier row
-for cut in (2000, 3500, 5000):
+
+@pytest.fixture(scope="module")
+def df():
+    return synth(7)
+
+
+@pytest.fixture(scope="module")
+def full(df):
+    t0 = time.time()
+    out = detect(df)
+    print(f"\nbars={len(df)}  candidates={len(out)}  runtime={time.time() - t0:.2f}s")
+    return out
+
+
+def test_detect_finds_candidates(full):
+    assert len(full) > 0
+    assert set(full.status) <= {"SIGNAL", "REJECTED"}
+    assert set(full.side) <= {"LONG", "SHORT"}
+    assert (full.status == "SIGNAL").any(), "seed 7 is expected to produce at least one signal"
+
+
+@pytest.mark.parametrize("cut", [2000, 3500, 5000])
+def test_no_repaint(df, full, cut):
+    """Truncating the data must not change any row before the cut."""
     part = detect(df.iloc[:cut])
-    a = full[full.bar < cut - 1][["bar", "side", "status", "entry", "stop", "tp"]].reset_index(drop=True)
-    b = part[part.bar < cut - 1][["bar", "side", "status", "entry", "stop", "tp"]].reset_index(drop=True)
-    same = a.round(6).equals(b.round(6))
-    print(f"repaint test cut={cut}: {'PASS' if same else 'FAIL'} ({len(a)} rows)")
-    assert same
+    a = full[full.bar < cut - 1][KEY].reset_index(drop=True).round(6)
+    b = part[part.bar < cut - 1][KEY].reset_index(drop=True).round(6)
+    assert len(a) > 0
+    pd.testing.assert_frame_equal(a, b)
 
-# 2. symmetry: shorts on df == longs on mirrored df
-m = detect(mirror(df))
-s1 = full[full.side == "SHORT"][["bar", "status"]].reset_index(drop=True)
-s2 = m[m.side == "LONG"][["bar", "status"]].reset_index(drop=True)
-print("symmetry test:", "PASS" if s1.equals(s2) else "FAIL")
-assert s1.equals(s2)
 
-# 3. outcome sanity across seeds (simulated data: shows mechanics, NOT edge)
-allr = []
-for seed in range(1, 9):
-    d = synth(seed); sig = detect(d); sig = sig[sig.status == "SIGNAL"]
-    allr += [outcome(d, s) for s in sig.itertuples()]
-allr = np.array(allr)
-print(f"simulated signals={len(allr)}  win%={np.mean(allr > 0) * 100:.1f}  avgR={allr.mean():.2f}")
+def test_symmetry(df, full):
+    """Shorts on the series == longs on the mirrored series."""
+    m = detect(mirror(df))
+    s1 = full[full.side == "SHORT"][["bar", "status"]].reset_index(drop=True)
+    s2 = m[m.side == "LONG"][["bar", "status"]].reset_index(drop=True)
+    assert len(s1) > 0
+    pd.testing.assert_frame_equal(s1, s2)
 
-print("\nrejection reasons (seed 7):")
-rej = full[full.status == "REJECTED"].reasons.str.split(";").explode().str.split("=").str[0]
-print(rej.value_counts().to_string())
-print("\nsample signals:")
-print(full[full.status == "SIGNAL"][["time", "side", "score", "entry", "stop", "tp", "stop_pct", "R", "tp_source"]]
-      .head(6).round(2).to_string(index=False))
-print("\ncurrent_read:", current_read(df))
+
+def test_signals_respect_gates(full):
+    """Every SIGNAL passes the 2-5% stop gate and R >= 3; stop and TP sit on the right side."""
+    cfg = PAMConfig()
+    sig = full[full.status == "SIGNAL"]
+    assert sig.stop_pct.between(cfg.stop_min_pct, cfg.stop_max_pct).all()
+    assert (sig.R >= cfg.min_rr).all()
+    longs, shorts = sig[sig.side == "LONG"], sig[sig.side == "SHORT"]
+    assert ((longs.stop < longs.entry) & (longs.tp > longs.entry)).all()
+    assert ((shorts.stop > shorts.entry) & (shorts.tp < shorts.entry)).all()
+    assert (full[full.status == "REJECTED"].reasons.str.len() > 0).all()
+
+
+def test_outcome_sanity_across_seeds():
+    """Mechanics only: a loss is never worse than -1R, a win never better than the planned R."""
+    allr, planned = [], []
+    for seed in range(1, 9):
+        d = synth(seed)
+        sig = detect(d)
+        sig = sig[sig.status == "SIGNAL"]
+        for s in sig.itertuples():
+            allr.append(outcome(d, s))
+            planned.append(s.R)
+    allr, planned = np.array(allr), np.array(planned)
+    print(f"\nsimulated signals={len(allr)}  win%={np.mean(allr > 0) * 100:.1f}  avgR={allr.mean():.2f}")
+    assert len(allr) > 0
+    assert (allr >= -1.0 - 1e-9).all()
+    assert (allr <= planned + 1e-6).all()
+
+
+def test_current_read_shape(df):
+    cr = current_read(df)
+    assert set(cr) >= {"price", "daily_state", "h4_state", "layer3_vote", "last_daily_pivots", "nearest_zones"}
+    assert cr["daily_state"] in STATE_NAME.values() and cr["h4_state"] in STATE_NAME.values()
+    expected_vote = {STATE_NAME[BULL]: 1, STATE_NAME[BEAR]: -1}.get(cr["daily_state"], 0)
+    assert cr["layer3_vote"] == expected_vote
+    assert len(cr["last_daily_pivots"]) <= 4
+    for z in cr["nearest_zones"]:
+        assert z["tf"] in ("4H", "1D") and z["kind"] in ("demand", "supply") and z["bottom"] < z["top"]
+
+
+def test_tier_grades():
+    assert (tier(70), tier(69.9), tier(50), tier(49.9)) == ("A", "B", "B", "C")
+
+
+def test_summary_report(full, df):
+    """Informational (pytest -s): rejection reasons and sample signals, as the original script printed."""
+    rej = full[full.status == "REJECTED"].reasons.str.split(";").explode().str.split("=").str[0]
+    print("\nrejection reasons (seed 7):\n" + rej.value_counts().to_string())
+    sample = full[full.status == "SIGNAL"][
+        ["time", "side", "score", "entry", "stop", "tp", "stop_pct", "R", "tp_source"]].head(6)
+    num = sample.select_dtypes("number").columns
+    print("\nsample signals:\n" + sample.assign(**sample[num].round(2)).to_string(index=False))
+    print("\ncurrent_read:", current_read(df))
