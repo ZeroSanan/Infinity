@@ -54,10 +54,10 @@ On top of those reads sit four synthesis products:
 
 - A **Master Summary Bar** that collapses the three layers into one of six alignment states.
 - A **Tiered Signal System** that scores six independent criteria symmetrically for LONG and SHORT and classifies the result as `NONE` / `DEVELOPING` / `STRONG`, pushing **Telegram alerts** on state changes.
-- A **Pre-Trade Checklist** that turns a read into a concrete plan — direction, entry, take profit (two independent scenarios that are cross-checked against each other), stop loss, position size, and risk/reward.
-- An **AI Analysis Panel** that generates an on-demand narrative from the full dashboard state in one of two voices.
+- ~~A **Pre-Trade Checklist**~~ — removed from the UI on 2026-12-14; its backend is kept but unused (§6).
+- An **AI Analysis Panel**, at the bottom of the Signals tab, that generates an on-demand narrative from the full dashboard state in one of two voices.
 
-**Deployment:** a single Flask application (`web/app.py`, ~2,300 lines) running under systemd on a VPS, serving a two-tab single-page UI (**Market Signals**, **Checklist**) on port 5050, with an embedded APScheduler background scheduler and a SQLite (WAL) persistence layer.
+**Deployment:** a single Flask application (`web/app.py`, ~2,300 lines) running under systemd on a VPS, serving a two-tab single-page UI (**📈 Signals** — the Market Signals dashboard — and **🚀 Movers**, §13A) on port 5050 — under a small header showing "Infinity", the last deploy time and a ↻ refresh button — with an embedded APScheduler background scheduler and a SQLite (WAL) persistence layer.
 
 ---
 
@@ -132,15 +132,15 @@ There is no worker queue, no Redis, no external state. Concurrency safety comes 
 ```
  External APIs                    Flask process                      Client
 ──────────────                 ──────────────────                 ──────────
-Binance FAPI  ──┐                                             ┌─ Market Signals tab
+Binance FAPI  ──┐                                             ┌─ 📈 Signals tab
 Binance Spot  ──┤   ┌──► _get_layer2_data()  ──► cache 5m ──┐  │   ├─ Layer cards (4)
 CoinGecko     ──┤   │    _get_market_mech..() ──► cache 5m ──┤  │   ├─ Master Summary Bar
 alternative.me ─┼──►│    _get_layer3_data()  ──► cache 2m ──┼─►│   ├─ Tiered Signal card
-FRED          ──┤   │    _get_layer1_data()  ──► cache 15m ─┘  │   └─ Signal History tables
-Twelve Data   ──┘   │                                          └─ Checklist tab
-                    │           │                                  ├─ Scenario 1 / 2 TP
-                    │           ▼                                  ├─ R:R + 5 checks
-                    │    SignalRecorder ──► signal_history         └─ AI Analysis panel
+FRED          ──┤   │    _get_layer1_data()  ──► cache 15m ─┘  │   ├─ Signal History tables
+Twelve Data   ──┘   │                                          │   └─ AI Analysis panel (bottom)
+                    │           │                              └─ 🚀 Movers tab (§13A, §13B)
+                    │           ▼                                  ├─ Live gainers / losers
+                    │    SignalRecorder ──► signal_history         └─ History (mover events)
                     │           │
                     │           ▼
                     │    SignalEvaluator ──► signal_state ──► Telegram
@@ -554,6 +554,10 @@ Stored in `signal_config`, editable from the dashboard (`/api/signal_config`), a
 
 ## 6. The Pre-Trade Checklist & Take-Profit Methodology
 
+> **Removed from the UI on 2026-12-14.** The Checklist tab, its JavaScript and CSS are gone; this section documents what it did. The backend is **kept but unused**, so the data is preserved and the change is reversible: the `/api/checklist*` routes, `checklist_state` and its helpers in `core/db.py` remain, each marked `# UNUSED: Checklist tab removed from UI 2026-12-14`.
+>
+> One consequence: `_load_tp_state()` still feeds the Telegram tier message's TP-achievability block (§11.2). With nothing writing to `checklist_state` any more, alerts keep using the **last TP each coin saved** before the removal. Turning off `tp_achievability_in_msg` in the signal config removes that block.
+
 The Checklist tab converts a market read into a written plan. Its central idea is that a take-profit target should be **derived from market structure, then separately tested against the trader's own intention** — and the two answers compared rather than blended.
 
 ### 6.1 Direction and entry
@@ -632,7 +636,7 @@ A progress bar tracks five gates:
 
 Checks 3 and 4 are validated for *direction coherence*, not merely for presence: a "take profit" below entry on a long is rejected as an input error.
 
-The plan is debounced (600 ms) and synced to the server via `/api/checklist/tp-plan`, so the background evaluator can read the trader's confirmed TP when composing Telegram alerts — this is how §11's achievability block knows what target to test.
+*(Historical.)* The plan was debounced (600 ms) and synced to the server via `/api/checklist/tp-plan`, so the background evaluator can read the trader's confirmed TP when composing Telegram alerts — this is how §11's achievability block knows what target to test.
 
 ---
 
@@ -640,7 +644,9 @@ The plan is debounced (600 ms) and synced to the server via `/api/checklist/tp-p
 
 **Route:** `POST /api/ai/analysis` · **Model:** `claude-sonnet-4-6` · **Max tokens:** 1300
 
-The route serialises the full dashboard state into a structured plain-text brief: current price, master verdict, every Layer 1 indicator with value and label, Layer 2 positioning with liquidation clusters, Layer 3 with ATR and its DCA implication, the complete take-profit plan (both scenarios, all checks, the confirmed TP and its source, and the agreement text), and — when present — DCA model levels.
+**Location:** the collapsible **🤖 AI MARKET ANALYSIS** panel at the bottom of the Signals tab. Generate is always available. It used to be locked until the five checklist items were complete; that gate went with the Checklist tab.
+
+The route serialises the full dashboard state into a structured plain-text brief: current price, master verdict, every Layer 1 indicator with value and label, Layer 2 positioning with liquidation clusters, Layer 3 with ATR and its DCA implication, and — when present — a take-profit plan and DCA model levels. Since the Checklist's removal the browser no longer sends `pre_trade_plan`, so the brief carries no TP plan and the TP addendum (§7.2) does not fire; the route still accepts both if a future UI sends them.
 
 ### 7.1 Two voices
 
@@ -750,7 +756,8 @@ Tier evaluation is **piggybacked on the Layer 2 job** rather than run on its own
 | Signal History | 5 min |
 | Signal State | 5 min |
 | Layer 1 "last updated" label | 1 min |
-| Movers | 60 s, only while the Movers tab is shown and the browser tab is visible |
+| Movers | 60 s, only while the Movers tab (Live view) is shown and the browser tab is visible |
+| Return / focus | When the page becomes visible or the window gains focus, the active tab refreshes at once if its data is older than 60 s. The ↻ button in the header forces it. |
 
 Client intervals mirror server TTLs so a poll generally lands on fresh data rather than re-serving a cached response.
 
@@ -782,7 +789,7 @@ Client intervals mirror server TTLs so a poll generally lands on fresh data rath
 | `/api/signal_state/evaluate` | POST | Force immediate evaluation of all symbols |
 | `/api/signal_config` | GET / POST | Read / update allow-listed config keys |
 
-### Checklist
+### Checklist — UNUSED since 2026-12-14 (kept, see §6)
 | Route | Method | Description |
 |-------|--------|-------------|
 | `/api/checklist/<symbol>` | GET / POST | Per-coin checklist state |
@@ -1248,9 +1255,10 @@ Applied in order to each ticker:
 
 1. Symbol ends in `USDT`; the base asset is the symbol minus that suffix.
 2. Base is not a stablecoin or fiat (`USDC`, `FDUSD`, `TUSD`, `DAI`, `USDP`, `BUSD`, `USDE`, `EUR`, … — `_MOVERS_STABLE_BASES`).
-3. Base is not a leveraged token: ends in `UP` / `DOWN` / `BULL` / `BEAR` **after a root of at least 3 characters** (`BTCUP`, `ETHDOWN`). The length rule keeps `JUP` in; `SYRUP` is an explicit exception.
-4. **Spot only:** `count > 0` and `lastPrice > 0` — spot keeps halted pairs in the ticker with zero trades.
-5. `quoteVolume ≥ min_vol` (default $5 M).
+3. Base is not a tokenized stock or ETF — Binance's **bStocks**, the ticker plus `B` (SOXS → `SOXSB`, `TSLAB`, `NVDAB`, …). Binance exposes no flag for these, so `TOKENIZED_EQUITY_BASES` in `core/mover_events.py` lists the known ones; add new listings without a code change via `MOVERS_EXCLUDE_BASES=XYZB,ABCB` in `.env`. The same filter applies to Mover Events.
+4. Base is not a leveraged token: ends in `UP` / `DOWN` / `BULL` / `BEAR` **after a root of at least 3 characters** (`BTCUP`, `ETHDOWN`). The length rule keeps `JUP` in; `SYRUP` is an explicit exception.
+5. **Spot only:** `count > 0` and `lastPrice > 0` — spot keeps halted pairs in the ticker with zero trades.
+6. `quoteVolume ≥ min_vol` (default $5 M).
 
 Survivors are sorted by `priceChangePercent`. Gainers are the top `limit` with a positive change (descending); losers the bottom `limit` with a negative change (ascending). A flat 0.00 % pair is in neither list.
 
@@ -1277,11 +1285,13 @@ Survivors are sorted by `priceChangePercent`. Gainers are the top `limit` with a
 
 ### 13A.4 Client behaviour
 
-- Spot / Futures toggle and a $1M / $5M / $20M / $50M volume selector; each combination's last good payload is kept client-side, so switching back is instant while a fresh fetch runs.
-- Coins Infinity tracks (BTC, ETH, SOL, ZEC, XAUT) get a **TRACKED** badge and a tinted row.
-- A row click (or Enter) opens the pair on Binance in a new tab.
+- **One compact sticky row:** `[Live | History]` on the left; on the right, **Spot ▾** and **≥ $5M ▾** chips (native selects, so iOS shows its picker), the muted "Updated Xs ago" label and an **ⓘ** button. The explanatory text lives behind ⓘ. The market and volume chips only show in Live.
+- Each market + volume combination's last good payload is kept client-side, so switching back is instant while a fresh fetch runs.
+- **Desktop** shows Top Gainers and Top Losers side by side with #, Coin, Price, 24h %, Volume and the 24h range bar. **≤ 860 px** shows one table at a time behind a `[Gainers | Losers]` toggle. **≤ 600 px** reduces each row to Coin (volume underneath in small text), Price and the 24h % as a coloured pill, with rows at least 48 px tall.
+- Coins Infinity tracks (BTC, ETH, SOL, ZEC, XAUT) get a **TRACKED** badge and a tinted row. A row tap (or Enter) opens the pair on Binance.
+- The selected view, market, volume, Gainers/Losers side and History filters are saved in `localStorage` (`infinity.movers.v1`) inside try/catch, so private mode or a full quota only loses the memory, not the tab.
 - First load shows a skeleton. A failed refresh with earlier data for the same market + threshold keeps that data and tags it **STALE**; with no earlier data it shows an error card with Retry.
-- The 60 s timer runs only while the Movers tab is active and the browser tab is visible; returning to it refetches if the data is older than 30 s.
+- The 60 s timer runs only while Live is shown and the browser tab is visible. Returning to the page or focusing the window refreshes immediately when the data is older than 60 s (§9.3).
 
 ---
 
@@ -1342,7 +1352,7 @@ Per horizon over outcomes with a non-NULL return: `n`, `reversed_pct` (return op
 
 ### 13B.6 UI
 
-Movers tab → **History**: filter chips (direction, market, min move, min vol ratio, source), the per-horizon stats table, the three bucket tables at a selectable horizon, and the latest 50 events with each horizon's return (… = pending, *n/a* = no data, hover for max ↑/↓). The live Movers 60 s refresh pauses while History is open.
+Movers tab → **History** (the `[Live | History]` switch in the sticky row): filter chips (direction, market, min move, min vol ratio, source), the per-horizon stats table, the three bucket tables at a selectable horizon, and the latest 50 events with each horizon's return (… = pending, *n/a* = no data, hover for max ↑/↓). The live Movers 60 s refresh pauses while History is open.
 
 ---
 
@@ -1397,6 +1407,7 @@ The dashboard installs on an iPhone as a home-screen app — no App Store, no Xc
 | `PRICE_ALERT_DEFAULT_PCT` | No | Default band around a price-alert target. Default 1.0. |
 | `MOVER_THRESHOLD_PCT` | No | Minimum \|24h change\| for a mover event, live and backfill. Default 25. |
 | `MOVER_MIN_VOL` | No | Minimum 24h quote volume (USD) for a mover event. Default 5000000. |
+| `MOVERS_EXCLUDE_BASES` | No | Extra base assets to drop from Movers and Mover Events, e.g. newly listed bStocks: `ABCB,XYZB`. |
 | `DASHBOARD_PORT` | No | Default 5050 |
 | `DEPLOY_TOKEN` | For webhook | Shared secret for `POST /deploy` |
 | `BINANCE_API_KEY` / `BINANCE_SECRET_KEY` / `USE_TESTNET` | **No** | Present in `.env.example` from the predecessor DCA bot. **Unused by the current system** — every Binance call is public and unauthenticated. |

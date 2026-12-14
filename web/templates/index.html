@@ -353,10 +353,6 @@
   .ms-ai-gen-btn:hover:not(:disabled) { background: #222222; }
   .ms-ai-gen-btn:disabled { background: #444444; cursor: not-allowed; }
   .ms-ai-gen-wrap { position: relative; }
-  .ms-ai-gen-btn.locked { background: #c7c7cc; color: #8a8a8e; cursor: not-allowed; }
-  .ms-ai-gen-btn.locked:hover { background: #c7c7cc; }
-  .ms-ai-gen-tip { display: none; position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); margin-bottom: 8px; background: #1d1d1f; color: #fff; font-size: 11px; line-height: 1.4; padding: 8px 10px; border-radius: 6px; white-space: nowrap; box-shadow: var(--shadow); z-index: 5; }
-  .ms-ai-gen-tip.show { display: block; }
   .ms-ai-output-wrap { position: relative; margin-top: 18px; }
   .ms-ai-output { display: none; }
   .ms-ai-output.visible { display: block; }
@@ -422,104 +418,16 @@
   .ms-hist-table-wrap { overflow-x: auto; }
   .ms-hist-table-wrap .ms-dca-tbl th, .ms-hist-table-wrap .ms-dca-tbl td { font-size: 12px; }
 
-  /* ── Pre-Trade Checklist ── */
-  .ms-pt-panel { margin-top: 20px; background: var(--surface2); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; }
-  .ms-pt-hdr { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; }
-  .ms-pt-title { font-size: 15px; font-weight: 700; }
-  .ms-pt-subtitle { font-size: 12px; color: var(--muted); margin-top: 4px; margin-bottom: 14px; line-height: 1.5; }
-  .ms-pt-item { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; margin-bottom: 12px; }
-  .ms-pt-item:last-child { margin-bottom: 0; }
-  .ms-pt-item-hdr { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
-  .ms-pt-check { width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--border2); flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 12px; color: #fff; font-weight: 700; transition: background .15s, border-color .15s; cursor: pointer; }
-  .ms-pt-check.on { background: var(--green); border-color: var(--green); }
-  .ms-pt-item-num { font-size: 11px; font-weight: 700; color: var(--muted); letter-spacing: .5px; }
-  .ms-pt-item-label { font-size: 13px; font-weight: 700; }
-  .ms-pt-item-sub { font-size: 11px; color: var(--muted); margin-top: 1px; }
 
-  .ms-pt-dir-row { display: flex; gap: 0; width: fit-content; border-radius: 99px; overflow: hidden; border: 1px solid var(--border2); margin-bottom: 10px; }
-  .ms-pt-dir-btn { padding: 7px 18px; border: none; background: var(--surface2); color: var(--muted); font-size: 12px; font-weight: 700; letter-spacing: .3px; cursor: pointer; transition: background .15s, color .15s; }
-  .ms-pt-dir-btn.long.active  { background: var(--green-bg); color: #1d8a3b; }
-  .ms-pt-dir-btn.short.active { background: var(--red-bg);   color: #c41f1f; }
 
-  .ms-pt-ack-row { margin-top: 10px; padding: 10px 12px; background: var(--surface2); border: 1px solid var(--border2); border-radius: 8px; }
-  .ms-pt-ack-row.wait-warn { background: var(--orange-bg); border-color: rgba(255,149,0,.4); }
-  .ms-pt-ack-label { display: flex; align-items: flex-start; gap: 8px; font-size: 12px; line-height: 1.45; color: var(--text2); cursor: pointer; }
-  .ms-pt-ack-row.wait-warn .ms-pt-ack-label { color: #a05c00; font-weight: 600; }
-  .ms-pt-ack-label input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--green); cursor: pointer; flex-shrink: 0; margin-top: 1px; }
-  .ms-pt-ack-row.wait-warn input[type=checkbox] { accent-color: var(--orange); }
 
-  .ms-pt-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-  .ms-pt-input-wrap { display: flex; align-items: center; gap: 4px; background: var(--surface2); border: 1px solid var(--border2); border-radius: 6px; padding: 0 8px; min-width: 130px; }
-  .ms-pt-input-wrap span { color: var(--muted); font-size: 13px; }
-  .ms-pt-input-wrap input[type=number] { flex: 1; min-width: 0; width: 100%; border: none; background: none; padding: 7px 0; font-size: 13px; color: var(--text); font-family: inherit; }
-  .ms-pt-input-wrap input[type=number]:focus { outline: none; }
-  .ms-pt-derived { font-size: 12px; color: var(--text2); font-weight: 600; }
-  .ms-pt-live-btn { font-size: 11px; font-weight: 700; color: var(--blue); background: var(--blue-bg); border: none; border-radius: 6px; padding: 6px 10px; cursor: pointer; }
-  .ms-pt-live-btn:hover { background: rgba(0,122,255,.16); }
 
-  .ms-pt-scenarios { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 4px; }
-  @media (max-width: 760px) { .ms-pt-scenarios { grid-template-columns: 1fr; } }
-  .ms-pt-scenario1 { background: #f0f7ff; border: 1px solid rgba(0,122,255,.18); border-radius: 8px; padding: 12px 14px; }
-  .ms-pt-scenario2 { background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; }
-  .ms-pt-scn-hdr { font-size: 11px; font-weight: 700; letter-spacing: .4px; color: var(--text2); margin-bottom: 10px; }
-  .ms-pt-level-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 0; border-top: 1px solid rgba(0,0,0,.06); }
-  .ms-pt-level-row:first-of-type { border-top: none; }
-  .ms-pt-level-main { display: flex; flex-direction: column; gap: 1px; }
-  .ms-pt-level-name { font-size: 12px; font-weight: 600; color: var(--text2); display: flex; align-items: center; gap: 4px; }
-  .ms-pt-level-price { font-size: 14px; font-weight: 700; }
-  .ms-pt-level-sub { font-size: 10.5px; color: var(--muted); }
-  .ms-pt-level-row.ms-pt-target { padding-left: 8px; border-left: 3px solid var(--green); background: rgba(52,199,89,.06); border-radius: 4px; }
-  .ms-pt-level-row.ms-pt-target .ms-pt-level-name { font-weight: 800; }
-  .ms-pt-level-row.ms-pt-target .ms-pt-level-price { color: #1d8a3b; font-size: 15px; }
-  .ms-pt-use-btn { font-size: 11px; font-weight: 700; color: var(--blue); background: rgba(255,255,255,.7); border: 1px solid rgba(0,122,255,.3); border-radius: 6px; padding: 5px 10px; cursor: pointer; white-space: nowrap; }
-  .ms-pt-use-btn:hover { background: var(--blue); color: #fff; }
-  .ms-pt-cluster2-row { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--border2); }
-  .ms-pt-cluster2-row label { font-size: 11px; color: var(--muted); display: flex; flex-direction: column; gap: 4px; }
-  .ms-pt-s1-note { font-size: 10.5px; color: #a05c00; margin-top: 6px; font-style: italic; }
 
-  .ms-pt-tip-wrap { position: relative; display: inline-flex; }
-  .ms-pt-tip-icon { font-size: 11px; color: var(--muted); cursor: pointer; }
-  .ms-pt-tip-bubble { display: none; position: absolute; bottom: 130%; left: 50%; transform: translateX(-50%); background: #1d1d1f; color: #fff; font-size: 11px; line-height: 1.4; padding: 8px 10px; border-radius: 6px; max-width: 200px; width: max-content; z-index: 20; box-shadow: var(--shadow); }
-  .ms-pt-tip-wrap.open .ms-pt-tip-bubble { display: block; }
-  .ms-pt-tip-wrap:hover .ms-pt-tip-bubble { display: block; }
 
-  .ms-pt-s2-input-row { margin-bottom: 10px; }
-  .ms-pt-s2-checks { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
-  .ms-pt-s2-check { font-size: 11.5px; line-height: 1.4; padding: 6px 8px; border-radius: 6px; }
-  .ms-pt-s2-check.green  { background: rgba(52,199,89,.10);  color: #1d8a3b; }
-  .ms-pt-s2-check.yellow { background: rgba(255,204,0,.14);  color: #9a7600; }
-  .ms-pt-s2-check.red    { background: rgba(255,59,48,.10);  color: #c41f1f; }
-  .ms-pt-s2-check.grey   { background: rgba(142,142,147,.10); color: var(--muted); }
-  .ms-pt-s2-verdict { font-size: 12px; font-weight: 700; padding: 8px 10px; border-radius: 6px; margin-bottom: 10px; line-height: 1.4; }
-  .ms-pt-s2-verdict.green     { background: rgba(52,199,89,.14);  color: #1d8a3b; }
-  .ms-pt-s2-verdict.ltgreen   { background: rgba(140,214,113,.22); color: #3e8e2f; }
-  .ms-pt-s2-verdict.yellow    { background: rgba(255,204,0,.18);  color: #9a7600; }
-  .ms-pt-s2-verdict.red       { background: rgba(255,59,48,.12);  color: #c41f1f; }
-  .ms-pt-s2-empty { font-size: 11.5px; color: var(--muted); font-style: italic; }
 
-  .ms-pt-agreement { margin: 12px 0; padding: 10px 14px; border-radius: 8px; font-size: 12px; font-weight: 600; line-height: 1.45; }
-  .ms-pt-agreement.aligned     { background: rgba(52,199,89,.12);  color: #1d8a3b; border: 1px solid rgba(52,199,89,.3); }
-  .ms-pt-agreement.conservative,
-  .ms-pt-agreement.ambitious   { background: rgba(255,204,0,.16);  color: #9a7600; border: 1px solid rgba(255,204,0,.4); }
-  .ms-pt-agreement.toohigh     { background: var(--orange-bg);     color: #a05c00; border: 1px solid rgba(255,149,0,.35); }
 
-  .ms-pt-confirmed { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; margin-top: 12px; }
-  .ms-pt-confirmed-hdr { font-size: 11px; font-weight: 700; letter-spacing: .4px; color: var(--text2); margin-bottom: 8px; }
-  .ms-pt-confirmed-pct { font-size: 13px; font-weight: 600; color: var(--text2); }
-  .ms-pt-confirmed-src { font-size: 11px; color: var(--muted); margin-top: 4px; }
 
-  .ms-pt-rr-box { margin-top: 14px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px 14px; }
-  @media (max-width: 560px) { .ms-pt-rr-box { grid-template-columns: 1fr; } }
-  .ms-pt-rr-cell { display: flex; flex-direction: column; gap: 2px; }
-  .ms-pt-rr-lbl { font-size: 10.5px; color: var(--muted); letter-spacing: .3px; }
-  .ms-pt-rr-val { font-size: 14px; font-weight: 700; }
 
-  .ms-pt-progress-wrap { margin-top: 16px; }
-  .ms-pt-progress-lbl { font-size: 11px; font-weight: 700; color: var(--muted); letter-spacing: .3px; margin-bottom: 6px; }
-  .ms-pt-progress-lbl.done { color: var(--green); }
-  .ms-pt-progress-track { height: 8px; border-radius: 4px; background: var(--border2); overflow: hidden; }
-  .ms-pt-progress-track.complete { box-shadow: 0 0 0 1px var(--green) inset; }
-  .ms-pt-progress-fill { height: 100%; width: 0%; background: var(--green); border-radius: 4px; transition: width .2s; }
 
   .ms-ai-style-row { display: flex; gap: 8px; margin: 10px 0 14px; }
   .ms-ai-style-btn { flex: 1; font-size: 12px; font-weight: 700; padding: 8px 10px; border-radius: 7px; border: 1px solid var(--border2); background: var(--surface); color: var(--text2); cursor: pointer; }
@@ -1531,16 +1439,40 @@
   .ms-overview-grid.dimmed,
   .ms-master-bar-wrap.dimmed { opacity:.4; pointer-events:none; transition:opacity .22s; }
 
+  /* ── APP HEADER (small brand + deploy time + refresh) ── */
+  header.app-header { display:flex; flex-direction:row; align-items:center; justify-content:space-between; gap:10px; margin-bottom:12px; }
+  .app-brand { display:flex; align-items:baseline; gap:6px; min-width:0; }
+  .app-name { font-size:14px; font-weight:700; letter-spacing:.2px; color:var(--text); }
+  .app-deploy { font-size:12px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .app-refresh { width:34px; height:34px; flex:0 0 34px; border-radius:50%; border:1px solid var(--border2); background:var(--surface); color:var(--text2); font-size:17px; line-height:1; cursor:pointer; box-shadow:var(--shadow-sm); }
+  .app-refresh:active { transform:scale(.94); }
+  .app-refresh.spin { animation:appSpin .6s linear; }
+  @keyframes appSpin { to { transform:rotate(360deg); } }
+  .page-tab-nav { width:100%; }
+  .page-tab-nav .seg-btn { flex:1 1 0; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+
   /* ── MOVERS (top 24h gainers / losers) ── */
-  .mv-head { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px 16px; }
-  .mv-controls { display:flex; align-items:center; flex-wrap:wrap; gap:10px; }
-  .mv-seg { display:inline-flex; background:rgba(116,116,128,0.12); border-radius:var(--radius-sm); padding:2px; }
-  .mv-seg button { padding:6px 14px; border:none; border-radius:6px; background:transparent; color:var(--muted); font-size:12px; font-weight:600; cursor:pointer; transition:all .15s; white-space:nowrap; }
+  #page-movers [hidden] { display:none !important; }
+  .mv-bar { position:sticky; top:0; z-index:30; display:flex; align-items:center; gap:8px; flex-wrap:nowrap;
+            margin:0 -20px 14px; padding:8px 20px; background:rgba(242,242,247,.92);
+            -webkit-backdrop-filter:saturate(180%) blur(12px); backdrop-filter:saturate(180%) blur(12px);
+            border-bottom:1px solid var(--border); }
+  .mv-bar-right { display:flex; align-items:center; gap:6px; margin-left:auto; min-width:0; }
+  .mv-seg { display:inline-flex; background:rgba(116,116,128,0.12); border-radius:var(--radius-sm); padding:2px; flex-shrink:0; }
+  .mv-seg button { padding:6px 12px; border:none; border-radius:6px; background:transparent; color:var(--muted); font-size:12px; font-weight:600; cursor:pointer; transition:all .15s; white-space:nowrap; }
   .mv-seg button.active { background:var(--surface); color:var(--text); box-shadow:var(--shadow-sm); }
-  .mv-updated { font-size:12px; color:var(--muted); white-space:nowrap; }
-  .mv-stale { display:inline-block; margin-left:6px; padding:1px 7px; border-radius:99px; background:var(--orange-bg); color:var(--orange); font-size:10px; font-weight:700; letter-spacing:.4px; text-transform:uppercase; }
-  .mv-grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-top:16px; }
-  @media (max-width: 860px) { .mv-grid { grid-template-columns:1fr; } }
+  .mv-chip { position:relative; display:inline-flex; align-items:center; flex-shrink:0; }
+  .mv-chip select { -webkit-appearance:none; appearance:none; border:1px solid var(--border2); background:var(--surface); color:var(--text);
+                    font:inherit; font-size:12px; font-weight:600; padding:6px 22px 6px 10px; border-radius:99px; cursor:pointer; }
+  .mv-chip::after { content:'▾'; position:absolute; right:9px; font-size:10px; color:var(--muted); pointer-events:none; }
+  .mv-info { width:26px; height:26px; flex:0 0 26px; border-radius:50%; border:none; background:transparent; color:var(--muted); font-size:15px; cursor:pointer; }
+  .mv-info[aria-expanded="true"] { color:var(--blue); }
+  .mv-updated { font-size:11px; color:var(--muted); white-space:nowrap; flex-shrink:0; }
+  .mv-pop { margin:-6px 0 14px; padding:12px 14px; background:var(--surface); border-radius:var(--radius); box-shadow:var(--shadow-sm); font-size:12px; line-height:1.5; color:var(--text2); }
+  .mv-stale { display:inline-block; margin-left:4px; padding:1px 6px; border-radius:99px; background:var(--orange-bg); color:var(--orange); font-size:9px; font-weight:700; letter-spacing:.4px; text-transform:uppercase; }
+  .mv-side-seg { display:none; width:100%; margin-bottom:12px; }
+  .mv-side-seg button { flex:1; padding:8px; font-size:13px; }
+  .mv-grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
   .mv-card { padding:16px 0 8px; }
   .mv-card-title { display:flex; align-items:center; gap:8px; padding:0 16px 10px; font-size:14px; font-weight:700; }
   .mv-card-title .mv-dot { width:8px; height:8px; border-radius:50%; }
@@ -1550,8 +1482,9 @@
   .mv-table { width:100%; border-collapse:collapse; font-size:13px; font-variant-numeric:tabular-nums; }
   .mv-table th { text-align:right; font-size:10px; font-weight:600; color:var(--muted); letter-spacing:.5px; text-transform:uppercase; padding:6px 8px; border-bottom:1px solid var(--border); white-space:nowrap; }
   .mv-table td { text-align:right; padding:8px; border-bottom:1px solid var(--border); white-space:nowrap; }
-  .mv-table th:first-child, .mv-table td:first-child { padding-left:16px; color:var(--muted); width:28px; }
+  .mv-table th:first-child, .mv-table td:first-child { padding-left:16px; }
   .mv-table th:last-child,  .mv-table td:last-child  { padding-right:16px; }
+  .mv-table td.mv-c-rank { color:var(--muted); width:28px; }
   .mv-table .mv-l { text-align:left; }
   .mv-table tbody tr { cursor:pointer; transition:background .12s; }
   .mv-table tbody tr:hover, .mv-table tbody tr:focus { background:var(--surface2); outline:none; }
@@ -1560,24 +1493,44 @@
   .mv-table tr.mv-tracked:hover { background:rgba(0,122,255,0.14); }
   .mv-coin { font-weight:600; color:var(--text); }
   .mv-quote { color:var(--muted); font-weight:400; font-size:11px; }
+  .mv-vol-sub { display:none; font-size:11px; color:var(--muted); font-weight:400; margin-top:2px; }
   .mv-badge { display:inline-block; margin-left:6px; padding:1px 6px; border-radius:99px; background:var(--blue); color:#fff; font-size:9px; font-weight:700; letter-spacing:.4px; vertical-align:1px; }
-  .mv-pct.up { color:var(--green); font-weight:600; }
-  .mv-pct.down { color:var(--red); font-weight:600; }
+  .mv-pill { display:inline-block; min-width:72px; padding:4px 8px; border-radius:7px; font-weight:700; text-align:center; }
+  .mv-pill.up { background:var(--green-bg); color:#1f9d42; }
+  .mv-pill.down { background:var(--red-bg); color:var(--red); }
   .mv-range { position:relative; width:72px; height:4px; border-radius:99px; background:linear-gradient(90deg, var(--red-bg), var(--green-bg)); border:1px solid var(--border); display:inline-block; vertical-align:middle; }
   .mv-range i { position:absolute; top:50%; width:3px; height:12px; border-radius:2px; background:var(--text); transform:translate(-50%,-50%); }
   .mv-empty { padding:18px 16px; font-size:13px; color:var(--muted); }
-  .mv-error { padding:20px; border-left:4px solid var(--red); margin-top:16px; }
+  .mv-error { padding:20px; border-left:4px solid var(--red); }
   .mv-error strong { color:var(--red); }
   .mv-error p { font-size:13px; color:var(--text2); margin:6px 0 12px; word-break:break-word; }
   .mv-skel { height:12px; border-radius:6px; background:linear-gradient(90deg, var(--surface2) 25%, var(--border2) 50%, var(--surface2) 75%); background-size:200% 100%; animation:mvShimmer 1.2s linear infinite; }
   @keyframes mvShimmer { from { background-position:200% 0; } to { background-position:-200% 0; } }
-  .mv-view { margin-bottom:14px; }
-  .mv-view button { padding:7px 22px; font-size:13px; }
+  @media (max-width: 860px) {
+    .mv-grid { grid-template-columns:1fr; }
+    .mv-side-seg { display:flex; }
+    .mv-grid[data-side="gain"] .mv-card.lose, .mv-grid[data-side="lose"] .mv-card.gain { display:none; }
+    .mv-card { padding-top:4px; }
+    .mv-card .mv-card-title { display:none; }
+  }
+  @media (max-width: 600px) {
+    .mv-bar { margin:0 -14px 12px; padding:8px 14px; gap:6px; }
+    .mv-seg button { padding:6px 10px; }
+    .mv-upd-word { display:none; }
+    .mv-table .mv-c-rank, .mv-table .mv-c-vol, .mv-table .mv-c-range { display:none; }
+    .mv-table td { height:48px; padding-top:6px; padding-bottom:6px; }
+    .mv-table td:first-child, .mv-table th:first-child { padding-left:14px; }
+    .mv-table td:last-child, .mv-table th:last-child { padding-right:14px; }
+    .mv-vol-sub { display:block; }
+    .mv-quote { display:none; }
+    .mv-pill { min-width:68px; padding:6px 8px; }
+  }
+
+  /* ── Movers → History ── */
   .mvh-filters { display:flex; flex-wrap:wrap; gap:12px 18px; align-items:flex-end; }
   .mvh-filters label { display:block; font-size:10px; font-weight:600; color:var(--muted); letter-spacing:.5px; text-transform:uppercase; margin-bottom:4px; }
-  .mvh-note { font-size:12px; color:var(--muted); margin-top:12px; line-height:1.5; }
   .mvh-card { margin-top:16px; padding:16px 0 8px; }
-  .mvh-card .mv-card-title { color:var(--text); }
+  .mvh-card .mv-card-title { color:var(--text); display:flex; }
   .mvh-buckets { display:grid; grid-template-columns:1fr; gap:16px; }
   .mvh-buckets .mvh-card { margin-top:0; }
   .mv-table td.mvh-pos { color:var(--green); }
@@ -1585,6 +1538,7 @@
   .mv-table td.mvh-pend { color:var(--muted); }
   .mv-table td.mvh-na { color:var(--muted); font-style:italic; }
   .mv-table.mvh-static tbody tr { cursor:default; }
+  .mv-table.mvh-static td:first-child { color:var(--muted); }
   .mv-table.mvh-static td:first-child strong { color:var(--text); }
   .mvh-sub { display:block; font-size:10px; color:var(--muted); font-weight:400; }
 </style>
@@ -1594,24 +1548,19 @@
 <div class="container">
 
   <!-- ══ HEADER ════════════════════════════════════════════════ -->
-  <header>
-    <div class="logo-block">
-      <h1>Market Signals</h1>
-      
+  <header class="app-header">
+    <div class="app-brand">
+      <span class="app-name">Infinity</span>
+      {% if deploy_label %}<span class="app-deploy" title="Last deploy">· {{ deploy_label }}</span>{% endif %}
     </div>
-    <div class="header-right">
-      <div id="deploy-info" style="display:none;font-size:11px;color:var(--muted);text-align:right;line-height:1.5">
-        Last deploy<br><strong id="deploy-info-val" style="color:var(--text2)"></strong>
-      </div>
-    </div>
+    <button class="app-refresh" id="app-refresh" onclick="refreshActivePage(true)" aria-label="Refresh" title="Refresh">↻</button>
   </header>
 
 
 
   <!-- ══ TOP-LEVEL TAB NAV ════════════════════════════════════════════════════ -->
   <nav class="page-tab-nav" id="page-tab-nav">
-    <button class="seg-btn active" onclick="showPage('market-signals',this)">📈 Market Signals</button>
-    <button class="seg-btn" onclick="showPage('checklist',this)">✅ Checklist</button>
+    <button class="seg-btn active" onclick="showPage('market-signals',this)">📈 Signals</button>
     <button class="seg-btn" onclick="showPage('movers',this)">🚀 Movers</button>
   </nav>
 
@@ -2283,8 +2232,7 @@
         </div>
 
         <div class="ms-ai-gen-wrap">
-          <button class="ms-ai-gen-btn locked" id="ms-ai-gen-btn" onclick="ptGenerateClick()">⚡ Generate Professional Analysis</button>
-          <div class="ms-ai-gen-tip" id="ms-ai-gen-tip">Complete all 5 items first.</div>
+          <button class="ms-ai-gen-btn" id="ms-ai-gen-btn" onclick="generateAiAnalysis()">⚡ Generate Professional Analysis</button>
         </div>
 
         <div class="ms-ai-output-wrap" id="ms-ai-output-wrap">
@@ -2315,207 +2263,42 @@
 
   </div><!-- /page-market-signals -->
 
-  <!-- ══ PAGE: CHECKLIST ══════════════════════════════════════════════════════ -->
-  <div id="page-checklist" class="page">
-    <div class="card card-padded" style="margin-bottom:16px">
-      <div class="ms-pt-subtitle" style="margin:0">
-        Checklist for: <strong id="ms-pt-active-coin-label">BTC</strong> — reflects the coin selected on the Market Signals tab.
-      </div>
-    </div>
-    <div class="ms-pt-panel" id="ms-pt-panel">
-      <div class="ms-pt-hdr">
-        <span class="ms-pt-title">✅ Pre-Trade Checklist</span>
-      </div>
-      <div class="ms-pt-subtitle">Work through every item before you place a trade. Switching coins starts a fresh checklist.</div>
-
-      <!-- Item 1 — Signal Alignment -->
-      <div class="ms-pt-item">
-        <div class="ms-pt-item-hdr">
-          <span class="ms-pt-check" id="ms-pt-check-1">✓</span>
-          <div>
-            <div class="ms-pt-item-num">ITEM 1</div>
-            <div class="ms-pt-item-label">Signal Alignment</div>
-          </div>
-        </div>
-
-        <div class="ms-pt-dir-row">
-          <button class="ms-pt-dir-btn long active" id="ms-pt-dir-long" onclick="ptSetDirection('long')">LONG</button>
-          <button class="ms-pt-dir-btn short" id="ms-pt-dir-short" onclick="ptSetDirection('short')">SHORT</button>
-        </div>
-
-        <div class="ms-pt-item-sub" id="ms-pt-signal-sub">Waiting on Master Verdict…</div>
-
-        <div class="ms-pt-ack-row" id="ms-pt-ack-row">
-          <label class="ms-pt-ack-label">
-            <input type="checkbox" id="ms-pt-ack-check" onchange="ptRecalcAll()">
-            <span id="ms-pt-ack-text">I have reviewed the current signal state and choose to proceed with this <strong>LONG</strong> plan</span>
-          </label>
-        </div>
-      </div>
-
-      <!-- Item 1.5 — Market Mechanics Check -->
-      <div class="ms-pt-item">
-        <div class="ms-pt-item-hdr">
-          <span class="ms-pt-check" id="ms-pt-check-15">✓</span>
-          <div>
-            <div class="ms-pt-item-num">ITEM 1.5</div>
-            <div class="ms-pt-item-label">Market Mechanics Check</div>
-          </div>
-        </div>
-        <div style="display:flex;flex-direction:column;gap:6px;margin-top:6px">
-          <label class="ms-pt-ack-label"><input type="checkbox" id="ms-mech-chk-taker" onchange="ptCheckMechanics()"> <span>Taker Buy/Sell Ratio reviewed</span></label>
-          <label class="ms-pt-ack-label"><input type="checkbox" id="ms-mech-chk-liq" onchange="ptCheckMechanics()"> <span>24h Liquidations checked</span></label>
-          <label class="ms-pt-ack-label"><input type="checkbox" id="ms-mech-chk-vol" onchange="ptCheckMechanics()"> <span>Spot vs Futures Volume assessed</span></label>
-          <label class="ms-pt-ack-label"><input type="checkbox" id="ms-mech-chk-whale" onchange="ptCheckMechanics()"> <span>Whale Order Watchlist scanned</span></label>
-          <label class="ms-pt-ack-label"><input type="checkbox" id="ms-mech-chk-ef" onchange="ptCheckMechanics()"> <span>Exchange Net Flow checked</span></label>
-        </div>
-      </div>
-
-      <!-- Item 2 — Entry Price -->
-      <div class="ms-pt-item">
-        <div class="ms-pt-item-hdr">
-          <span class="ms-pt-check" id="ms-pt-check-2">✓</span>
-          <div>
-            <div class="ms-pt-item-num">ITEM 2</div>
-            <div class="ms-pt-item-label">Entry Price</div>
-          </div>
-        </div>
-        <div class="ms-pt-row">
-          <div class="ms-pt-input-wrap"><span>$</span><input type="number" min="0" id="ms-pt-entry" placeholder="e.g. 65420" oninput="ptOnEntryInput()"></div>
-          <button class="ms-pt-live-btn" onclick="ptUseLivePrice()">Use live price</button>
-        </div>
-      </div>
-
-      <!-- Item 3 — Take Profit -->
-      <div class="ms-pt-item">
-        <div class="ms-pt-item-hdr">
-          <span class="ms-pt-check" id="ms-pt-check-3">✓</span>
-          <div>
-            <div class="ms-pt-item-num">ITEM 3</div>
-            <div class="ms-pt-item-label">Take Profit</div>
-          </div>
-        </div>
-
-        <div class="ms-pt-scenarios">
-          <div class="ms-pt-scenario1">
-            <div class="ms-pt-scn-hdr">WHAT THE MARKET IS OFFERING</div>
-            <div id="ms-pt-s1-levels"></div>
-            <div class="ms-pt-cluster2-row">
-              <label for="ms-pt-cluster2">Second cluster <span id="ms-pt-cluster2-dir">ABOVE</span> price (optional, refines Stretch TP):
-                <div class="ms-pt-input-wrap" style="margin-top:4px"><span>$</span><input type="number" min="0" id="ms-pt-cluster2" placeholder="e.g. 69200" oninput="ptRecalcAll()"></div>
-              </label>
-            </div>
-          </div>
-
-          <div class="ms-pt-scenario2">
-            <div class="ms-pt-scn-hdr">IS YOUR TARGET ACHIEVABLE?</div>
-            <div class="ms-pt-s2-input-row">
-              <div class="ms-pt-input-wrap"><input type="number" min="0" step="0.1" id="ms-pt-s2-pct" placeholder="Desired TP %" oninput="ptRecalcAll()"><span>%</span></div>
-            </div>
-            <div class="ms-pt-s2-checks" id="ms-pt-s2-checks"></div>
-            <div id="ms-pt-s2-verdict"></div>
-            <button class="ms-pt-use-btn" id="ms-pt-s2-use-btn" style="display:none" onclick="ptUseScenario2()">Use this as my TP</button>
-          </div>
-        </div>
-
-        <div class="ms-pt-agreement" id="ms-pt-agreement" style="display:none"></div>
-
-        <div class="ms-pt-confirmed">
-          <div class="ms-pt-confirmed-hdr">CONFIRMED TP</div>
-          <div class="ms-pt-row">
-            <div class="ms-pt-input-wrap"><span>$</span><input type="number" min="0" id="ms-pt-confirmed" placeholder="0.00" oninput="ptOnConfirmedManualEdit()"></div>
-            <span class="ms-pt-confirmed-pct" id="ms-pt-confirmed-pct"></span>
-          </div>
-          <div class="ms-pt-confirmed-src" id="ms-pt-confirmed-src">Pick a level from either scenario, or type your own.</div>
-        </div>
-      </div>
-
-      <!-- Item 4 — Stop Loss -->
-      <div class="ms-pt-item">
-        <div class="ms-pt-item-hdr">
-          <span class="ms-pt-check" id="ms-pt-check-4">✓</span>
-          <div>
-            <div class="ms-pt-item-num">ITEM 4</div>
-            <div class="ms-pt-item-label">Stop Loss</div>
-          </div>
-        </div>
-        <div class="ms-pt-row">
-          <div class="ms-pt-input-wrap"><span>$</span><input type="number" min="0" id="ms-pt-stop" placeholder="e.g. 62000" oninput="ptRecalcAll()"></div>
-          <span class="ms-pt-derived" id="ms-pt-stop-pct"></span>
-        </div>
-      </div>
-
-      <!-- Item 5 — Position Size -->
-      <div class="ms-pt-item">
-        <div class="ms-pt-item-hdr">
-          <span class="ms-pt-check" id="ms-pt-check-5">✓</span>
-          <div>
-            <div class="ms-pt-item-num">ITEM 5</div>
-            <div class="ms-pt-item-label">Position Size</div>
-          </div>
-        </div>
-        <div class="ms-pt-row">
-          <div class="ms-pt-input-wrap"><span>$</span><input type="number" min="0" id="ms-pt-size" placeholder="e.g. 1500" oninput="ptRecalcAll()"></div>
-        </div>
-      </div>
-
-      <!-- Checklist completion progress -->
-      <div class="ms-pt-progress-wrap">
-        <div class="ms-pt-progress-lbl" id="ms-pt-progress-lbl"><span id="ms-pt-progress-count">0</span> of 5 complete</div>
-        <div class="ms-pt-progress-track" id="ms-pt-progress-track">
-          <div class="ms-pt-progress-fill" id="ms-pt-progress-fill"></div>
-        </div>
-      </div>
-
-      <!-- Risk:Reward summary -->
-      <div class="ms-pt-rr-box" id="ms-pt-rr-box">
-        <div class="ms-pt-rr-cell"><span class="ms-pt-rr-lbl">RISK</span><span class="ms-pt-rr-val" id="ms-pt-rr-risk">—</span></div>
-        <div class="ms-pt-rr-cell"><span class="ms-pt-rr-lbl">REWARD</span><span class="ms-pt-rr-val" id="ms-pt-rr-reward">—</span></div>
-        <div class="ms-pt-rr-cell"><span class="ms-pt-rr-lbl">R : R</span><span class="ms-pt-rr-val" id="ms-pt-rr-ratio">—</span></div>
-      </div>
-    </div>
-  </div><!-- /page-checklist -->
-
   <!-- ══ PAGE: MOVERS ═════════════════════════════════════════════════════════ -->
   <div id="page-movers" class="page">
-    <div class="mv-seg mv-view" id="mv-view-seg" role="group" aria-label="Movers view">
-      <button class="active" data-view="live" onclick="mvSetView('live')">Live</button>
-      <button data-view="history" onclick="mvSetView('history')">History</button>
-    </div>
-    <div id="mv-live">
-    <div class="card card-padded">
-      <div class="mv-head">
-        <div>
-          <div class="section-label" style="margin:0 0 4px">Binance Movers — 24h</div>
-          <div style="font-size:12px;color:var(--muted)">USDT pairs only · stablecoins &amp; leveraged tokens excluded · click a row to open it on Binance</div>
-        </div>
-        <div class="mv-controls">
-          <div class="mv-seg" id="mv-market-seg" role="group" aria-label="Market">
-            <button class="active" data-market="spot" onclick="mvSetMarket('spot')">Spot</button>
-            <button data-market="futures" onclick="mvSetMarket('futures')">Futures</button>
-          </div>
-          <div class="mv-seg" id="mv-vol-seg" role="group" aria-label="Minimum 24h volume">
-            <button data-vol="1000000"  onclick="mvSetMinVol(1000000)">$1M</button>
-            <button class="active" data-vol="5000000" onclick="mvSetMinVol(5000000)">$5M</button>
-            <button data-vol="20000000" onclick="mvSetMinVol(20000000)">$20M</button>
-            <button data-vol="50000000" onclick="mvSetMinVol(50000000)">$50M</button>
-          </div>
-          <span class="mv-updated" id="mv-updated">—</span>
-        </div>
+    <!-- Compact sticky control row -->
+    <div class="mv-bar" id="mv-bar">
+      <div class="mv-seg" id="mv-view-seg" role="group" aria-label="Movers view">
+        <button class="active" data-view="live" onclick="mvSetView('live')">Live</button>
+        <button data-view="history" onclick="mvSetView('history')">History</button>
+      </div>
+      <div class="mv-bar-right">
+        <span class="mv-chip" id="mv-market-chip"><select id="mv-market-sel" aria-label="Market" onchange="mvSetMarket(this.value)">
+          <option value="spot">Spot</option><option value="futures">Futures</option></select></span>
+        <span class="mv-chip" id="mv-vol-chip"><select id="mv-vol-sel" aria-label="Minimum 24h volume" onchange="mvSetMinVol(Number(this.value))">
+          <option value="1000000">≥ $1M</option><option value="5000000" selected>≥ $5M</option>
+          <option value="20000000">≥ $20M</option><option value="50000000">≥ $50M</option></select></span>
+        <span class="mv-updated" id="mv-updated">—</span>
+        <button class="mv-info" id="mv-info-btn" aria-expanded="false" aria-controls="mv-info" onclick="mvToggleInfo()" title="About this view">ⓘ</button>
       </div>
     </div>
-    <div id="mv-body"></div>
+    <div class="mv-pop" id="mv-info" hidden>
+      <div data-for="live">Top 24h gainers and losers on Binance. USDT pairs only — stablecoins, leveraged tokens and tokenized stocks/ETFs are excluded.
+        Range bar = where the price sits between its 24h low and high. <strong>TRACKED</strong> = a coin on the Signals tab. Tap a row to open it on Binance.</div>
+      <div data-for="history" hidden><strong>Mover Events</strong>: every 24h move ≥ the threshold, and the price 1h → 7d later.
+        <strong>Reversed</strong> = price at the horizon moved against the original move (a gainer below, a loser above its detection price).
+        Max ↑ / ↓ = highest high / lowest low before the horizon. Backfilled events only cover pairs listed today — delisted coins are missing (survivorship bias).</div>
+    </div>
+
+    <div id="mv-live">
+      <div class="mv-seg mv-side-seg" id="mv-side-seg" role="group" aria-label="Show">
+        <button class="active" data-side="gain" onclick="mvSetSide('gain')">Gainers</button>
+        <button data-side="lose" onclick="mvSetSide('lose')">Losers</button>
+      </div>
+      <div id="mv-body"></div>
     </div><!-- /mv-live -->
 
-    <div id="mv-history" style="display:none">
+    <div id="mv-history" hidden>
       <div class="card card-padded">
-        <div class="mv-head" style="margin-bottom:14px">
-          <div>
-            <div class="section-label" style="margin:0 0 4px">Mover Events — what happened next</div>
-            <div style="font-size:12px;color:var(--muted)">Every 24h move ≥ the threshold, and the price 1h → 7d later</div>
-          </div>
-          <button class="btn" style="padding:6px 14px;font-size:12px" onclick="mvhLoad()">↻ Refresh</button>
-        </div>
         <div class="mvh-filters">
           <div><label>Direction</label><div class="mv-seg" data-mvh="direction">
             <button class="active" data-v="gain">Gainers</button><button data-v="loss">Losers</button></div></div>
@@ -2527,11 +2310,6 @@
             <button class="active" data-v="0">Any</button><button data-v="3">3x</button><button data-v="10">10x</button></div></div>
           <div><label>Source</label><div class="mv-seg" data-mvh="source">
             <button class="active" data-v="all">All</button><button data-v="live">Live</button><button data-v="backfill">Backfill</button></div></div>
-        </div>
-        <div class="mvh-note">
-          <strong>Reversed</strong> = price at the horizon moved against the original move (a gainer below, a loser above its detection price).
-          Max ↑ / ↓ = highest high / lowest low reached before the horizon. Backfilled events only cover pairs listed today —
-          delisted coins are missing (survivorship bias), so losers look better than they were.
         </div>
       </div>
       <div id="mvh-body"></div>
@@ -2604,10 +2382,6 @@ function selectMsCoin(coin, btn) {
   efRestore(coin);
   whaleRestoreWatchlist(coin);
   if (_slideOverKey === 'mech') loadMarketMechanics();
-  ptRestoreDirection();
-  ptResetChecklist();
-  const coinLbl = document.getElementById('ms-pt-active-coin-label');
-  if(coinLbl) coinLbl.textContent = coin;
 }
 
 async function loadLayer2() {
@@ -3834,17 +3608,73 @@ function closeMsModal() {
 // ── Movers (top 24h gainers / losers) ─────────────────────────────────────────
 const MV_LIMIT    = 20;
 const MV_REFRESH  = 60000;               // matches the server's 60 s cache
+const MV_STALE_MS = 60000;               // refresh on return / focus when older than this
 const MV_TRACKED  = new Set(Object.keys(MS_SYMBOLS));
+const MV_PREFS_KEY = 'infinity.movers.v1';
 let mvMarket      = 'spot';
 let mvMinVol      = 5000000;
+let mvSide        = 'gain';               // mobile: which table is shown
+let mvView        = 'live';
 let mvGood        = {};                   // "market|minVol" -> last good payload
 let mvShownKey    = null;                 // key of the data currently rendered
 let mvStale       = false;
+let mvFetchedAt   = 0;                    // when the browser last got a good response
 let mvTimer       = null;
 let mvTick        = 0;                    // seconds since the timer started
 let mvSeq         = 0;                    // drops responses superseded by a newer request
+const mvhF = { direction: 'gain', market: 'futures', min_change: '25', min_vol_ratio: '0', source: 'all' };
+let mvhHorizon    = '24h';                // horizon shown in the bucket tables
+let mvhSeq        = 0;
+let mvhLast       = null;                 // {stats, events}
+let mvhLoadedAt   = 0;
 
 const mvKey = () => `${mvMarket}|${mvMinVol}`;
+
+// ── Saved options (localStorage; private mode or a full quota must not break the tab)
+function mvSavePrefs(){
+  try {
+    localStorage.setItem(MV_PREFS_KEY, JSON.stringify({
+      market: mvMarket, minVol: mvMinVol, side: mvSide, view: mvView, hist: mvhF, horizon: mvhHorizon }));
+  } catch (e) {}
+}
+function mvLoadPrefs(){
+  let p = null;
+  try { p = JSON.parse(localStorage.getItem(MV_PREFS_KEY) || 'null'); } catch (e) {}
+  if (!p || typeof p !== 'object') return;
+  if (p.market === 'spot' || p.market === 'futures') mvMarket = p.market;
+  if ([1e6, 5e6, 2e7, 5e7].includes(Number(p.minVol))) mvMinVol = Number(p.minVol);
+  if (p.side === 'gain' || p.side === 'lose') mvSide = p.side;
+  if (p.view === 'live' || p.view === 'history') mvView = p.view;
+  if (p.hist && typeof p.hist === 'object') {
+    for (const k of Object.keys(mvhF)) {
+      const seg = document.querySelector(`#mv-history [data-mvh="${k}"]`);
+      if (seg && p.hist[k] != null && seg.querySelector(`button[data-v="${CSS.escape(String(p.hist[k]))}"]`)) mvhF[k] = String(p.hist[k]);
+    }
+  }
+  if (['1h','4h','24h','3d','7d'].includes(p.horizon)) mvhHorizon = p.horizon;
+}
+function mvSyncControls(){
+  document.getElementById('mv-market-sel').value = mvMarket;
+  document.getElementById('mv-vol-sel').value = String(mvMinVol);
+  document.querySelectorAll('#mv-view-seg button').forEach(b => b.classList.toggle('active', b.dataset.view === mvView));
+  document.querySelectorAll('#mv-side-seg button').forEach(b => b.classList.toggle('active', b.dataset.side === mvSide));
+  document.querySelectorAll('#mv-history [data-mvh]').forEach(seg =>
+    seg.querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.v === mvhF[seg.dataset.mvh])));
+  const live = mvView === 'live';
+  document.getElementById('mv-live').hidden = !live;
+  document.getElementById('mv-history').hidden = live;
+  document.getElementById('mv-market-chip').hidden = !live;
+  document.getElementById('mv-vol-chip').hidden = !live;
+  document.querySelectorAll('#mv-info [data-for]').forEach(d => { d.hidden = d.dataset.for !== mvView; });
+  const grid = document.querySelector('#mv-body .mv-grid');
+  if (grid) grid.dataset.side = mvSide;
+}
+
+function mvToggleInfo(){
+  const pop = document.getElementById('mv-info'), btn = document.getElementById('mv-info-btn');
+  pop.hidden = !pop.hidden;
+  btn.setAttribute('aria-expanded', String(!pop.hidden));
+}
 
 function mvFmtPrice(p){
   if (p == null || !isFinite(p)) return '—';
@@ -3866,12 +3696,12 @@ function mvFmtVol(v){
   for (const [n,u] of units) if (v >= n) return '$' + (v/n).toFixed(1) + u;
   return '$' + v.toFixed(0);
 }
+function mvShownMarket(){ return mvShownKey ? mvShownKey.split('|')[0] : mvMarket; }
 function mvPairUrl(base){
   return mvShownMarket() === 'futures'
     ? `https://www.binance.com/en/futures/${encodeURIComponent(base)}USDT`
     : `https://www.binance.com/en/trade/${encodeURIComponent(base)}_USDT?type=spot`;
 }
-function mvShownMarket(){ return mvShownKey ? mvShownKey.split('|')[0] : mvMarket; }
 
 function mvRows(rows, side){
   if (!rows.length) return `<div class="mv-empty">No ${side === 'gain' ? 'gainers' : 'losers'} above this volume threshold.</div>`;
@@ -3882,16 +3712,17 @@ function mvRows(rows, side){
       : `<span class="mv-range" title="24h low ${esc(mvFmtPrice(r.low))} · high ${esc(mvFmtPrice(r.high))} · at ${pos}% of range"><i style="left:${pos}%"></i></span>`;
     return `<tr class="${tracked ? 'mv-tracked' : ''}" tabindex="0" data-url="${esc(mvPairUrl(r.base))}"
               title="Open ${esc(r.base)}/USDT on Binance">
-      <td>${i + 1}</td>
-      <td class="mv-l"><span class="mv-coin">${esc(r.base)}</span><span class="mv-quote">/USDT</span>${tracked ? '<span class="mv-badge">TRACKED</span>' : ''}</td>
+      <td class="mv-c-rank">${i + 1}</td>
+      <td class="mv-l"><span class="mv-coin">${esc(r.base)}</span><span class="mv-quote">/USDT</span>${tracked ? '<span class="mv-badge">TRACKED</span>' : ''}
+        <span class="mv-vol-sub">Vol ${mvFmtVol(r.quote_volume)}</span></td>
       <td>${mvFmtPrice(r.last_price)}</td>
-      <td class="mv-pct ${r.change_pct > 0 ? 'up' : 'down'}">${mvFmtPct(r.change_pct)}</td>
-      <td>${mvFmtVol(r.quote_volume)}</td>
-      <td>${range}</td>
+      <td><span class="mv-pill ${r.change_pct > 0 ? 'up' : 'down'}">${mvFmtPct(r.change_pct)}</span></td>
+      <td class="mv-c-vol">${mvFmtVol(r.quote_volume)}</td>
+      <td class="mv-c-range">${range}</td>
     </tr>`;
   }).join('');
   return `<div class="mv-scroll"><table class="mv-table">
-    <thead><tr><th>#</th><th class="mv-l">Coin</th><th>Price</th><th>24h %</th><th>Volume</th><th>24h Range</th></tr></thead>
+    <thead><tr><th class="mv-c-rank">#</th><th class="mv-l">Coin</th><th>Price</th><th>24h %</th><th class="mv-c-vol">Volume</th><th class="mv-c-range">24h Range</th></tr></thead>
     <tbody>${body}</tbody></table></div>`;
 }
 
@@ -3902,14 +3733,14 @@ function mvCard(side, inner){
 
 function mvRenderData(data){
   document.getElementById('mv-body').innerHTML =
-    `<div class="mv-grid">${mvCard('gain', mvRows(data.gainers || [], 'gain'))}${mvCard('lose', mvRows(data.losers || [], 'lose'))}</div>`;
+    `<div class="mv-grid" data-side="${mvSide}">${mvCard('gain', mvRows(data.gainers || [], 'gain'))}${mvCard('lose', mvRows(data.losers || [], 'lose'))}</div>`;
   mvUpdateLabel();
 }
 
 function mvRenderSkeleton(){
-  const row = '<tr><td colspan="6" style="padding:10px 16px"><div class="mv-skel"></div></td></tr>';
+  const row = '<tr><td colspan="6" style="padding:14px 16px"><div class="mv-skel"></div></td></tr>';
   const skel = `<table class="mv-table"><tbody style="pointer-events:none">${row.repeat(8)}</tbody></table>`;
-  document.getElementById('mv-body').innerHTML = `<div class="mv-grid">${mvCard('gain', skel)}${mvCard('lose', skel)}</div>`;
+  document.getElementById('mv-body').innerHTML = `<div class="mv-grid" data-side="${mvSide}">${mvCard('gain', skel)}${mvCard('lose', skel)}</div>`;
   document.getElementById('mv-updated').textContent = 'Loading…';
 }
 
@@ -3921,13 +3752,21 @@ function mvRenderError(msg){
   document.getElementById('mv-updated').textContent = 'Not updated';
 }
 
+function mvAgo(ms){
+  const s = Math.max(0, Math.round((Date.now() - ms) / 1000));
+  return s < 60 ? `${s}s ago` : s < 3600 ? `${Math.floor(s/60)}m ago` : `${Math.floor(s/3600)}h ago`;
+}
 function mvUpdateLabel(){
   const el = document.getElementById('mv-updated');
+  if (!el) return;
+  if (mvView === 'history') {
+    el.innerHTML = mvhLoadedAt ? `<span class="mv-upd-word">Updated </span>${mvAgo(mvhLoadedAt)}` : '';
+    return;
+  }
   const data = mvShownKey && mvGood[mvShownKey];
-  if (!el || !data) return;
-  const s = Math.max(0, Math.round((Date.now() - data.updated_at) / 1000));
-  const ago = s < 60 ? `${s}s ago` : s < 3600 ? `${Math.floor(s/60)}m ago` : `${Math.floor(s/3600)}h ago`;
-  el.innerHTML = `Last updated ${ago}` + (mvStale ? '<span class="mv-stale" title="The latest refresh failed — showing the last good data">stale</span>' : '');
+  if (!data) return;
+  el.innerHTML = `<span class="mv-upd-word">Updated </span>${mvAgo(data.updated_at)}` +
+    (mvStale ? '<span class="mv-stale" title="The latest refresh failed — showing the last good data">stale</span>' : '');
 }
 
 async function mvLoad(showSkeleton=false){
@@ -3941,7 +3780,7 @@ async function mvLoad(showSkeleton=false){
   } catch (e) { err = e.message; }
   if (seq !== mvSeq) return;              // a newer request (e.g. toggle) took over
   if (!err) {
-    mvGood[key] = data; mvShownKey = key; mvStale = false;
+    mvGood[key] = data; mvShownKey = key; mvStale = false; mvFetchedAt = Date.now();
     mvRenderData(data);
   } else if (mvGood[key]) {
     mvShownKey = key; mvStale = true;       // degrade: keep last good data, tag it
@@ -3954,15 +3793,16 @@ async function mvLoad(showSkeleton=false){
 
 function mvSetMarket(m){
   if (m === mvMarket) return;
-  mvMarket = m;
-  document.querySelectorAll('#mv-market-seg button').forEach(b => b.classList.toggle('active', b.dataset.market === m));
+  mvMarket = m; mvSavePrefs(); mvSyncControls();
   mvShowCachedThenLoad();
 }
 function mvSetMinVol(v){
   if (v === mvMinVol) return;
-  mvMinVol = v;
-  document.querySelectorAll('#mv-vol-seg button').forEach(b => b.classList.toggle('active', Number(b.dataset.vol) === v));
+  mvMinVol = v; mvSavePrefs(); mvSyncControls();
   mvShowCachedThenLoad();
+}
+function mvSetSide(side){
+  mvSide = side; mvSavePrefs(); mvSyncControls();
 }
 function mvShowCachedThenLoad(){
   const key = mvKey();
@@ -3974,8 +3814,7 @@ function mvActive(){ return document.getElementById('page-movers').classList.con
 
 function mvStart(){
   mvStop();
-  const data = mvShownKey && mvGood[mvShownKey];
-  if (!data || Date.now() - data.updated_at > MV_REFRESH / 2) mvLoad(true);
+  if (!mvFetchedAt || Date.now() - mvFetchedAt > MV_STALE_MS || mvShownKey !== mvKey()) mvLoad(true);
   mvTimer = setInterval(() => {
     if (document.hidden || !mvActive()) return;
     mvTick++;
@@ -3983,10 +3822,6 @@ function mvStart(){
   }, 1000);
 }
 function mvStop(){ if (mvTimer) { clearInterval(mvTimer); mvTimer = null; } mvTick = 0; }
-
-document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && mvActive()) mvStart();   // catch up after the browser tab was hidden
-});
 
 // ── Click / keyboard on a mover row → open on Binance ──
 document.addEventListener('click', e => {
@@ -4000,29 +3835,20 @@ document.addEventListener('keydown', e => {
 });
 
 // ── Movers → History (Mover Events) ───────────────────────────────────────────
-let mvView = 'live';
-const mvhF = { direction: 'gain', market: 'futures', min_change: '25', min_vol_ratio: '0', source: 'all' };
-let mvhHorizon = '24h';                    // horizon shown in the bucket tables
-let mvhSeq = 0;
-let mvhLast = null;                        // {stats, events}
-
 function mvSetView(v){
-  mvView = v;
-  document.querySelectorAll('#mv-view-seg button').forEach(b => b.classList.toggle('active', b.dataset.view === v));
-  document.getElementById('mv-live').style.display    = v === 'live' ? '' : 'none';
-  document.getElementById('mv-history').style.display = v === 'history' ? '' : 'none';
+  mvView = v; mvSavePrefs(); mvSyncControls();
   mvEnterView();
 }
 function mvEnterView(){
   if (mvView === 'live') mvStart();
-  else { mvStop(); mvhLoad(); }
+  else { mvStop(); mvUpdateLabel(); if (!mvhLoadedAt || Date.now() - mvhLoadedAt > MV_STALE_MS) mvhLoad(); }
 }
 
 document.querySelectorAll('#mv-history [data-mvh]').forEach(seg => {
   seg.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     mvhF[seg.dataset.mvh] = b.dataset.v;
-    seg.querySelectorAll('button').forEach(x => x.classList.toggle('active', x === b));
+    mvSavePrefs(); mvSyncControls();
     mvhLoad();
   });
 });
@@ -4056,7 +3882,6 @@ function mvhBucketTable(title, buckets){
     <tbody>${rows}</tbody></table></div></div>`;
 }
 
-function mvhSetHorizon(h){ mvhHorizon = h; if (mvhLast) mvhRender(mvhLast.stats, mvhLast.events); }
 
 function mvhEventsTable(events, horizons){
   if (!events.length) return `<div class="card mvh-card"><div class="mv-card-title">Latest events</div>
@@ -4101,6 +3926,8 @@ function mvhRender(stats, events){
     mvhEventsTable(events.events, events.horizons);
 }
 
+function mvhSetHorizon(h){ mvhHorizon = h; mvSavePrefs(); if (mvhLast) mvhRender(mvhLast.stats, mvhLast.events); }
+
 async function mvhLoad(){
   const seq = ++mvhSeq;
   const q = new URLSearchParams(mvhF).toString();
@@ -4111,14 +3938,54 @@ async function mvhLoad(){
     const [stats, events] = await Promise.all([api(`/api/movers/stats?${q}`), api(`/api/movers/events?${q}&limit=50`)]);
     if (seq !== mvhSeq) return;
     if (stats.status !== 'ok' || events.status !== 'ok') throw new Error(stats.message || events.message || 'no data');
-    mvhLast = { stats, events };
+    mvhLast = { stats, events }; mvhLoadedAt = Date.now();
     mvhRender(stats, events);
+    mvUpdateLabel();
   } catch (e) {
     if (seq !== mvhSeq) return;
     body.innerHTML = `<div class="card mv-error"><strong>Couldn't load mover history</strong><p>${esc(e.message)}</p>
       <button class="btn btn-blue" onclick="mvhLoad()">Retry</button></div>`;
   }
 }
+
+mvLoadPrefs();
+mvSyncControls();
+
+// ── Refresh on return / focus, and the ↻ button ──────────────────────────────
+// iOS (and background browser tabs) throttle or freeze timers, so data can be
+// hours old when the page comes back. On becoming visible or focused, refresh
+// the active tab right away if its data is older than 60 s. The ↻ button in
+// the header forces it.
+const REFRESH_STALE_MS = 60000;
+let _sigRefreshedAt = Date.now();
+
+let _lastAutoRefresh = 0;
+function refreshActivePage(force=false){
+  const now = Date.now();
+  if (!force) {                           // visibilitychange + focus usually fire together
+    if (now - _lastAutoRefresh < 2000) return;
+    _lastAutoRefresh = now;
+  }
+  if (force) {
+    const b = document.getElementById('app-refresh');
+    if (b) { b.classList.remove('spin'); void b.offsetWidth; b.classList.add('spin'); }
+  }
+  if (document.getElementById('page-movers').classList.contains('active')) {
+    if (mvView === 'live') {
+      if (force || !mvFetchedAt || now - mvFetchedAt > REFRESH_STALE_MS) { mvLoad(!mvShownKey); if (!mvTimer) mvStart(); }
+    } else if (force || !mvhLoadedAt || now - mvhLoadedAt > REFRESH_STALE_MS) {
+      mvhLoad();
+    }
+    return;
+  }
+  if (force || now - _sigRefreshedAt > REFRESH_STALE_MS) {
+    _sigRefreshedAt = now;
+    loadLayer1(); loadLayer2(); loadLayer3();
+    loadSignalHistory(); loadSignalState(false); paLoad();
+  }
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshActivePage(false); });
+window.addEventListener('focus', () => refreshActivePage(false));
 
 // ── Home-screen app mode ──────────────────────────────────────────────────────
 // Launched from the iPhone home screen there is no browser chrome, so no
@@ -4145,7 +4012,7 @@ function showPage(id, btn){
   document.getElementById('page-'+id).classList.add('active');
   btn.classList.add('active');
   if(id === 'movers') mvEnterView(); else mvStop();
-  if(id === 'market-signals')  { loadLayer2(); loadLayer1(); loadLayer3(); renderMsChart(msCoin); liqRestoreValues(); liq24hRestore(msCoin); efRestore(msCoin); whaleRestoreWatchlist(msCoin); }
+  if(id === 'market-signals')  { _sigRefreshedAt = Date.now(); loadLayer2(); loadLayer1(); loadLayer3(); renderMsChart(msCoin); liqRestoreValues(); liq24hRestore(msCoin); efRestore(msCoin); whaleRestoreWatchlist(msCoin); }
 }
 
 // ── Slide-over panel ───────────────────────────────────────────────────────────
@@ -4498,8 +4365,6 @@ function renderL3Atr(d) {
   if (!d || d.error) {
     if (usd)  usd.textContent  = '—';
     if (pill) { pill.textContent = 'Unavailable'; pill.className = 'ms-pill grey'; }
-    _l3AtrPct = null;
-    ptRecalcAll();
     return;
   }
   if (usd)  usd.textContent  = d.atr_usd;
@@ -4507,8 +4372,6 @@ function renderL3Atr(d) {
   if (pill) { pill.textContent = d.label; pill.className = 'ms-pill ' + d.color; }
   if (note) note.textContent  = d.dca_note;
   if (spk && d.atr_history && d.atr_history.length > 1) spk.innerHTML = msSparkline(d.atr_history);
-  _l3AtrPct = d.atr_pct;
-  ptRecalcAll();
 }
 
 function renderL3Verdict(v, atr) {
@@ -4526,7 +4389,6 @@ function renderL3Verdict(v, atr) {
     if (badge) { badge.textContent = '— —'; badge.className = 'ms-layer-badge grey'; }
     _l3VerdictCode = null;
     updateMasterSummary();
-    ptRecalcAll();
     return;
   }
   if (box)   box.className   = 'ms-verdict ' + v.color;
@@ -4541,7 +4403,6 @@ function renderL3Verdict(v, atr) {
   }
   _l3VerdictCode = v.code;
   updateMasterSummary();
-  ptRecalcAll();
   updateGridL3Summary();
 }
 
@@ -4554,7 +4415,6 @@ function renderL3FallbackError() {
   if (lbl) lbl.textContent = 'Unable to load';
   _l3VerdictCode = null;
   updateMasterSummary();
-  ptRecalcAll();
 }
 
 function updateL3Timestamp(ts) {
@@ -4619,7 +4479,6 @@ function updateMasterSummary() {
   }
   el.textContent = text;
   el.className   = 'ms-master-verdict ' + cls;
-  ptUpdateSignalAlignment();
 }
 
 // ── Signal History ────────────────────────────────────────────────────────────
@@ -4824,530 +4683,6 @@ async function updateLayer2TrendArrows(liveData) {
     setTrendArrow(fundEl, null, null, 0);
     setTrendArrow(longEl, null, null, 0);
   }
-}
-
-// ── Pre-Trade Checklist ────────────────────────────────────────────────────────
-
-let _l3AtrPct          = null;
-let _ptEntryTouched    = false;
-let _ptConfirmedTouched = false;
-let _ptConfirmedSource = null;   // 'scenario1' | 'scenario2' | 'manual' | null
-let _ptConfirmedDetail = null;   // levelKey for scenario1, desired_pct for scenario2
-let _ptS1Levels        = null;
-let _ptS2Result        = null;
-let _ptSyncTimer       = null;
-let _ptDirection       = 'long';   // 'long' | 'short' — Item 1 direction toggle, persisted per coin
-
-function ptCheckSet(n, on) {
-  const el = document.getElementById(`ms-pt-check-${n}`);
-  if (el) el.classList.toggle('on', !!on);
-  ptUpdateProgress();
-}
-
-function ptUpdateProgress() {
-  const done = [1, '15', 2, 3, 4, 5].filter(n => {
-    const el = document.getElementById(`ms-pt-check-${n}`);
-    return el && el.classList.contains('on');
-  }).length;
-  const total = 6;
-
-  const countEl = document.getElementById('ms-pt-progress-count');
-  const fillEl  = document.getElementById('ms-pt-progress-fill');
-  const trackEl = document.getElementById('ms-pt-progress-track');
-  const lblEl   = document.getElementById('ms-pt-progress-lbl');
-  if (countEl) countEl.textContent = done;
-  if (fillEl)  fillEl.style.width = `${done / total * 100}%`;
-  if (trackEl) trackEl.classList.toggle('complete', done === total);
-  if (lblEl)   lblEl.classList.toggle('done', done === total);
-
-  const genBtn = document.getElementById('ms-ai-gen-btn');
-  if (genBtn) genBtn.classList.toggle('locked', done < total);
-}
-
-let _ptGenTipTimer = null;
-function ptGenerateClick() {
-  const genBtn = document.getElementById('ms-ai-gen-btn');
-  if (genBtn && genBtn.classList.contains('locked')) {
-    const tip = document.getElementById('ms-ai-gen-tip');
-    if (tip) {
-      tip.classList.add('show');
-      clearTimeout(_ptGenTipTimer);
-      _ptGenTipTimer = setTimeout(() => tip.classList.remove('show'), 2500);
-    }
-    return;
-  }
-  generateAiAnalysis();
-}
-
-function ptGetEntryPrice() {
-  const el = document.getElementById('ms-pt-entry');
-  const v  = el ? parseFloat(el.value) : NaN;
-  if (!isNaN(v) && v > 0) return v;
-  return (typeof _l3LatestPrice === 'number' && _l3LatestPrice > 0) ? _l3LatestPrice : null;
-}
-
-function ptUseLivePrice() {
-  const el = document.getElementById('ms-pt-entry');
-  if (el && typeof _l3LatestPrice === 'number' && _l3LatestPrice > 0) {
-    el.value = _l3LatestPrice;
-    ptOnEntryInput();
-  }
-}
-
-function ptOnEntryInput() {
-  const el = document.getElementById('ms-pt-entry');
-  const had = _ptEntryTouched;
-  const v   = el ? parseFloat(el.value) : NaN;
-  const justFilled = !had && !isNaN(v) && v > 0;
-  if (justFilled) _ptEntryTouched = true;
-  ptRecalcAll();
-  if (justFilled && !_ptConfirmedTouched && _ptS1Levels && _ptS1Levels.target) {
-    ptUseLevel('target');
-  }
-}
-
-function ptToggleTip(event, el) {
-  event.stopPropagation();
-  const wasOpen = el.classList.contains('open');
-  document.querySelectorAll('.ms-pt-tip-wrap.open').forEach(w => w.classList.remove('open'));
-  if (!wasOpen) el.classList.add('open');
-}
-document.addEventListener('click', () => {
-  document.querySelectorAll('.ms-pt-tip-wrap.open').forEach(w => w.classList.remove('open'));
-});
-
-function ptLevelRowHtml(key, name, lvl, tip) {
-  const isTarget = key === 'target';
-  return `<div class="ms-pt-level-row${isTarget ? ' ms-pt-target' : ''}">
-    <div class="ms-pt-level-main">
-      <div class="ms-pt-level-name">${isTarget ? '★ ' : ''}${esc(name)}
-        <span class="ms-pt-tip-wrap" onclick="ptToggleTip(event,this)"><span class="ms-pt-tip-icon">ⓘ</span><span class="ms-pt-tip-bubble">${esc(tip)}</span></span>
-      </div>
-      <div class="ms-pt-level-price">${fmtP(lvl.price)} <span style="font-weight:600;font-size:11px;color:var(--muted)">(${lvl.pct >= 0 ? '+' : ''}${lvl.pct.toFixed(2)}%)</span></div>
-      <div class="ms-pt-level-sub">${esc(lvl.label)}</div>
-    </div>
-    <button class="ms-pt-use-btn" onclick="ptUseLevel('${key}')">Use this</button>
-  </div>`;
-}
-
-const PT_TOOLTIPS = {
-  minimum: 'This is the smallest realistic bite — like the smallest fish at the market stall. A normal candle move would get you here.',
-  target:  'This is the fish the market most likely has in stock today — a realistic, well-supported target.',
-  stretch: 'This is the biggest fish in the market — possible on a strong trend day, but not guaranteed to be available.',
-};
-
-function ptSetDirection(dir) {
-  _ptDirection = (dir === 'short') ? 'short' : 'long';
-  const longBtn  = document.getElementById('ms-pt-dir-long');
-  const shortBtn = document.getElementById('ms-pt-dir-short');
-  if (longBtn)  longBtn.classList.toggle('active', _ptDirection === 'long');
-  if (shortBtn) shortBtn.classList.toggle('active', _ptDirection === 'short');
-  const sym = MS_SYMBOLS[msCoin];
-  if (sym) {
-    if (!_checklistCache[sym]) _checklistCache[sym] = {};
-    _checklistCache[sym].direction = _ptDirection;
-    api(`/api/checklist/${sym}`, 'POST', { direction: _ptDirection }).catch(e => { console.error(e); toast('Save failed — check server', 'err'); });
-  }
-  ptRecalcAll();
-}
-
-function ptRestoreDirection() {
-  const sym = MS_SYMBOLS[msCoin];
-  const dir = sym ? ((_checklistCache[sym] || {}).direction || 'long') : 'long';
-  _ptDirection = (dir === 'short') ? 'short' : 'long';
-  const longBtn  = document.getElementById('ms-pt-dir-long');
-  const shortBtn = document.getElementById('ms-pt-dir-short');
-  if (longBtn)  longBtn.classList.toggle('active', _ptDirection === 'long');
-  if (shortBtn) shortBtn.classList.toggle('active', _ptDirection === 'short');
-}
-
-function ptRecalcScenario1() {
-  const wrap = document.getElementById('ms-pt-s1-levels');
-  if (!wrap) return;
-  const entry  = ptGetEntryPrice();
-  const atrPct = _l3AtrPct;
-
-  const dirSpan = document.getElementById('ms-pt-cluster2-dir');
-  const isShort = _ptDirection === 'short';
-  if (dirSpan) dirSpan.textContent = isShort ? 'BELOW' : 'ABOVE';
-
-  if (entry == null || atrPct == null) {
-    wrap.innerHTML = `<div class="ms-pt-s2-empty">Enter an entry price and wait for ATR data to load…</div>`;
-    _ptS1Levels = null;
-    return;
-  }
-
-  const clusterEl     = document.getElementById(isShort ? 'ms-ai-liq-below' : 'ms-ai-liq-above');
-  const clusterVal    = clusterEl && parseFloat(clusterEl.value) > 0 ? parseFloat(clusterEl.value) : null;
-  const cluster2El    = document.getElementById('ms-pt-cluster2');
-  const cluster2Val   = cluster2El && parseFloat(cluster2El.value) > 0 ? parseFloat(cluster2El.value) : null;
-  const dirMult       = isShort ? -1 : 1;
-
-  const minimum = { price: entry * (1 + dirMult * atrPct / 100), label: '1× ATR — normal candle range' };
-
-  let target;
-  if (clusterVal) {
-    target = {
-      price: isShort ? clusterVal * 1.005 : clusterVal * 0.995,
-      label: isShort ? 'Nearest cluster below + 0.5%' : 'Nearest cluster above - 0.5%',
-    };
-  } else {
-    target = {
-      price: entry * (1 + dirMult * atrPct * 2.5 / 100),
-      label: '2.5× ATR — estimated target',
-      note:  `Enter liquidation cluster ${isShort ? 'below' : 'above'} in Layer 2 for a more accurate target`,
-    };
-  }
-
-  let stretch;
-  if (cluster2Val) {
-    stretch = {
-      price: isShort ? cluster2Val * 1.005 : cluster2Val * 0.995,
-      label: isShort ? 'Second cluster below + 0.5%' : 'Second cluster above - 0.5%',
-    };
-  } else {
-    stretch = { price: entry * (1 + dirMult * atrPct * 4 / 100), label: '4× ATR — strong trend target' };
-  }
-
-  for (const lvl of [minimum, target, stretch]) lvl.pct = (lvl.price - entry) / entry * 100;
-  _ptS1Levels = { minimum, target, stretch };
-
-  wrap.innerHTML = ptLevelRowHtml('minimum', 'Minimum', minimum, PT_TOOLTIPS.minimum) +
-                    ptLevelRowHtml('target',  'Target',  target,  PT_TOOLTIPS.target) +
-                    ptLevelRowHtml('stretch', 'Stretch', stretch, PT_TOOLTIPS.stretch) +
-                    (target.note ? `<div class="ms-pt-s1-note">${esc(target.note)}</div>` : '');
-}
-
-function ptUseLevel(key) {
-  if (!_ptS1Levels || !_ptS1Levels[key]) return;
-  ptSetConfirmed(_ptS1Levels[key].price, 'scenario1', key);
-}
-
-function ptRecalcScenario2() {
-  const checksEl  = document.getElementById('ms-pt-s2-checks');
-  const verdictEl = document.getElementById('ms-pt-s2-verdict');
-  const useBtn    = document.getElementById('ms-pt-s2-use-btn');
-  const pctEl     = document.getElementById('ms-pt-s2-pct');
-  const theirPct  = pctEl ? parseFloat(pctEl.value) : NaN;
-
-  if (isNaN(theirPct) || theirPct <= 0) {
-    if (checksEl)  checksEl.innerHTML = '';
-    if (verdictEl) verdictEl.innerHTML = `<div class="ms-pt-s2-empty">Type a target % to see if it's achievable.</div>`;
-    if (useBtn)    useBtn.style.display = 'none';
-    _ptS2Result = null;
-    return;
-  }
-
-  const entry   = ptGetEntryPrice();
-  const atrPct  = _l3AtrPct;
-  const isShort = _ptDirection === 'short';
-  const clusterEl  = document.getElementById(isShort ? 'ms-ai-liq-below' : 'ms-ai-liq-above');
-  const clusterVal = clusterEl && parseFloat(clusterEl.value) > 0 ? parseFloat(clusterEl.value) : null;
-
-  let greenCount = 0;
-  const checks = [];
-
-  if (clusterVal && entry) {
-    const clusterDistPct = isShort ? (entry - clusterVal) / entry * 100 : (clusterVal - entry) / entry * 100;
-    if (theirPct <= clusterDistPct) {
-      greenCount++;
-      checks.push({ status: 'green', text: `✅ A liquidation cluster sits at ${clusterDistPct.toFixed(2)}% — your target is within mechanical range` });
-    } else {
-      checks.push({ status: 'yellow', text: `⚠️ No cluster target at this level — the nearest cluster sits at ${clusterDistPct.toFixed(2)}%, below your ${theirPct.toFixed(2)}% target, so there's no clear liquidity pool to fuel a move that far` });
-    }
-  } else {
-    checks.push({ status: 'grey', text: `— Enter cluster ${isShort ? 'below' : 'above'} in Layer 2 for cluster analysis` });
-  }
-
-  if (atrPct) {
-    const atrMultiple = theirPct / atrPct;
-    if (atrMultiple <= 2) {
-      greenCount++;
-      checks.push({ status: 'green', text: `✅ ${theirPct.toFixed(2)}% is ${atrMultiple.toFixed(1)}× your average candle range — comfortably achievable` });
-    } else if (atrMultiple <= 4) {
-      checks.push({ status: 'yellow', text: `🟡 ${theirPct.toFixed(2)}% is ${atrMultiple.toFixed(1)}× your average candle range — possible but needs a strong move` });
-    } else {
-      checks.push({ status: 'red', text: `❌ ${theirPct.toFixed(2)}% is ${atrMultiple.toFixed(1)}× your average candle range — very unlikely without a major catalyst` });
-    }
-  } else {
-    checks.push({ status: 'grey', text: '— ATR data loading' });
-  }
-
-  const l3 = _l3VerdictCode;
-  const l3Favorable   = isShort ? (l3 === 'SHORT' || l3 === 'WEAK_SHORT') : (l3 === 'LONG' || l3 === 'WEAK_LONG');
-  const l3Unfavorable = isShort ? (l3 === 'LONG' || l3 === 'WEAK_LONG') : (l3 === 'SHORT' || l3 === 'WEAK_SHORT');
-  if (l3Favorable) {
-    greenCount++;
-    checks.push({ status: 'green', text: `✅ Momentum (Layer 3: ${l3}) supports ${isShort ? 'downside' : 'upside'} continuation` });
-  } else if (l3 === 'NEUTRAL') {
-    checks.push({ status: 'yellow', text: '🟡 Momentum (Layer 3: NEUTRAL) is not currently confirming a move in either direction' });
-  } else if (l3Unfavorable) {
-    checks.push({ status: 'red', text: `❌ Momentum (Layer 3: ${l3}) is currently against this target` });
-  } else {
-    checks.push({ status: 'grey', text: '— Layer 3 data loading' });
-  }
-
-  if (checksEl) checksEl.innerHTML = checks.map(c => `<div class="ms-pt-s2-check ${c.status}">${esc(c.text)}</div>`).join('');
-
-  const s1target = _ptS1Levels ? _ptS1Levels.target : null;
-  let verdict;
-  if (greenCount === 3) {
-    verdict = { status: 'green', text: '✅ Achievable — the cluster, volatility, and momentum data all support this target.' };
-  } else if (greenCount === 2) {
-    verdict = { status: 'ltgreen', text: '🟡 Possible but not ideal — two of three checks support this target.' };
-  } else if (greenCount === 1) {
-    verdict = { status: 'yellow', text: '⚠️ A stretch — only one of three checks supports this target. Consider using the Market Target instead.' };
-  } else {
-    const targetPctStr = s1target ? `${s1target.pct >= 0 ? '+' : ''}${s1target.pct.toFixed(2)}%` : 'a lower target';
-    verdict = { status: 'red', text: `❌ Unlikely — none of the checks support this target. The market is offering ${targetPctStr} — consider accepting that instead.` };
-  }
-
-  if (verdictEl) verdictEl.innerHTML = `<div class="ms-pt-s2-verdict ${verdict.status}">${esc(verdict.text)}</div>`;
-  if (useBtn) useBtn.style.display = '';
-
-  _ptS2Result = { desired_pct: theirPct, price: entry ? entry * (1 + (isShort ? -1 : 1) * theirPct / 100) : null, checks, green_count: greenCount, verdict };
-}
-
-function ptUseScenario2() {
-  if (!_ptS2Result || !_ptS2Result.price) return;
-  ptSetConfirmed(_ptS2Result.price, 'scenario2', _ptS2Result.desired_pct);
-}
-
-function ptUpdateAgreement() {
-  const box = document.getElementById('ms-pt-agreement');
-  if (!box) return;
-  const s1 = _ptS1Levels, s2 = _ptS2Result;
-  if (!s1 || !s1.target || !s2) { box.style.display = 'none'; return; }
-
-  const diff = s2.desired_pct - Math.abs(s1.target.pct);
-  let cls, text;
-  if (Math.abs(diff) <= 0.5) {
-    cls = 'aligned';
-    text = '✅ ALIGNED — Your target matches what the market is offering. Scenario 1 and Scenario 2 agree.';
-  } else if (diff < -0.5) {
-    cls = 'conservative';
-    text = '🟡 CONSERVATIVE — Your target is below what the market may offer. Safe, but you may be leaving profit on the table.';
-  } else if (s2.green_count >= 2) {
-    cls = 'ambitious';
-    text = '🟡 AMBITIOUS BUT SUPPORTED — Your target is higher than the market average, but the data (cluster/ATR/momentum) backs it up.';
-  } else {
-    cls = 'toohigh';
-    text = '🟠 TARGET LIKELY TOO HIGH — Your target is well above what the data supports. Consider scaling back expectations.';
-  }
-
-  box.className = `ms-pt-agreement ${cls}`;
-  box.textContent = text;
-  box.style.display = '';
-}
-
-function ptSetConfirmed(price, source, detail) {
-  const el = document.getElementById('ms-pt-confirmed');
-  if (el) el.value = Math.round(price * 100) / 100;
-  _ptConfirmedTouched = true;
-  _ptConfirmedSource  = source;
-  _ptConfirmedDetail  = detail;
-  ptRecalcAll();
-}
-
-function ptOnConfirmedManualEdit() {
-  _ptConfirmedTouched = true;
-  _ptConfirmedSource  = 'manual';
-  _ptConfirmedDetail  = null;
-  ptRecalcAll();
-}
-
-function ptRecalcConfirmedDisplay() {
-  const pctEl = document.getElementById('ms-pt-confirmed-pct');
-  const srcEl = document.getElementById('ms-pt-confirmed-src');
-  const el    = document.getElementById('ms-pt-confirmed');
-  const entry = ptGetEntryPrice();
-  const val   = el ? parseFloat(el.value) : NaN;
-
-  if (pctEl) {
-    if (!isNaN(val) && val > 0 && entry) {
-      const pct = (val - entry) / entry * 100;
-      pctEl.textContent = `= ${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%`;
-    } else {
-      pctEl.textContent = '';
-    }
-  }
-  if (srcEl) {
-    if (_ptConfirmedSource === 'scenario1') {
-      srcEl.textContent = 'Using: Market Target (Scenario 1)';
-    } else if (_ptConfirmedSource === 'scenario2') {
-      const p = Number(_ptConfirmedDetail);
-      srcEl.textContent = `Using: Your ${!isNaN(p) ? p.toFixed(2) : '?'}% Target (Scenario 2)`;
-    } else if (_ptConfirmedSource === 'manual') {
-      srcEl.textContent = 'Using: Manual entry';
-    } else {
-      srcEl.textContent = 'Pick a level from either scenario, or type your own.';
-    }
-  }
-}
-
-function ptUpdateStopDerived() {
-  const el    = document.getElementById('ms-pt-stop-pct');
-  if (!el) return;
-  const entry = ptGetEntryPrice();
-  const stopEl = document.getElementById('ms-pt-stop');
-  const stop   = stopEl ? parseFloat(stopEl.value) : NaN;
-  if (entry && !isNaN(stop) && stop > 0) {
-    const pct = (stop - entry) / entry * 100;
-    el.textContent = `= ${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%`;
-  } else {
-    el.textContent = '';
-  }
-}
-
-function ptRecalcRR() {
-  const riskEl      = document.getElementById('ms-pt-rr-risk');
-  const rewardEl    = document.getElementById('ms-pt-rr-reward');
-  const ratioEl     = document.getElementById('ms-pt-rr-ratio');
-  const entry       = ptGetEntryPrice();
-  const stopEl      = document.getElementById('ms-pt-stop');
-  const stop        = stopEl ? parseFloat(stopEl.value) : NaN;
-  const confirmedEl = document.getElementById('ms-pt-confirmed');
-  const tp          = confirmedEl ? parseFloat(confirmedEl.value) : NaN;
-  const sizeEl      = document.getElementById('ms-pt-size');
-  const size        = sizeEl ? parseFloat(sizeEl.value) : NaN;
-
-  if (!entry || isNaN(stop) || stop <= 0 || isNaN(tp) || tp <= 0) {
-    if (riskEl)   riskEl.textContent   = '—';
-    if (rewardEl) rewardEl.textContent = '—';
-    if (ratioEl)  ratioEl.textContent  = '—';
-    return;
-  }
-
-  const isShort   = _ptDirection === 'short';
-  const riskPct   = isShort ? (stop - entry) / entry * 100 : (entry - stop) / entry * 100;
-  const rewardPct = isShort ? (entry - tp) / entry * 100 : (tp - entry) / entry * 100;
-  const sizeVal   = (!isNaN(size) && size > 0) ? size : null;
-
-  if (riskEl)   riskEl.textContent   = `${riskPct.toFixed(2)}%`   + (sizeVal ? ` (-$${Math.abs(sizeVal * riskPct / 100).toFixed(0)})` : '');
-  if (rewardEl) rewardEl.textContent = `${rewardPct.toFixed(2)}%` + (sizeVal ? ` (+$${Math.abs(sizeVal * rewardPct / 100).toFixed(0)})` : '');
-  if (ratioEl)  ratioEl.textContent  = riskPct > 0 ? `1 : ${(rewardPct / riskPct).toFixed(2)}` : '—';
-}
-
-function ptUpdateSignalAlignment() {
-  const sub     = document.getElementById('ms-pt-signal-sub');
-  const mvEl    = document.getElementById('ms-master-verdict');
-  const mv      = mvEl ? mvEl.textContent.trim() : '';
-  const isWait  = mvEl ? mvEl.classList.contains('grey') : false;
-  const ackRow  = document.getElementById('ms-pt-ack-row');
-  const ackText = document.getElementById('ms-pt-ack-text');
-  const ackChk  = document.getElementById('ms-pt-ack-check');
-  const dirWord = _ptDirection === 'short' ? 'SHORT' : 'LONG';
-
-  if (sub) sub.textContent = mv ? `Master Verdict: ${mv}` : 'Waiting on Master Verdict…';
-
-  if (ackRow) ackRow.classList.toggle('wait-warn', isWait);
-  if (ackText) {
-    ackText.innerHTML = isWait
-      ? '⚠️ All layers show WAIT — no alignment detected. I understand this is a low-confidence setup and choose to proceed anyway'
-      : `I have reviewed the current signal state and choose to proceed with this <strong>${dirWord}</strong> plan`;
-  }
-
-  ptCheckSet(1, !!(ackChk && ackChk.checked));
-}
-
-function ptUpdateChecks() {
-  const entry = ptGetEntryPrice();
-  const isShort = _ptDirection === 'short';
-
-  const entryEl = document.getElementById('ms-pt-entry');
-  const entryVal = entryEl ? parseFloat(entryEl.value) : NaN;
-  ptCheckSet(2, !isNaN(entryVal) && entryVal > 0);
-
-  const confirmedEl = document.getElementById('ms-pt-confirmed');
-  const confirmedVal = confirmedEl ? parseFloat(confirmedEl.value) : NaN;
-  const tpOk = !isNaN(confirmedVal) && confirmedVal > 0 && entry != null && (isShort ? confirmedVal < entry : confirmedVal > entry);
-  ptCheckSet(3, tpOk);
-
-  const stopEl = document.getElementById('ms-pt-stop');
-  const stopVal = stopEl ? parseFloat(stopEl.value) : NaN;
-  const stopOk = !isNaN(stopVal) && stopVal > 0 && entry != null && (isShort ? stopVal > entry : stopVal < entry);
-  ptCheckSet(4, stopOk);
-
-  const sizeEl = document.getElementById('ms-pt-size');
-  const sizeVal = sizeEl ? parseFloat(sizeEl.value) : NaN;
-  ptCheckSet(5, !isNaN(sizeVal) && sizeVal > 0);
-}
-
-function collectPreTradePlan() {
-  const entry = ptGetEntryPrice();
-  const confirmedEl    = document.getElementById('ms-pt-confirmed');
-  const confirmedVal   = confirmedEl ? parseFloat(confirmedEl.value) : NaN;
-  const confirmedPrice = (!isNaN(confirmedVal) && confirmedVal > 0) ? confirmedVal : null;
-  const confirmedPct   = (confirmedPrice && entry) ? (confirmedPrice - entry) / entry * 100 : null;
-
-  let sourceLabel = null;
-  if (_ptConfirmedSource === 'scenario1') sourceLabel = 'Market Target (Scenario 1)';
-  else if (_ptConfirmedSource === 'scenario2') sourceLabel = `Your ${!isNaN(Number(_ptConfirmedDetail)) ? Number(_ptConfirmedDetail).toFixed(2) : '?'}% Target (Scenario 2)`;
-  else if (_ptConfirmedSource === 'manual') sourceLabel = 'Manual entry';
-
-  const agreementBox  = document.getElementById('ms-pt-agreement');
-  const agreementText = (agreementBox && agreementBox.style.display !== 'none') ? agreementBox.textContent : null;
-
-  const numVal = (id) => { const el = document.getElementById(id); const n = el ? parseFloat(el.value) : NaN; return (!isNaN(n) && n > 0) ? n : null; };
-
-  return {
-    direction:   _ptDirection,
-    entry_price: entry,
-    atr_pct:     _l3AtrPct,
-    scenario1:   _ptS1Levels,
-    scenario2:   _ptS2Result,
-    confirmed: {
-      price: confirmedPrice,
-      pct:   confirmedPct,
-      source: _ptConfirmedSource,
-      source_label: sourceLabel,
-    },
-    agreement_text: agreementText,
-    stop_loss:      numVal('ms-pt-stop'),
-    position_size:  numVal('ms-pt-size'),
-  };
-}
-
-function ptSyncPlanToServer() {
-  clearTimeout(_ptSyncTimer);
-  _ptSyncTimer = setTimeout(() => {
-    api('/api/checklist/tp-plan', 'POST', { coin: msCoin, plan: collectPreTradePlan() }).catch(() => {});
-    syncChecklistTpToServer();
-  }, 600);
-}
-
-function ptRecalcAll() {
-  ptUpdateSignalAlignment();
-  ptRecalcScenario1();
-  ptRecalcScenario2();
-  ptUpdateAgreement();
-  ptRecalcConfirmedDisplay();
-  ptUpdateStopDerived();
-  ptRecalcRR();
-  ptUpdateChecks();
-  ptSyncPlanToServer();
-}
-
-function ptResetChecklist() {
-  _ptEntryTouched     = false;
-  _ptConfirmedTouched = false;
-  _ptConfirmedSource  = null;
-  _ptConfirmedDetail  = null;
-  _ptS1Levels         = null;
-  _ptS2Result         = null;
-  ['ms-pt-entry', 'ms-pt-cluster2', 'ms-pt-s2-pct', 'ms-pt-confirmed', 'ms-pt-stop', 'ms-pt-size'].forEach(id => {
-    const el = document.getElementById(id);
-    if (el) el.value = '';
-  });
-  const ackChk = document.getElementById('ms-pt-ack-check');
-  if (ackChk) ackChk.checked = false;
-  [1, '15', 2, 3, 4, 5].forEach(n => ptCheckSet(n, false));
-  ['ms-mech-chk-taker','ms-mech-chk-liq','ms-mech-chk-vol','ms-mech-chk-whale','ms-mech-chk-ef'].forEach(id => {
-    const el = document.getElementById(id); if (el) el.checked = false;
-  });
-  const agreementBox = document.getElementById('ms-pt-agreement');
-  if (agreementBox) agreementBox.style.display = 'none';
-  ptRecalcAll();
 }
 
 // ── Market Mechanics ─────────────────────────────────────────────────────────
@@ -5618,7 +4953,6 @@ let _whaleOrders = {};
 // Server data caches — preloaded at page start, updated on each save
 let _l1ManualCache    = {};  // {field_key: saved_data_object}
 let _posRatioCache    = {};  // {BTCUSDT: {long_pct, short_pct, updated_at}}
-let _checklistCache   = {};  // {BTCUSDT: {direction, tp_pct, updated_at}}
 let _liq24hCache      = {};  // {BTCUSDT: {longs, shorts, updated_at}}
 let _efCache          = {};  // {BTCUSDT: {direction, size, notes, updated_at}}
 let _liqClustersCache = {};  // {BTCUSDT: {cluster_below, cluster_above, updated_at}}
@@ -5740,14 +5074,6 @@ function histVolumeRatioCell(ratio) {
   return `<span style="color:var(--muted)">${v}x</span>`;
 }
 
-// ── Pre-Trade: mechanics sub-check ───────────────────────────────────────────
-
-function ptCheckMechanics() {
-  const ids = ['ms-mech-chk-taker', 'ms-mech-chk-liq', 'ms-mech-chk-vol', 'ms-mech-chk-whale', 'ms-mech-chk-ef'];
-  const allChecked = ids.every(id => { const el = document.getElementById(id); return el && el.checked; });
-  ptCheckSet('15', allChecked);
-}
-
 // ── AI Analysis ──────────────────────────────────────────────────────────────
 
 let _l3LatestPrice = null;
@@ -5820,7 +5146,6 @@ function liqSaveValues() {
     api(`/api/manual/liquidation-clusters/${sym}`, 'POST', { cluster_below: belowVal, cluster_above: aboveVal }).catch(e => { console.error(e); toast('Save failed — check server', 'err'); });
   }
   liqUpdateSavedIndicator();
-  ptRecalcAll();
 }
 
 function liqRestoreValues() {
@@ -5831,7 +5156,6 @@ function liqRestoreValues() {
   if (lb) lb.value = cached.cluster_below != null ? String(cached.cluster_below) : '';
   if (la) la.value = cached.cluster_above != null ? String(cached.cluster_above) : '';
   liqUpdateSavedIndicator();
-  ptRecalcAll();
 }
 
 function liqUpdateSavedIndicator() {
@@ -5963,7 +5287,6 @@ function collectAiPayload() {
     layer2:         l2,
     layer3:         collectL3AiData(),
     style:          _aiStyle,
-    pre_trade_plan: collectPreTradePlan(),
   };
   // NOTE: a `dca_model` block used to be attached here from the DCA Visualizer
   // panel. That panel was removed, but the block was left behind referencing
@@ -5976,7 +5299,7 @@ function collectAiPayload() {
   return payload;
 }
 
-function ptAiGenLabel() {
+function aiGenLabel() {
   return _aiStyle === 'plain' ? '⚡ Generate Plain English Analysis' : '⚡ Generate Professional Analysis';
 }
 
@@ -5987,7 +5310,7 @@ function setAiStyle(style) {
   if (profBtn)  profBtn.classList.toggle('active', style === 'professional');
   if (plainBtn) plainBtn.classList.toggle('active', style === 'plain');
   const genBtn = document.getElementById('ms-ai-gen-btn');
-  if (genBtn && !genBtn.disabled) genBtn.textContent = ptAiGenLabel();
+  if (genBtn && !genBtn.disabled) genBtn.textContent = aiGenLabel();
 }
 
 async function generateAiAnalysis() {
@@ -6022,7 +5345,7 @@ async function generateAiAnalysis() {
     output.classList.add('visible');
   } finally {
     if (overlay) overlay.style.display = 'none';
-    if (btn) { btn.disabled = false; btn.textContent = ptAiGenLabel(); }
+    if (btn) { btn.disabled = false; btn.textContent = aiGenLabel(); }
     const wrap = document.getElementById('ms-ai-output-wrap');
     if (wrap) wrap.style.minHeight = '';
   }
@@ -6496,29 +5819,13 @@ async function paDelete(id) {
   }
 }
 
-// Sync Checklist TP to server so background evaluator can read it
-function syncChecklistTpToServer() {
-  const plan = collectPreTradePlan();
-  if (!plan || !plan.confirmed || plan.confirmed.pct === null) return;
-  const symbol = MS_SYMBOLS[msCoin];
-  if (!symbol) return;
-  api('/api/checklist/tp', 'POST', {
-    symbol:        symbol,
-    tp_pct:        plan.confirmed.pct,
-    entry_price:   plan.entry_price,
-    stop_loss:     plan.stop_loss,
-    position_size: plan.position_size,
-  }).catch(() => {});
-}
-
 // ── Server data preload & one-time localStorage migration ─────────────────────
 
 async function preloadServerData() {
   try {
-    const [l1, pr, chk, liq24h, ef, liqCl, whaleAll] = await Promise.all([
+    const [l1, pr, liq24h, ef, liqCl, whaleAll] = await Promise.all([
       fetch('/api/manual/layer1').then(r => r.json()),
       fetch('/api/manual/position-ratio').then(r => r.json()),
-      fetch('/api/checklist').then(r => r.json()),
       fetch('/api/manual/liq24h').then(r => r.json()),
       fetch('/api/manual/exchange-flow').then(r => r.json()),
       fetch('/api/manual/liquidation-clusters').then(r => r.json()),
@@ -6526,7 +5833,6 @@ async function preloadServerData() {
     ]);
     if (l1)    _l1ManualCache    = l1;
     if (pr)    _posRatioCache    = pr;
-    if (chk)   _checklistCache   = chk;
     if (liq24h) _liq24hCache    = liq24h;
     if (ef)    _efCache          = ef;
     if (liqCl) _liqClustersCache = liqCl;
@@ -6584,9 +5890,6 @@ async function migrateLocalStorageToServer() {
     const above = localStorage.getItem(`liq_above_${sym}`) || localStorage.getItem(`liq_above_${coin}`);
     if (below || above) await p(`/api/manual/liquidation-clusters/${sym}`, {cluster_below: parseFloat(below)||null, cluster_above: parseFloat(above)||null});
 
-    // Checklist direction
-    const ptDir = localStorage.getItem(`pt_direction_${sym}`) || localStorage.getItem(`pt_direction_${coin}`);
-    if (ptDir) await p(`/api/checklist/${sym}`, {direction: ptDir});
   }
 
   localStorage.setItem('_db_migrated_v1', '1');
@@ -6615,8 +5918,6 @@ loadSignalConfig();
   liq24hRestore(msCoin);
   efRestore(msCoin);
   whaleRestoreWatchlist(msCoin);
-  ptRestoreDirection();
-  ptRecalcAll();
   positionRestoreManual();
   loadLevels();
   paLoad();

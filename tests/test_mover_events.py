@@ -67,6 +67,12 @@ check("USDCUSDT stable", me.eligible_base("USDCUSDT") is None)
 check("BTCUPUSDT leveraged", me.eligible_base("BTCUPUSDT") is None)
 check("JUPUSDT kept", me.eligible_base("JUPUSDT") == "JUP")
 check("ETHBTC not USDT", me.eligible_base("ETHBTC") is None)
+check("SOXSB tokenized ETF excluded", me.eligible_base("SOXSBUSDT") is None)
+check("TSLAB tokenized stock excluded", me.eligible_base("TSLABUSDT") is None)
+check("BNB (ends in B) kept", me.eligible_base("BNBUSDT") == "BNB")
+os.environ["MOVERS_EXCLUDE_BASES"] = "newb, XYZB"
+check("MOVERS_EXCLUDE_BASES env adds exclusions", me.eligible_base("NEWBUSDT") is None and me.eligible_base("XYZBUSDT") is None)
+del os.environ["MOVERS_EXCLUDE_BASES"]
 
 # ── Anchor / due horizons ─────────────────────────────────────────────────────
 check("anchor on the hour is itself", me.anchor_ms(T0) == T0)

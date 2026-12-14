@@ -57,6 +57,16 @@ def _get_deploy_time() -> str:
 
 _DEPLOY_TIME = _get_deploy_time()
 
+
+def _deploy_label(raw: str) -> str:
+    """'2026-12-14 13:35:02 +0100' → '14 Dec 12:35 UTC' for the page header."""
+    try:
+        from datetime import timezone as _tz
+        return (datetime.strptime(raw, "%Y-%m-%d %H:%M:%S %z")
+                .astimezone(_tz.utc).strftime("%-d %b %H:%M UTC"))
+    except Exception:
+        return ""
+
 # ── In-memory caches ─────────────────────────────────────────────────────────
 _layer2_cache: dict = {}   # symbol -> {"data": dict, "ts": float}
 _LAYER2_TTL = 300  # seconds (5 min)
@@ -107,7 +117,7 @@ def _signal_snapshot(symbol: str) -> dict:
 
 @app.route("/")
 def index():
-    return render_template("index.html")
+    return render_template("index.html", deploy_label=_deploy_label(_DEPLOY_TIME))
 
 
 @app.route("/manifest.webmanifest")
@@ -1897,6 +1907,11 @@ evaluator = SignalEvaluator(recorder)
 
 
 # ── TP state helpers (now reads/writes DB via checklist_state table) ─────────
+# The Checklist tab was removed from the UI on 2026-12-14. The routes below are
+# kept (data preserved, change reversible) but nothing in the UI calls them.
+# _load_tp_state() is NOT unused: the Tiered Signal Telegram message still
+# reads it, so alerts keep showing the last TP each coin saved — it just no
+# longer gets updated.
 
 
 def _load_tp_state() -> dict:
@@ -1915,12 +1930,14 @@ def _load_tp_state() -> dict:
     return result
 
 
+# UNUSED: Checklist tab removed from UI 2026-12-14
 @app.route("/api/checklist/tp", methods=["GET"])
 def api_checklist_tp_get():
     """GET /api/checklist/tp — return all saved per-coin TP state."""
     return jsonify(_load_tp_state())
 
 
+# UNUSED: Checklist tab removed from UI 2026-12-14
 @app.route("/api/checklist/tp", methods=["POST"])
 def api_checklist_tp_save():
     """POST /api/checklist/tp — save TP data for one coin."""
@@ -1937,6 +1954,7 @@ def api_checklist_tp_save():
     return jsonify({"ok": True})
 
 
+# UNUSED: Checklist tab removed from UI 2026-12-14
 @app.route("/api/checklist/tp-plan", methods=["POST"])
 def api_checklist_tp_plan():
     """POST /api/checklist/tp-plan — accepts the full pre-trade plan from the
@@ -2088,11 +2106,13 @@ def api_whale_all():
     return jsonify(_db.whale_get_all())
 
 
+# UNUSED: Checklist tab removed from UI 2026-12-14
 @app.route("/api/checklist/<symbol>", methods=["GET"])
 def api_checklist_get(symbol):
     return jsonify(_db.checklist_get(symbol.upper()))
 
 
+# UNUSED: Checklist tab removed from UI 2026-12-14
 @app.route("/api/checklist/<symbol>", methods=["POST"])
 def api_checklist_save(symbol):
     payload = request.json or {}
@@ -2102,6 +2122,7 @@ def api_checklist_save(symbol):
     return jsonify({"ok": True})
 
 
+# UNUSED: Checklist tab removed from UI 2026-12-14
 @app.route("/api/checklist", methods=["GET"])
 def api_checklist_all():
     return jsonify(_db.checklist_get_all())

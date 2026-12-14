@@ -92,6 +92,25 @@ LEVERAGED_SUFFIXES = ("UP", "DOWN", "BULL", "BEAR")
 NOT_LEVERAGED = {"SYRUP"}
 
 
+# Tokenized US stocks / ETFs on Binance spot ("bStocks"): the stock ticker plus
+# a "B" suffix, e.g. SOXS → SOXSB. Their moves are equity moves (and some are
+# 3x ETFs), not crypto. Binance publishes no machine-readable flag for them, so
+# this is a list; the roster grows, so extra bases can be added without a code
+# change via MOVERS_EXCLUDE_BASES=ABCB,XYZB in .env.
+TOKENIZED_EQUITY_BASES = {
+    # launch set + confirmed additions
+    "TSLAB", "NVDAB", "MUB", "SNDKB", "CRCLB", "AAPLB", "AMZNB", "SOXSB", "SOXLB",
+    # other widely traded US names / ETFs likely to be tokenized
+    "MSFTB", "GOOGLB", "GOOGB", "METAB", "NFLXB", "AMDB", "AVGOB", "TSMB", "INTCB",
+    "COINB", "MSTRB", "HOODB", "PLTRB", "ORCLB", "UBERB", "SHOPB", "BABAB",
+    "SPYB", "QQQB", "IWMB", "DIAB", "GLDB", "SLVB", "TQQQB", "SQQQB", "TSLLB", "NVDLB",
+}
+
+
+def _extra_excluded() -> set:
+    return {b.strip().upper() for b in os.getenv("MOVERS_EXCLUDE_BASES", "").split(",") if b.strip()}
+
+
 def is_leveraged(base: str) -> bool:
     if base in NOT_LEVERAGED:
         return False
@@ -99,12 +118,13 @@ def is_leveraged(base: str) -> bool:
 
 
 def eligible_base(symbol: str) -> Optional[str]:
-    """Base asset if `symbol` is a USDT pair that is not a stablecoin or
-    leveraged token, else None."""
+    """Base asset if `symbol` is a USDT pair that is not a stablecoin,
+    leveraged token or tokenized stock/ETF, else None."""
     if not symbol.endswith("USDT"):
         return None
     base = symbol[:-4]
-    if not base or base in STABLE_BASES or is_leveraged(base):
+    if (not base or base in STABLE_BASES or base in TOKENIZED_EQUITY_BASES
+            or is_leveraged(base) or base in _extra_excluded()):
         return None
     return base
 

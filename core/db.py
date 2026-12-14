@@ -9,7 +9,7 @@ Tables:
   liq24h_manual          — Market Mechanics 24h liquidations (per-coin)
   exchange_flow_manual   — Market Mechanics exchange net flow (per-coin)
   whale_orders           — Market Mechanics whale order watchlist (per-coin)
-  checklist_state        — Pre-Trade Checklist direction + TP state (per-coin)
+  checklist_state        — Pre-Trade Checklist direction + TP state (per-coin) — UNUSED by the UI since 2026-12-14
   position_ratio_manual  — Position Ratio manual fallback (per-coin)
   signal_history         — Layer 1/2/3 periodic snapshots (replaces signal_history.json)
   signal_state           — Tiered signal evaluation state (replaces signal_state.json)
@@ -401,6 +401,9 @@ def whale_delete(order_id: str) -> None:
 
 
 # ── Checklist state ───────────────────────────────────────────────────────────
+# UNUSED: Checklist tab removed from UI 2026-12-14 — table and helpers kept
+# (data preserved, reversible). checklist_get_all() is still read by
+# web/app.py::_load_tp_state() for the Tiered Signal Telegram message.
 
 
 def checklist_get(symbol: str) -> dict:
