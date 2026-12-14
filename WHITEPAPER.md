@@ -501,7 +501,7 @@ Evaluation order matters: the two full-alignment cases are tested first, then `D
 
 PAM turns the chart-reading steps of the trading playbook (Step 1 bias, Step 2 location, Step 3 trigger, Step 6 stop and target) into formulas, so setups are found without judgement on the chart. Playbook Step 4 (heatmap, long/short, Layer 1) and Step 7 (risk gate) stay manual and run on top of a PAM signal.
 
-**Data.** Binance 4H klines, `limit=1000` (≈ 166 days): spot for the five tracked coins; spot or futures for Movers (§13A.5). The last kline is dropped while its close time is in the future: the no-repaint guarantee holds only for closed candles. Daily candles are resampled from the 4H series (UTC days). The coin's saved Level Alert levels (§12) are passed in as your own S/R; coins without a Level Alert entry get none. Cached per market + symbol for 15 min, and never past the next 4H close. A coin with fewer than 60 closed 4H candles (a new listing) returns `{"status": "insufficient_history", "candles": n}` instead of an error; that answer is cached too, so Movers does not refetch it every minute.
+**Data.** Binance 4H klines, `limit=1000` (≈ 166 days): spot for the five tracked coins; spot or futures for Movers (§13A.5). The last kline is dropped while its close time is in the future: the no-repaint guarantee holds only for closed candles. Daily candles are resampled from the 4H series (UTC days). The coin's **own S/R** is passed in: its saved Level Alert levels (§12) plus its strong, not-hidden automatic levels (§12.12). This merge ignores the coin's auto-watch switch, which only controls alerts. A dashboard coin without a Level Alert entry gets its strong automatic levels from memory; any other coin gets none. Cached per market + symbol for 15 min, and never past the next 4H close. A coin with fewer than 60 closed 4H candles (a new listing) returns `{"status": "insufficient_history", "candles": n}` instead of an error; that answer is cached too, so Movers does not refetch it every minute.
 
 **Structure.**
 - *Swings:* an ATR zigzag (reversal ≥ 2 × ATR(14)) on Daily and 4H. Each swing is labelled against the previous one of its kind: HH / HL / LH / LL, or EQH / EQL within 0.1 × ATR (resting liquidity). A swing is usable only from the bar that confirmed it.
@@ -532,17 +532,28 @@ Entry is the trigger close. A setup is a **SIGNAL** only when all five gates pas
 | **WAITING** | Daily is in that direction but price has not pulled back to any entry area yet; `distance_pct` is how far the nearest area is. Entry and stop are **estimates** (area top, area bottom − 0.5 × ATR) |
 | **BLOCKED** | Daily is not in that direction. `flip_level` is the Daily close that would change that: the latest unbroken Daily swing high (bull) or low (bear) |
 
-Entry areas are the same as gate G3: live 4H / 1D zones, the Daily discount (premium) band and saved levels. Each scenario carries the area with its source, the trigger or estimated entry, stop and stop %, target and its source, R, and `viable` (stop 2–5 % and R ≥ 3 — the SIGNAL gates). `lead` is the side with the most advanced status (ACTIVE > ARMED > WAITING, viable first), or none when both are BLOCKED. The bear side runs on the mirrored series, so it is the bull logic exactly (tested). `chart_data(bars=120)` adds what a chart needs: the last 120 candles, 4H and 1D swings with labels, BOS / CHoCH events with the broken level, and the 2 nearest live zones per timeframe and kind.
+Entry areas are the same as gate G3: live 4H / 1D zones, the Daily discount (premium) band and saved levels. Each scenario carries the area with its source, the trigger or estimated entry, stop and stop %, target and its source, R, and `viable` (stop 2–5 % and R ≥ 3 — the SIGNAL gates). `lead` is the side with the most advanced status (ACTIVE > ARMED > WAITING, viable first), or none when both are BLOCKED. The bear side runs on the mirrored series, so it is the bull logic exactly (tested). `chart_data(bars=120)` adds what a chart needs: the last 120 candles, 4H and 1D swings with labels, BOS / CHoCH events with the broken level, the 2 nearest live zones per timeframe and kind, and the automatic `sr_levels`.
+
+**Automatic support and resistance** (spec §12). `sr_levels(df4)` finds the strongest levels around the last closed 4H price from the candles it is given (no look-ahead):
+
+1. *Touches:* every Daily swing (weight 2) and 4H swing (weight 1) from the zigzag is a touch at its price; its *reaction* is the move to the next opposite swing, in Daily ATR, capped at 3.
+2. *Levels:* peaks of a Gaussian density over the touch prices (bandwidth 0.35 × Daily ATR), strongest first; each takes the unused touches within one bandwidth. Price = weighted mean of its touches; `low` / `high` = the touch range.
+3. *Breaks:* Daily closes that cross the level after its first touch (ignoring closes within 0.1 × ATR). One cross after the last touch = *flipped*; two or more = spent, dropped.
+4. *Score 0–100:* touches 35 + reaction 25 + recency 20 (60-day decay) + role flip 10 + clean 10.
+5. *Selection:* within ±20 % of price, score ≥ 30, the 3 best per side. **Strong** = score ≥ 60.
+
+Only **strong** levels reach the setup logic (location, targets, scenarios); weaker ones are drawn on charts only. `chart_data()` returns all selected levels as `sr_levels` (price, role, score, strong, touches, last touch, status, distance %). The levels are point-in-time: the server refreshes them from the latest candles (§12.12), so a historic backtest must recompute them at each bar.
 
 **Where it is used.**
 1. **Layer 3 structure vote** (§4.4.2).
 2. **Price Action card** on the Signals tab, per coin: Daily and 4H state with the last break, the last four Daily swings, the nearest live zones with touches, and the latest setup with its status and failed gates in plain English.
 3. **Telegram** — one message per new SIGNAL, 2 min after each 4H close (§11.3).
 4. **Movers** — setup chips for every listed coin and a detail panel with a chart, the two scenarios and the Mover Events history (§13A.5). Uses `scenarios()` and `chart_data()`; never alerts.
+5. **Level Alerts** — strong automatic levels are watched like saved levels, per coin, when its auto switch is on (§12.12).
 
 The Tiered Signal System (§5) still uses its six criteria; PAM is not one of them yet (Roadmap §17).
 
-**Validation status.** Mechanics are tested (`tests/test_pam.py`): no repaint at three cut points, LONG/SHORT symmetry, every signal inside the gates, losses never worse than −1R; for scenarios, bear = bull on the mirrored series, ACTIVE ⟺ a real SIGNAL on the last 2 bars, BLOCKED ⟹ Daily not in that direction, stops and targets on the correct side. That is on **simulated** prices only. There is **no evidence of edge yet**: the structural settings (swing size, discount band, imbalance size) are starting values until a real-data backtest. Expect few signals — the 2–5 % stop and 3R-to-the-nearest-level rules are strict by design.
+**Validation status.** Mechanics are tested (`tests/test_pam.py`): no repaint at three cut points, LONG/SHORT symmetry, every signal inside the gates, losses never worse than −1R; for scenarios, bear = bull on the mirrored series, ACTIVE ⟺ a real SIGNAL on the last 2 bars, BLOCKED ⟹ Daily not in that direction, stops and targets on the correct side; for automatic S/R, a 100–120 range yields strong levels at both ends, roles and scores mirror on the inverted series, and bounds, counts and the ±20 % window hold. That is on **simulated** prices only. There is **no evidence of edge yet**: the structural settings (swing size, discount band, imbalance size) are starting values until a real-data backtest. Expect few signals — the 2–5 % stop and 3R-to-the-nearest-level rules are strict by design.
 
 ---
 
@@ -805,7 +816,7 @@ Earlier versions persisted to flat JSON (`signal_history.json`, `signal_state.js
 | Market Mechanics | 300 s (5 min) | **Deliberately matched to Layer 2** so recorded snapshots pair correctly. |
 | Layer 3 | 120 s (2 min) | Entry timing decays fastest; order book is near-real-time. |
 | Movers | 60 s, per market | The all-symbols 24hr ticker costs 80 request weight; one cached copy serves every `limit` / `min_vol` combination (§13A). |
-| PAM | 900 s (15 min), per market + symbol, **and** never past the next 4H close | Only closed 4H candles are used, so data changes once per close; expiring at the close lets the Layer 3 vote and the 00:02 alert job see the new candle at once. Each computed result (full read, Movers chip, Movers chart) is reused until the candles or the coin's saved levels change. New listings are cached as `insufficient_history`. Stale entries are pruned once the cache holds 300 coins. |
+| PAM | 900 s (15 min), per market + symbol, **and** never past the next 4H close | Only closed 4H candles are used, so data changes once per close; expiring at the close lets the Layer 3 vote and the 00:02 alert job see the new candle at once. Each computed result (full read, Movers chip, Movers chart, `/api/sr`) is reused until the candles or the coin's saved levels change. New listings are cached as `insufficient_history`. Stale entries are pruned once the cache holds 300 coins. |
 
 Caches are per-symbol dicts of `{"data": …, "ts": …}` checked against `time.time()` on every read (PAM keeps its candles and results under `(market, symbol)`). Errors are never cached.
 
@@ -820,6 +831,8 @@ Caches are per-symbol dicts of `{"data": …, "ts": …}` checked against `time.
 | `mover_outcomes` | Every 30 min | Fill due 1h/4h/24h/3d/7d outcomes, ≤ 100 per run (§13B.3) |
 | `check_levels` | Every 60 s | One batched price call for the union of level-alert and price-alert coins, then both features in turn: confirmed level approaches (§12) and price-target alerts (§13) |
 | `pam_signals` | Cron, 00:02 / 04:02 / … UTC (2 min after each 4H close) | For the five coins: run PAM and send each new SIGNAL to Telegram once (§11.3) |
+| `sr_levels` | Cron, 00:03 / 04:03 / … UTC (3 min after each 4H close) | Recompute automatic S/R for the five dashboard coins and every Level Alert coin; merge into the file, or memory for unwatched dashboard coins (§12.12) |
+| `sr_levels_boot` | Once, 90 s after start | The same refresh, so levels exist before the first 4H close |
 
 The recording cadence is matched to the **information rate of the underlying data**, not to what the API would tolerate. Layer 3 records once daily because an order-book snapshot from six hours ago is noise in a history table — it is useful live and worthless historically.
 
@@ -858,13 +871,14 @@ Client intervals mirror server TTLs so a poll generally lands on fresh data rath
 | `/api/layer2/<symbol>` | GET | Positioning: funding, OI, long/short, position ratio + verdict |
 | `/api/layer3/<symbol>` | GET | Timing: volume, structure (PAM Daily state), momentum, order book, ATR + verdict + price |
 | `/api/pam/<symbol>` | GET | Price Action Model: `current_read()` + last 10 setups (signals and rejections) with grades; the coin's saved levels are passed in. `symbol` may omit `USDT`. Errors return `{"status": "error", "message"}` with HTTP 200 (§4.6) |
+| `/api/sr/<symbol>` | GET | Automatic S/R: `{status, symbol, market, candles, …, sr_levels}`; `?market=spot\|futures`. Shares the PAM cache; new listings return `insufficient_history` (§4.6) |
 | `/api/pam/signals` | GET | PAM SIGNALs handled by the Telegram job, newest first (≤ 50); `?symbol=` filters |
 | `/api/market_mechanics/<symbol>` | GET | Taker ratio, spot/futures volume ratio |
 | `/api/movers` | GET | Top 24h gainers / losers on Binance; `?market=spot\|futures&limit=20&min_vol=5000000` (§13A) |
 | `/api/movers/stats` | GET | Mover-event outcome stats per horizon and bucket (§13B.5) |
 | `/api/movers/events` | GET | Latest mover events with their outcomes; same filters + `limit` (≤ 200) |
 | `/api/movers/pam` | GET | PAM setup chips: `?market=spot\|futures&symbols=AAAUSDT,BBBUSDT` (≤ 50) → `{symbol: {status, daily_state, bull, bear, lead}}`. 400 on a bad market, no symbols or > 50 (§13A.5) |
-| `/api/movers/pam/<symbol>` | GET | Movers detail panel: `chart_data()` for 120 4H bars plus a Mover Events `history` block; `?market=spot\|futures&change_pct=…` (§13A.5) |
+| `/api/movers/pam/<symbol>` | GET | Movers detail panel: `chart_data()` for 120 4H bars (hidden auto levels removed), the coin's `manual_levels` and a Mover Events `history` block; `?market=spot\|futures&change_pct=…` (§13A.5) |
 
 ### History, state and configuration
 | Route | Method | Description |
@@ -895,8 +909,10 @@ Client intervals mirror server TTLs so a poll generally lands on fresh data rath
 ### Level alerts
 | Route | Method | Description |
 |-------|--------|-------------|
-| `/api/levels` | GET | All watched coins with their levels and alert band |
+| `/api/levels` | GET | All watched coins with their levels, alert band and automatic levels |
 | `/api/levels/<coin>` | GET / POST / DELETE | Read / replace / stop watching one coin's levels |
+| `/api/levels/<coin>/auto` | POST | `{"enabled": bool}` — watch the coin's automatic levels or not (§12.12) |
+| `/api/levels/<coin>/auto/<pin\|hide\|unhide>` | POST | `{"price": …}` — pin an automatic level as your own, hide it, or show it again |
 | `/api/levels/test-telegram` | POST | Send a test Telegram message |
 
 ### Price alerts
@@ -988,7 +1004,7 @@ Before entering:
 
 **Purpose: tell the trader when price is approaching a level they care about, without them having to watch a chart.**
 
-This feature is deliberately independent of the Layer 1/2/3 framework. It does not read a verdict, does not contribute to the Master Summary, and does not participate in tier evaluation. Its only shared dependency is the price reader described in §12.3. The saved levels are also **read** by the Price Action Model (§4.6), which counts them as your own S/R for location and targets; alerting is unaffected. A trader marks the levels that matter — prior highs, breakdown points, range boundaries, whatever their own analysis produced — and the system watches them continuously.
+This feature is deliberately independent of the Layer 1/2/3 framework. It does not read a verdict, does not contribute to the Master Summary, and does not participate in tier evaluation. Its only shared dependency is the price reader described in §12.3. The saved levels are also **read** by the Price Action Model (§4.6), which counts them as your own S/R for location and targets; alerting is unaffected. A trader marks the levels that matter — prior highs, breakdown points, range boundaries, whatever their own analysis produced — and the system watches them continuously. The system also finds **automatic levels** from the coin's own price history (§4.6) and can watch the strong ones too (§12.12).
 
 **Modules:** `core/level_watcher.py` (state, evaluation, alert composition), `core/telegram_notifier.py` (delivery).
 **Storage:** `data/resistance_levels.json`.
@@ -1015,6 +1031,17 @@ The watched set is therefore **whatever is present in `resistance_levels.json`**
         "notified_at": "2026-09-15T08:20:00Z",
         "direction": "resistance"
       }
+    },
+    "auto": {
+      "enabled": true,
+      "updated": "2026-10-01T08:03:00Z",
+      "levels": [
+        {"price": 74850.2, "role": "support", "score": 78, "strong": true,
+         "touches": 9, "touches_1d": 3, "touches_4h": 3,
+         "last_touch": "2026-09-28T12:00:00Z", "status": "fresh",
+         "low": 74210.0, "high": 75400.5}
+      ],
+      "hidden": [81200.0]
     }
   }
 }
@@ -1026,9 +1053,13 @@ The watched set is therefore **whatever is present in `resistance_levels.json`**
 | `alert_pct` | Per-coin alert band. Absent → `LEVEL_ALERT_DEFAULT_PCT` (default 3.0). |
 | `last_price` | Price at the previous check. The sole input to the direction read (§12.4). |
 | `last_checked` | Timestamp of the previous check. Diagnostic. |
+| `auto.enabled` | Watch this coin's strong automatic levels (§12.12). |
+| `auto.updated` | Time of the last refresh. `null` until the first one. |
+| `auto.levels` | The latest automatic levels from `sr_levels()` (§4.6), sorted descending. Prices are sticky across refreshes. |
+| `auto.hidden` | Automatic level prices the trader hid. A refreshed level within 0.5 % of one stays hidden. |
 | `level_state` | Per-level state machine, keyed by a normalised level string. A level with no entry is `armed`. Its `direction` is written once when the level goes `pending` and read verbatim at confirmation — never recomputed (§12.5). An entry with no `direction` (written before that rule existed) is backfilled on its next `pending` check rather than guessed at send time. |
 
-An earlier schema stored a flat `notified` map. `_migrate_entry()` upgrades it in place on first read: a level v1 had already alerted on becomes `cooling`, not `armed`, so the upgrade cannot produce a burst of repeat alerts for levels price happens to be near at deploy time.
+An earlier schema stored a flat `notified` map. `_migrate_entry()` upgrades it in place on first read: a level v1 had already alerted on becomes `cooling`, not `armed`, so the upgrade cannot produce a burst of repeat alerts for levels price happens to be near at deploy time. An entry with no `auto` block gets one with `enabled: true` and no levels; a malformed block is repaired rather than failing the check.
 
 Writes are **atomic** (temp file in the same directory, then `os.replace`) so a crash mid-write cannot truncate the watch list, and the whole read-modify-write cycle is guarded by a module-level lock because the scheduler thread and Flask request threads both mutate the file. A missing or corrupt file is treated as an empty watch list rather than an exception — the scheduler job must not die because a file was hand-edited badly.
 
@@ -1120,7 +1151,7 @@ The trade-off is deliberate and worth stating plainly: **a level whose price osc
 Two further behaviours protect the state:
 
 - **Failed delivery is not recorded.** If Telegram is unconfigured or the send fails, the level stays `pending`, so the next check retries rather than silently swallowing the alert.
-- **Editing levels preserves state.** Re-saving a coin keeps the `level_state` entries for surviving levels, so adding one level does not re-arm the others. `last_price` is kept too, so an edit does not cost the next check its direction read. Removed levels have their state dropped.
+- **Editing levels preserves state.** Re-saving a coin keeps the `level_state` entries for surviving levels, so adding one level does not re-arm the others. `last_price` is kept too, so an edit does not cost the next check its direction read. Removed levels have their state dropped. The `auto` block, and the state of watched automatic levels, survive an edit too.
 
 ### 12.6 Alert format
 
@@ -1142,6 +1173,15 @@ And when a pending approach turns out to have crossed the level:
 🟠 BTC broke through 100,000 (was resistance)
 Current: 100,400
 ```
+
+An automatic level says so in the first line, with its score and touch count:
+
+```
+🟢 BTC approaching SUPPORT (auto · score 78 · 9 touches)
+🟠 BTC broke through 100,000 (was support · auto · score 61 · 4 touches)
+```
+
+Each fired alert in the check result carries `"source": "auto"` or `"manual"`.
 
 Sent as plain text — unlike the tiered-signal alerts, which use Markdown — so a level or coin containing Markdown-significant characters cannot break rendering.
 
@@ -1166,6 +1206,8 @@ The previous 15-minute cadence was justified on the grounds that a two-check con
 
 Cost is bounded: one batched ticker call per cycle regardless of watch-list size, plus at most one kline call per coin that has a level awaiting confirmation.
 
+Automatic levels are refreshed by a separate job, `sr_levels`, 3 minutes after each 4H close, and once 90 s after start (§12.12). The 60 s check only reads them.
+
 Each coin's check is individually wrapped: one coin's failure logs and continues, leaving the rest of the list to be checked. This is the same error-isolation posture as the Layer 2/3 recording jobs.
 
 ### 12.9 API surface
@@ -1176,7 +1218,14 @@ Each coin's check is individually wrapped: one coin's failure logs and continues
 | `/api/levels/<coin>` | GET | One coin's settings; empty defaults when not yet watched |
 | `/api/levels/<coin>` | POST | Replace levels and `alert_pct` — `{"levels": [...], "alert_pct": 3.0}` |
 | `/api/levels/<coin>` | DELETE | Stop watching a coin (404 if it was not watched) |
+| `/api/levels/<coin>/auto` | POST | `{"enabled": true\|false}`. Creates the entry if the coin is not watched yet, and fills its levels at once if it has none |
+| `/api/levels/<coin>/auto/pin` | POST | `{"price": …}` — add the automatic level's exact price to your levels |
+| `/api/levels/<coin>/auto/hide` | POST | `{"price": …}` — hide it: not watched, not used by PAM, not drawn on the Movers chart |
+| `/api/levels/<coin>/auto/unhide` | POST | `{"price": …}` — show a hidden level again |
 | `/api/levels/test-telegram` | POST | Send a test message to verify bot token and chat id |
+| `/api/sr/<symbol>` | GET | The automatic levels for any coin, from the PAM cache (§10) |
+
+`GET /api/levels` adds `auto_enabled`, `auto_watched` (how many automatic levels the check watches) and `auto` per coin: each level with flags `hidden`, `near_manual` and `watched`. `GET /api/levels/<coin>` returns the same `auto` block; for a dashboard coin with no entry it shows the in-memory levels with `enabled: false`. The auto routes return 404 for an unwatched coin (pin / hide / unhide) or an unknown price, and 400 for a bad price.
 
 **Validation on POST:** `levels` must be a list of positive, finite numbers; `alert_pct` must fall between 0.1 and 20. Failures return HTTP 400 with a specific message (`"alert_pct must be between 0.1 and 20.0"`), which the UI surfaces verbatim. Coin identifiers are upper-cased, so `/api/levels/btc` and `/api/levels/BTC` address the same entry.
 
@@ -1184,7 +1233,9 @@ Each coin's check is individually wrapped: one coin's failure logs and continues
 
 A collapsible **🔔 LEVEL ALERTS** panel on the Market Signals tab, below the Signal Status card, using the existing `toggleLayer()` collapse pattern and persisting its open/closed state to `localStorage` like the other panels. It provides a coin input backed by a `<datalist>` of already-watched coins, an alert-% input, a textarea for levels (one per line), a save button, a list of watched coins with edit and remove actions, and a "Send test Telegram message" button.
 
-Typing a coin that is already watched loads its saved settings into the form, so saving edits that entry rather than replacing it with a blank one. No framework and no build step — plain functions in the existing inline script, consistent with the rest of the dashboard.
+Typing a coin that is already watched loads its saved settings into the form, so saving edits that entry rather than replacing it with a blank one.
+
+Each watched coin is a box: the coin with "*n* levels + *k* auto", then **Your levels** as chips, an **Auto levels** switch, and the automatic levels, each with price, role, score (bold when strong), touches, last touch, distance and its state — **● watching**, **= your level** (within 0.5 % of a saved level), **chart only** (weak) or **not watched** (switch off). **Pin** copies the level into your levels (hidden when it already matches one); **Hide** moves it under a collapsed **Hidden (*n*)** list, where **Unhide** brings it back. Each action shows a toast and reloads the list. No framework and no build step — plain functions in the existing inline script, consistent with the rest of the dashboard.
 
 ### 12.11 Environment variables
 
@@ -1194,6 +1245,18 @@ Typing a coin that is already watched loads its saved settings into the form, so
 | `TELEGRAM_CHAT_ID` | For alerts | One chat id or a comma-separated list. |
 | `LEVEL_ALERT_DEFAULT_PCT` | No | Fallback alert band for coins with no `alert_pct`. Default 3.0. |
 | `LEVEL_MIN_MOVE_PCT` | No | Minimum move toward a level, as a % of the previous check's price, for the move to count as a direction. Default 0.1. |
+
+### 12.12 Automatic levels
+
+Saved levels need a trader to find them. Automatic levels are found by `sr_levels()` (§4.6) from the coin's own spot 4H and Daily history, so every coin has S/R even before anyone marks it.
+
+**Refresh.** The `sr_levels` job runs 3 minutes after each 4H close (00:03, 04:03, … UTC) and once 90 s after start. It covers the five dashboard coins and every Level Alert coin. For a coin in the file the new levels are merged into its `auto` block; a dashboard coin with no entry keeps them **in memory** only, so the job never adds coins to the file. A coin with too little history (fewer than 60 closed 4H candles) or no spot pair is skipped with a log line and keeps its previous levels. Adding a coin, or switching its auto levels on, fills its levels at once (from memory when available, otherwise by a refresh in the background).
+
+**Sticky prices.** Density peaks move a little as candles arrive. So that a watched level keeps its alert state, each new level takes the price of the closest stored level within **0.5 %** (strongest first); otherwise it takes a hidden price within 0.5 %, so a hidden level stays hidden. Stored levels that no new level matched are dropped.
+
+**What is watched.** When the coin's switch is on, the 60 s check watches every saved level plus each automatic level that is **strong**, **not hidden** and **not within 0.5 % of a saved level** (the saved one wins). Watched automatic levels use the same state machine, noise rules and alert band as saved ones (§12.4–12.5); only the text differs (§12.6). Weak levels are never alerted.
+
+**What the trader controls.** The switch per coin (on for existing entries after the upgrade); **Pin** turns an automatic level into a saved one at its exact price; **Hide** removes it from alerts, from PAM and from the Movers chart until unhidden. PAM's own S/R merge (§4.6) uses strong, not-hidden automatic levels whatever the switch says.
 
 ---
 
@@ -1408,7 +1471,7 @@ Survivors are sorted by `priceChangePercent`. Gainers are the top `limit` with a
 
 Every listed mover gets the PAM scenarios (§4.6): what a long or a short would need from here. It is decision support only — no Telegram alerts, nothing recorded.
 
-**Data.** The coin's own 4H klines from the selected market (`/api/v3/klines` for spot, `/fapi/v1/klines` for futures), through the shared PAM cache (§9.1). Coins with a Level Alert entry (§12) also get their saved levels as S/R.
+**Data.** The coin's own 4H klines from the selected market (`/api/v3/klines` for spot, `/fapi/v1/klines` for futures), through the shared PAM cache (§9.1). Coins with a Level Alert entry (§12) also get their saved levels and strong automatic levels as S/R.
 
 **Setup chips.** After each table renders, the page asks `/api/movers/pam` once for the coins it has no fresh chip for (both tables together, ≤ 50). The server computes them 4 at a time; one coin failing never fails the others. Each row then shows two chips, bull and bear:
 
@@ -1442,6 +1505,8 @@ Symbols are de-duplicated (case-insensitive). A bad `market`, an empty `symbols`
 - **Header:** Daily and 4H state, the close time of the last closed 4H candle, a **Bull / Bear** toggle (starts on `lead`) and **Open on Binance**.
 - **Chart popup:** the ⤢ button on the chart (or a tap on the chart) opens the same chart larger in a popup — full screen on phones — with the Bull / Bear toggle, legend, both scenario cards and Open on Binance. ✕, Esc or a tap outside closes it, and the toggle stays in step with the panel.
 - **Chart:** a hand-drawn SVG (no chart library) of the last 120 4H candles: 4H / 1D demand (green) and supply (red) zones, swing labels HH / HL / LH / LL (1D bolder), BOS / CHoCH as a dotted line at the broken level from the broken swing to the break bar, and the selected side's entry / trigger (dashed blue), stop (red), target (green) or flip level (amber), with prices tagged on the right axis. Levels off the chart are shown as ▲ / ▼ tags. Labels that would overlap are skipped.
+- **Support and resistance on the chart:** each automatic level as a faint band (its touch range) with a line — solid when strong, dashed when weak — drawn behind the candles, green for support and red for resistance, tagged on the right axis with its score (e.g. "R 87"). Your saved levels are gray dash-dot lines tagged "your level". Hidden automatic levels are not drawn. The price range stretches to include the nearest level of each kind on each side. A tag that would sit on a scenario tag is skipped.
+- **Nearest levels** under the chart: the 3 closest above and below price, with distance % and a tag ("R 87 · strong", "your level"). The legend adds Support, Resistance and Your level.
 - **Two scenario cards:** status chip and a one-line note; area (low–high and source), trigger or entry (marked **estimate** for WAITING), stop with %, target with source, and R with "passes" or the failed rule (e.g. "stop 6.1% (needs 2–5%)"). BLOCKED shows the flip level and its distance from price. ACTIVE adds the grade.
 - **History strip** from Mover Events (§13B): earlier moves in the same direction, market and size bucket (25–40 %, 40–60 %, 60 %+), e.g. *"After +25–40% days (futures, n = 312): 24h later price was lower 58% of the time, median −4.1%"*, with 4h and 3d in small text and **small sample** under 10 events. Moves under 25 % have no bucket: Mover Events only records moves of 25 % or more.
 
@@ -1451,10 +1516,12 @@ New listings and failed reads show a message in the panel (with **Retry** for fa
 
 ```json
 { "status": "ok", "symbol": "AAAUSDT", "market": "futures", "candles": 999,
-  "last_candle_close": "2026-12-14T20:00:00+00:00", "levels": [], "updated_at": 1765700000000,
+  "last_candle_close": "2026-12-14T20:00:00+00:00", "levels": [], "manual_levels": [],
+  "updated_at": 1765700000000,
   "chart": { "candles": [[t_ms, o, h, l, c], …], "pivots": [{ "t", "price", "label", "tf" }, …],
              "events": [{ "t", "type", "level", "tf" }, …], "zones": [{ "tf", "kind", "lo", "hi", "t", "touches" }, …],
-             "levels": [], "daily_state": "BULL", "h4_state": "BEAR_PENDING",
+             "levels": [], "sr_levels": [{ "price", "role", "score", "strong", "touches", "low", "high", "distance_pct", … }, …],
+             "daily_state": "BULL", "h4_state": "BEAR_PENDING",
              "scenarios": { "bull": { … }, "bear": { … }, "lead": "bull" } },
   "history": { "direction": "gain", "market": "futures", "bucket": "25–40%", "events": 312,
                "small_sample": false,
@@ -1656,7 +1723,7 @@ The leftovers of the predecessor trading bot (an unserved template, two unrefere
 ### 16.7 Infrastructure
 
 - **Flask's development server** (`app.run`) is the production server. It is single-process and not hardened for public exposure. A WSGI server (gunicorn/uWSGI) behind nginx is the correct production setup — though note that the in-memory caches, the BTC-dominance rolling window, and the APScheduler jobs all assume **one process**, so moving to multi-worker gunicorn requires moving the scheduler out of the app process first.
-- **Tests exist but CI does not run them.** `tests/` holds a pytest suite for PAM (including scenarios and chart data), its routes (`/api/pam`, `/api/movers/pam`), the Layer 3 vote and the alert job (`python3 -m pytest tests`), plus script-style suites for level alerts, price alerts, Movers and Mover Events. Binance is always mocked. The older scoring functions (`_layer2_verdict`, `_layer1_verdict`, `_evaluate_direction`, `compute_position_account_divergence`) are pure but still uncovered.
+- **Tests exist but CI does not run them.** `tests/` holds a pytest suite for PAM (including scenarios and chart data), its routes (`/api/pam`, `/api/movers/pam`), the Layer 3 vote and the alert job (`python3 -m pytest tests`), automatic S/R and its Level Alert, PAM and API integration (`tests/test_auto_levels.py`), plus script-style suites for level alerts, price alerts, Movers and Mover Events. Binance is always mocked. The older scoring functions (`_layer2_verdict`, `_layer1_verdict`, `_evaluate_direction`, `compute_position_account_divergence`) are pure but still uncovered.
 - **Single point of failure.** One VPS, one process, one SQLite file. `data/` is git-ignored, so **the database is not backed up by the deploy mechanism.**
 
 ### 16.8 STRONG alerts pointed to a removed tab — fixed

@@ -26,6 +26,8 @@ Two tabs, in one self-contained page (`web/templates/index.html`, no build step)
 - **Master Summary Bar:** the three layers in one read.
 - **Tiered Signal System:** six criteria scored for LONG and SHORT (`NONE` / `DEVELOPING` / `STRONG`), with Telegram alerts.
 - **Level Alerts** and **Price Alerts:** Telegram alerts when price approaches your saved levels or targets.
+  **Automatic levels:** support and resistance found from each coin's price history,
+  refreshed every 4H; strong ones can be watched too. Pin one as your own, or hide it.
 - Chart, signal history, and **AI Market Analysis** (an on-demand narrative from Claude).
 
 **🚀 Movers**
@@ -33,8 +35,8 @@ Two tabs, in one self-contained page (`web/templates/index.html`, no build step)
 - **Setup chips** per coin from the Price Action Model: what a long or a short
   would need from here (*signal*, *armed*, *N% away*, *blocked*, or *new listing*).
   A **Setups only** filter keeps the coins with a live or armed setup.
-- Tap a coin for a **4H chart** with zones, swings, BOS / CHoCH and the
-  entry, stop and target lines, the two scenarios, and what happened after
+- Tap a coin for a **4H chart** with zones, swings, BOS / CHoCH, support and
+  resistance (automatic and your own), the nearest levels, and the entry, stop and target lines, the two scenarios, and what happened after
   earlier moves of the same size (from Mover Events).
 - **Mover Events:** a recorder of ≥ 25% moves, with their later outcomes and statistics.
 
@@ -93,14 +95,15 @@ See `.env.example` for the rest (alert bands, Movers thresholds, port).
 Background jobs run inside the same process (APScheduler, UTC): Layer 2
 snapshots and signal evaluation hourly, Layer 1 every 6 hours, Layer 3 daily,
 level and price alerts every minute, Mover Events every 15 / 30 minutes, and
-Price Action signals 2 minutes after every 4H close.
+Price Action signals 2 minutes after every 4H close, and automatic support and
+resistance 3 minutes after it.
 
 ---
 
 ## Tests
 
 ```bash
-python3 -m pytest tests -q          # Price Action Model, /api/pam, /api/movers/pam, Layer 3 vote, PAM alerts
+python3 -m pytest tests -q          # Price Action Model, automatic S/R, /api/pam, /api/sr, /api/movers/pam, Layer 3 vote, PAM alerts
 python3 tests/test_level_watcher.py
 python3 tests/test_price_alerts.py
 python3 tests/test_movers.py
