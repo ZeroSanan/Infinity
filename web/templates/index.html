@@ -1600,13 +1600,27 @@
   .mvd-hist small { display:block; color:var(--muted); margin-top:2px; }
   .mvd-msg { padding:14px; background:var(--surface); border-radius:var(--radius-sm); border:1px solid var(--border); }
   .mvd-skel { height:240px; border-radius:var(--radius-sm); background:linear-gradient(90deg, var(--surface) 25%, var(--border) 50%, var(--surface) 75%); background-size:200% 100%; animation:mvShimmer 1.2s linear infinite; }
-  /* Two tables side by side with the Setup column: tighten so it fits the card */
+  /* The Movers tab uses more of a wide screen than the Signals tab */
+  .container:has(#page-movers.active) { max-width: 1480px; }
+  /* Column spacing follows each table's own width (two tables side by side) */
   .mv-grid .mv-card { min-width:0; container:mvcard / inline-size; }
-  @media (min-width: 861px) and (max-width: 1440px) {
-    .mv-table th, .mv-table td { padding-left:5px; padding-right:5px; }
-    .mv-range { width:48px; }
-    .mv-table th:first-child, .mv-table td:first-child { padding-left:12px; }
-    .mv-table th:last-child,  .mv-table td:last-child  { padding-right:12px; }
+  @media (min-width: 861px) {
+    @container mvcard (min-width: 660px) {
+      .mv-grid .mv-table th, .mv-grid .mv-table td { padding-left:12px; padding-right:12px; }
+      .mv-grid .mv-table th:first-child, .mv-grid .mv-table td:first-child { padding-left:18px; }
+      .mv-grid .mv-table th:last-child,  .mv-grid .mv-table td:last-child  { padding-right:18px; }
+      .mv-grid .mv-range { width:96px; }
+    }
+    @container mvcard (min-width: 600px) and (max-width: 659.98px) {
+      .mv-grid .mv-table th, .mv-grid .mv-table td { padding-left:9px; padding-right:9px; }
+      .mv-grid .mv-range { width:72px; }
+    }
+    @container mvcard (max-width: 599.98px) {
+      .mv-grid .mv-table th, .mv-grid .mv-table td { padding-left:5px; padding-right:5px; }
+      .mv-grid .mv-range { width:48px; }
+      .mv-grid .mv-table th:first-child, .mv-grid .mv-table td:first-child { padding-left:12px; }
+      .mv-grid .mv-table th:last-child,  .mv-grid .mv-table td:last-child  { padding-right:12px; }
+    }
   }
   /* Narrow cards (two tables side by side on small laptops): drop columns, keep Setup */
   @container mvcard (max-width: 545px) { .mv-table .mv-c-range { display:none; } }
