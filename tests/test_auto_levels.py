@@ -365,3 +365,19 @@ def test_api_sr_route(monkeypatch, client):
     d = client.get("/api/sr/NEWBUSDT").get_json()
     assert d["status"] == "insufficient_history" and d["candles"] == 20
     assert client.get("/api/sr/BTC?market=margin").get_json()["status"] == "error"
+
+
+def test_movers_chart_hides_hidden_levels_and_lists_manual(monkeypatch, client):
+    df = synth(4, bars=1400).iloc[-1000:]
+    monkeypatch.setattr(webapp, "_pam_frame",
+                        lambda sym, market: {"df": df, "short": None, "ts": 0, "results": {}})
+    monkeypatch.setattr("core.price_action.sr_levels",
+                        lambda df4, cfg=None, sr=None: [L(100.0), L(120.0, role="resistance")])
+    watch("BTC", manual=[90.0], auto=[L(100.0)], hidden=[100.0])
+    d = client.get("/api/movers/pam/BTCUSDT?market=futures").get_json()
+    assert d["manual_levels"] == [90.0]
+    assert [l["price"] for l in d["chart"]["sr_levels"]] == [120.0]
+    # the cached chart itself is untouched: unhiding brings the level back
+    lw.unhide_auto("BTC", 100.0)
+    d = client.get("/api/movers/pam/BTCUSDT?market=futures").get_json()
+    assert sorted(l["price"] for l in d["chart"]["sr_levels"]) == [100.0, 120.0]

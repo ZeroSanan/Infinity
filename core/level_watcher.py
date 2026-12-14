@@ -306,6 +306,7 @@ def get_all() -> dict:
             "level_count":  len(cfg.get("levels") or []),
             "auto_enabled": cfg["auto"]["enabled"],
             "auto_watched": sum(1 for _, m in watch_list(cfg) if m),
+            "auto":         auto_view(cfg),
         }
         for coin, cfg in data.items()
     }

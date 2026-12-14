@@ -1394,6 +1394,38 @@
   .ms-lvl-del { background:none; border:none; color:var(--red); cursor:pointer; font-size:12px; padding:2px 6px; border-radius:4px; }
   .ms-lvl-del:hover { background:var(--surface2); }
   .ms-lvl-empty { padding:10px 14px; font-size:12px; color:var(--muted); }
+  /* per-coin manual + automatic levels */
+  .ms-lvl-coinbox { border-bottom:1px solid var(--border); }
+  .ms-lvl-coinbox .ms-lvl-row { border-bottom:none; }
+  .ms-lvl-sub { padding:0 14px 12px; font-size:12px; color:var(--text2); }
+  .ms-lvl-manual { display:flex; flex-wrap:wrap; align-items:center; gap:5px; margin-bottom:8px; }
+  .ms-lvl-chip { padding:1px 7px; border-radius:5px; background:var(--surface2); border:1px solid var(--border); font-variant-numeric:tabular-nums; }
+  .ms-lvl-sublbl { font-size:10px; font-weight:700; letter-spacing:.4px; color:var(--muted); text-transform:uppercase; margin-right:4px; }
+  .ms-lvl-autohdr { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; margin-bottom:4px; }
+  .ms-lvl-switch { display:inline-flex; align-items:center; gap:6px; cursor:pointer; font-weight:600; color:var(--text); }
+  .ms-lvl-switch input { width:16px; height:16px; accent-color:var(--blue); cursor:pointer; }
+  .ms-lvl-autonote { color:var(--muted); font-size:11px; }
+  .ms-lvl-arow { display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; padding:6px 0; border-top:1px dashed var(--border); }
+  .ms-lvl-aprice { font-weight:700; color:var(--text); font-variant-numeric:tabular-nums; min-width:88px; }
+  .ms-lvl-role { font-size:11px; font-weight:600; min-width:72px; }
+  .ms-lvl-role.sup { color:#1d8a3b; } .ms-lvl-role.res { color:#c41f1f; }
+  .ms-lvl-score { padding:1px 7px; border-radius:6px; font-size:11px; font-weight:700; background:rgba(142,142,147,.14); color:var(--muted); font-variant-numeric:tabular-nums; }
+  .ms-lvl-score.strong { background:var(--green-bg); color:#1d8a3b; border:1px solid rgba(52,199,89,.35); }
+  .ms-lvl-touch, .ms-lvl-last { font-size:11px; color:var(--text2); font-variant-numeric:tabular-nums; }
+  .ms-lvl-state { font-size:10.5px; color:var(--muted); }
+  .ms-lvl-state.on { color:var(--blue); font-weight:600; }
+  .ms-lvl-abtns { margin-left:auto; display:flex; gap:6px; }
+  .ms-lvl-abtn { padding:3px 9px; border-radius:6px; border:1px solid var(--border2); background:var(--surface); color:var(--blue); font-size:11px; font-weight:600; cursor:pointer; }
+  .ms-lvl-abtn.quiet { color:var(--text2); }
+  .ms-lvl-hidden { margin-top:4px; }
+  .ms-lvl-hidden summary { cursor:pointer; font-size:11px; color:var(--muted); padding:4px 0; }
+  .ms-lvl-auto.off .ms-lvl-arow { opacity:.72; }
+  @media (max-width: 600px) {
+    .ms-lvl-sub { padding:0 12px 12px; }
+    .ms-lvl-aprice { min-width:0; }
+    .ms-lvl-abtns { margin-left:0; width:100%; }
+    .ms-lvl-abtn { flex:1; padding:7px 9px; }
+  }
 
   /* Price Alerts */
   .ms-pa-chk { display:flex; align-items:center; gap:6px; font-size:11.5px; color:var(--text2); cursor:pointer; }
@@ -1605,6 +1637,21 @@
   .mvd-legend { margin:6px 2px 12px; font-size:11px; color:var(--muted); }
   .mvd-legend i { display:inline-block; width:14px; height:0; vertical-align:middle; margin:0 4px 0 10px; border-top:2px solid; }
   .mvd-legend i:first-child { margin-left:0; }
+  .mvd-legend-sr { white-space:normal; }
+  .mvd-legend .mvd-legend-sr i:first-child { margin-left:10px; }
+  .mvd-legend small { font-size:10px; white-space:nowrap; }
+  .mvd-near { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:10px; }
+  .mvd-near-col { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-sm); padding:10px 12px; }
+  .mvd-near-h { font-size:10px; font-weight:700; letter-spacing:.5px; color:var(--muted); text-transform:uppercase; margin-bottom:6px; }
+  .mvd-near-row { display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; padding:3px 0; font-variant-numeric:tabular-nums; }
+  .mvd-near-p { font-weight:700; color:var(--text); min-width:84px; }
+  .mvd-near-d { min-width:58px; font-weight:600; }
+  .mvd-near-d.up { color:#c41f1f; } .mvd-near-d.dn { color:#1d8a3b; }
+  .mvd-near-tag { font-size:10.5px; font-weight:600; padding:0 6px; border-radius:5px; background:rgba(142,142,147,.12); color:var(--muted); }
+  .mvd-near-tag.sup.strong { background:var(--green-bg); color:#1d8a3b; }
+  .mvd-near-tag.res.strong { background:var(--red-bg); color:#c41f1f; }
+  .mvd-near-tag.mine { background:transparent; border:1px solid var(--border2); color:var(--text2); }
+  .mvd-near-empty { color:var(--muted); font-size:11px; }
   .mvd-cards { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
   .mvd-card { background:var(--surface); border:1.5px solid var(--border); border-radius:var(--radius-sm); padding:10px 12px; cursor:pointer; min-width:0; }
   .mvd-card.sel { border-color:var(--blue); }
@@ -1667,6 +1714,7 @@
     .mvm-title { padding-right:44px; }
     .mvm-close { position:absolute; right:12px; top:max(10px, env(safe-area-inset-top)); }
     .mvd-cards { grid-template-columns:1fr; }
+    .mvd-near { grid-template-columns:1fr; }
   }
 
   /* ── Movers → History ── */
@@ -4213,11 +4261,12 @@ function mvDetailRender(){
        ${mvDetailActions(o, d)}
      </div>
      <div class="mvd-chart"></div>
-     <div class="mvd-legend"><i style="border-color:var(--blue);border-top-style:dashed"></i>Entry / trigger<i style="border-color:#d70015"></i>Stop<i style="border-color:#1f9d42"></i>Target<i style="border-color:#a05c00;border-top-style:dashed"></i>Flip level<i style="border-color:var(--muted);border-top-style:dotted"></i>BOS / CHoCH</div>
+     ${MVD_LEGEND}
      <div class="mvd-cards">${mvScenarioCard('bull', c.scenarios.bull, side)}${mvScenarioCard('bear', c.scenarios.bear, side)}</div>
+     ${mvNearLevelsHtml(c, d.manual_levels)}
      ${mvHistoryHtml(d.history, o.change)}`;
   const holder = box.querySelector('.mvd-chart');
-  holder.innerHTML = mvChartSvg(c, side, holder.clientWidth || 600) +
+  holder.innerHTML = mvChartSvg(c, side, holder.clientWidth || 600, null, d.manual_levels) +
     '<button class="mvd-expand" type="button" aria-label="Open the chart in a larger view" title="Larger chart" onclick="mvModalOpen(this)">⤢</button>';
 }
 
@@ -4250,12 +4299,13 @@ function mvModalRender(){
        <button class="mvm-close" type="button" aria-label="Close" title="Close (Esc)" onclick="mvModalClose()">✕</button>
      </div>
      <div class="mvd-chart"></div>
-     <div class="mvd-legend"><i style="border-color:var(--blue);border-top-style:dashed"></i>Entry / trigger<i style="border-color:#d70015"></i>Stop<i style="border-color:#1f9d42"></i>Target<i style="border-color:#a05c00;border-top-style:dashed"></i>Flip level<i style="border-color:var(--muted);border-top-style:dotted"></i>BOS / CHoCH</div>
-     <div class="mvd-cards">${mvScenarioCard('bull', c.scenarios.bull, side)}${mvScenarioCard('bear', c.scenarios.bear, side)}</div>`;
+     ${MVD_LEGEND}
+     <div class="mvd-cards">${mvScenarioCard('bull', c.scenarios.bull, side)}${mvScenarioCard('bear', c.scenarios.bear, side)}</div>
+     ${mvNearLevelsHtml(c, d.manual_levels)}`;
   const holder = box.querySelector('.mvd-chart');
   const W = holder.clientWidth || 900;
   const H = Math.round(Math.max(260, Math.min(640, window.innerHeight - 290, W * (W < 600 ? 1 : 0.62))));
-  holder.innerHTML = mvChartSvg(c, side, W, H);
+  holder.innerHTML = mvChartSvg(c, side, W, H, d.manual_levels);
   box.scrollTop = top;
 }
 function mvModalClose(){
@@ -4321,7 +4371,34 @@ function mvHistoryHtml(h, change){
 }
 
 // Hand-rolled SVG: 4H candles, zones, swings, BOS/CHoCH, scenario lines for one side.
-function mvChartSvg(c, side, W, Hfix){
+const MVD_LEGEND = `<div class="mvd-legend"><i style="border-color:var(--blue);border-top-style:dashed"></i>Entry / trigger<i style="border-color:#d70015"></i>Stop<i style="border-color:#1f9d42"></i>Target<i style="border-color:#a05c00;border-top-style:dashed"></i>Flip level<i style="border-color:var(--muted);border-top-style:dotted"></i>BOS / CHoCH<span class="mvd-legend-sr"><i style="border-color:rgba(31,157,66,.8);border-top-width:2px"></i>Support<i style="border-color:rgba(215,0,21,.8);border-top-width:2px"></i>Resistance <small>(auto · solid = strong)</small><i style="border-color:var(--text2);border-top-style:dashed"></i>Your level</span></div>`;
+
+// The 3 nearest levels above and below the last close: auto S/R and your levels.
+function mvNearLevelsHtml(c, manual){
+  const last = c.candles.length ? c.candles[c.candles.length - 1][4] : null;
+  if (!last) return '';
+  const sr = (c.sr_levels || []).filter(l => l && l.price > 0)
+    .map(l => ({ p: l.price, res: l.role === 'resistance', score: l.score, strong: !!l.strong, mine: false }));
+  const mine = (manual || []).map(Number).filter(v => v > 0)
+    .map(v => ({ p: v, mine: true, sameAs: sr.find(l => Math.abs(l.p - v) / v <= 0.005) }));
+  for (const m of mine) if (m.sameAs) m.sameAs.mine = true;          // one row for both
+  const all = sr.concat(mine.filter(m => !m.sameAs));
+  const above = all.filter(l => l.p > last).sort((a, b) => a.p - b.p).slice(0, 3);
+  const below = all.filter(l => l.p < last).sort((a, b) => b.p - a.p).slice(0, 3);
+  if (!above.length && !below.length)
+    return `<div class="mvd-near"><div class="mvd-near-empty">No support or resistance found within 20% of price.</div></div>`;
+  const row = l => {
+    const d = (l.p - last) / last * 100;
+    const tag = l.score != null
+      ? `<span class="mvd-near-tag ${l.res ? 'res' : 'sup'}${l.strong ? ' strong' : ''}">${l.res ? 'R' : 'S'} ${Math.round(l.score)}${l.strong ? ' · strong' : ''}</span>` : '';
+    return `<div class="mvd-near-row"><span class="mvd-near-p">${esc(mvFmtPrice(l.p))}</span>
+      <span class="mvd-near-d ${d > 0 ? 'up' : 'dn'}">${d > 0 ? '+' : ''}${d.toFixed(2)}%</span>${tag}${l.mine ? '<span class="mvd-near-tag mine">your level</span>' : ''}</div>`;
+  };
+  const col = (title, list) => `<div class="mvd-near-col"><div class="mvd-near-h">${title}</div>${list.length ? list.map(row).join('') : '<div class="mvd-near-empty">none within 20%</div>'}</div>`;
+  return `<div class="mvd-near">${col('Above · resistance', above)}${col('Below · support', below)}</div>`;
+}
+
+function mvChartSvg(c, side, W, Hfix, manual){
   W = Math.max(280, Math.round(W));
   const narrow = W < 520;
   const H = Hfix || (narrow ? 250 : 320), padR = 64, padT = 12, padB = 18;
@@ -4339,6 +4416,14 @@ function mvChartSvg(c, side, W, Hfix){
   }
   const span = (hi - lo) || hi * 0.01 || 1, capLo = lo - 0.6 * span, capHi = hi + 0.6 * span;
   for (const L of lines) if (L.p >= capLo && L.p <= capHi) { lo = Math.min(lo, L.p); hi = Math.max(hi, L.p); }
+  // Support / resistance: auto levels (sr_levels) and your manual levels. The
+  // nearest one on each side widens the view if it is not too far off.
+  const lastClose = cs[n - 1][4];
+  const SR = (c.sr_levels || []).filter(l => l && l.price > 0);
+  const MAN = (manual || []).map(Number).filter(v => v > 0 && !SR.some(l => Math.abs(l.price - v) / v <= 0.005));
+  const nearest = vs => [vs.filter(v => v > lastClose).sort((a, b) => a - b)[0], vs.filter(v => v < lastClose).sort((a, b) => b - a)[0]];
+  for (const pick of nearest(SR.map(l => l.price)).concat(nearest(MAN)))
+    if (pick != null && pick >= capLo && pick <= capHi) { lo = Math.min(lo, pick); hi = Math.max(hi, pick); }
   const pad = (hi - lo) * 0.06; lo -= pad; hi += pad;
   const y = p => padT + (hi - p) / (hi - lo) * plotH;
   const inY = p => p >= lo && p <= hi;
@@ -4370,6 +4455,19 @@ function mvChartSvg(c, side, W, Hfix){
     const zt = `${z.tf} ${z.kind}`, zy = Math.min(bot - 2, top + 10);
     zoneLbls.push([x0 + 3, zy, zt, z.kind]);
   }
+  // S/R levels behind the candles: faint low–high band + line across the chart
+  const inYsr = p => p >= lo && p <= hi;
+  for (const l of SR) {
+    if (!inYsr(l.price)) continue;
+    const res = l.role === 'resistance', rgb = res ? '215,0,21' : '31,157,66';
+    if (l.low != null && l.high != null && l.high > l.low) {
+      const top = Math.max(padT, y(Math.min(l.high, hi))), bot = Math.min(padT + plotH, y(Math.max(l.low, lo)));
+      if (bot > top) out.push(`<rect x="0" y="${f(top)}" width="${plotW}" height="${f(Math.max(1, bot - top))}" fill="rgba(${rgb},.07)" />`);
+    }
+    out.push(`<line x1="0" x2="${plotW}" y1="${f(y(l.price))}" y2="${f(y(l.price))}" stroke="rgba(${rgb},${l.strong ? .8 : .6})" stroke-width="${l.strong ? 1.5 : 1}" ${l.strong ? '' : 'stroke-dasharray="4 3"'} />`);
+  }
+  for (const v of MAN) if (inYsr(v))
+    out.push(`<line x1="0" x2="${plotW}" y1="${f(y(v))}" y2="${f(y(v))}" stroke="var(--text2)" stroke-opacity=".75" stroke-width="1" stroke-dasharray="7 3 1.5 3" />`);
   // candles
   const bw = Math.max(1, Math.min(8, step * 0.62));
   for (let i = 0; i < n; i++) {
@@ -4407,6 +4505,16 @@ function mvChartSvg(c, side, W, Hfix){
   for (let i = 1; i < tags.length; i++) if (tags[i].y - tags[i - 1].y < 14) tags[i].y = tags[i - 1].y + 14;
   for (const t of tags) t.y = Math.max(padT + 6, Math.min(H - 8, t.y));
   for (const t of tags) if (t.lbl !== 'Last') fits(plotW - 3 - tw(t.lbl, 9), t.y - 10, tw(t.lbl, 9), 10);
+  // S/R and manual tags: outlined, never moved; skipped where a scenario tag sits
+  const srTags = SR.filter(l => inYsr(l.price)).sort((a, b) => b.score - a.score)
+    .map(l => ({ y: y(l.price), col: l.role === 'resistance' ? '#c41f1f' : '#1d8a3b', txt: mvFmtPrice(l.price),
+                 lbl: `${l.role === 'resistance' ? 'R' : 'S'} ${Math.round(l.score)}`, outline: true }))
+    .concat(MAN.filter(inYsr).map(v => ({ y: y(v), col: 'var(--text2)', txt: mvFmtPrice(v), lbl: 'your level', outline: true })));
+  for (const t of srTags) {
+    if (t.y < padT + 6 || t.y > H - 8 || tags.some(o => Math.abs(o.y - t.y) < 14)) continue;
+    tags.push(t);
+    fits(plotW - 3 - tw(t.lbl, 9), t.y - 10, tw(t.lbl, 9), 10);
+  }
   // swing labels: 1D first, then newest first; anything older than the window is skipped
   const pivs = c.pivots.filter(p => p.label && inY(p.price) && p.t >= t0 - (p.tf === '1D' ? D / 2 : 0))
     .sort((a, b) => (b.tf === '1D') - (a.tf === '1D') || b.t - a.t);
@@ -4425,6 +4533,12 @@ function mvChartSvg(c, side, W, Hfix){
     if (!tags.some(t => Math.abs(t.y - yy) < 11)) out.push(`<text class="ax" x="${plotW + 6}" y="${f(yy + 3)}">${esc(mvFmtPrice(p))}</text>`);
   for (const t of tags) {
     const ty = t.y;
+    if (t.outline) {
+      out.push(`<rect x="${plotW + 1.5}" y="${f(ty - 6.5)}" width="${padR - 3}" height="12" rx="3" fill="var(--surface)" stroke="${t.col}" stroke-width="1" />`);
+      out.push(`<text x="${plotW + 4}" y="${f(ty + 3)}" style="fill:${t.col};font-weight:600;font-size:9.5px">${esc(t.txt)}</text>`);
+      out.push(`<text x="${plotW - 3}" y="${f(ty - 2)}" text-anchor="end" style="fill:${t.col};font-size:9px;font-weight:600">${esc(t.lbl)}</text>`);
+      continue;
+    }
     out.push(`<rect x="${plotW + 1}" y="${f(ty - 7)}" width="${padR - 2}" height="13" rx="3" fill="${t.col}" />`);
     out.push(`<text x="${plotW + 4}" y="${f(ty + 3)}" style="fill:#fff;font-weight:600;font-size:9.5px">${esc(t.txt)}</text>`);
     if (t.lbl !== 'Last') out.push(`<text x="${plotW - 3}" y="${f(ty - 2)}" text-anchor="end" style="fill:${t.col};font-size:9px;font-weight:600">${t.lbl}</text>`);
@@ -6291,14 +6405,104 @@ function renderLevelsList() {
   list.innerHTML = coins.map(coin => {
     const cfg = _levelsData[coin] || {};
     const n   = cfg.level_count ?? (cfg.levels || []).length;
-    return `<div class="ms-lvl-row">
-      <span class="ms-lvl-coin">${esc(coin)}</span>
-      <span class="ms-lvl-meta">${n} level${n === 1 ? '' : 's'} · alert at ${Number(cfg.alert_pct ?? 3).toFixed(1)}%</span>
-      <button class="ms-signal-cfg-btn" onclick="levelsEdit('${esc(coin)}')" title="Load into the form above">✎ Edit</button>
-      <button class="ms-lvl-del" onclick="levelsDelete('${esc(coin)}')" title="Stop watching ${esc(coin)}">✕ Remove</button>
+    const na  = cfg.auto_enabled ? (cfg.auto_watched || 0) : 0;
+    return `<div class="ms-lvl-coinbox">
+      <div class="ms-lvl-row">
+        <span class="ms-lvl-coin">${esc(coin)}</span>
+        <span class="ms-lvl-meta">${n} level${n === 1 ? '' : 's'}${na ? ` + ${na} auto` : ''} · alert at ${Number(cfg.alert_pct ?? 3).toFixed(1)}%</span>
+        <button class="ms-signal-cfg-btn" onclick="levelsEdit('${esc(coin)}')" title="Load into the form above">✎ Edit</button>
+        <button class="ms-lvl-del" onclick="levelsDelete('${esc(coin)}')" title="Stop watching ${esc(coin)}">✕ Remove</button>
+      </div>
+      <div class="ms-lvl-sub">${levelsAutoHtml(coin, cfg)}</div>
     </div>`;
   }).join('');
 }
+
+// ── Automatic levels (per coin, under the manual ones) ──
+const lvlPrice = v => Number(v).toLocaleString('en-US', { maximumFractionDigits: v >= 1000 ? 2 : v >= 1 ? 4 : 8 });
+const lvlDate = iso => { if (!iso) return '—'; const d = new Date(iso); return isNaN(d) ? '—' :
+  d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }); };
+const lvlStamp = iso => { if (!iso) return null; const d = new Date(iso); return isNaN(d) ? null :
+  d.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'UTC' }) + ' UTC'; };
+
+function levelsAutoRow(coin, l, enabled){
+  const strong = !!l.strong, sup = l.role === 'support';
+  const state = l.near_manual ? '<span class="ms-lvl-state">= your level</span>'
+    : l.watched ? '<span class="ms-lvl-state on" title="Watched for alerts">● watching</span>'
+    : !strong ? '<span class="ms-lvl-state" title="Score under 60: shown on charts only">chart only</span>'
+    : !enabled ? '<span class="ms-lvl-state" title="Auto levels are switched off for alerts">not watched</span>' : '';
+  const btns = l.hidden
+    ? `<button class="ms-lvl-abtn" data-lvl-act="unhide" data-coin="${esc(coin)}" data-price="${l.price}">Unhide</button>`
+    : `${l.near_manual ? '' : `<button class="ms-lvl-abtn" data-lvl-act="pin" data-coin="${esc(coin)}" data-price="${l.price}" title="Copy into your levels">Pin</button>`}
+       <button class="ms-lvl-abtn quiet" data-lvl-act="hide" data-coin="${esc(coin)}" data-price="${l.price}" title="Don't watch or use this level">Hide</button>`;
+  return `<div class="ms-lvl-arow">
+    <span class="ms-lvl-aprice">${lvlPrice(l.price)}</span>
+    <span class="ms-lvl-role ${sup ? 'sup' : 'res'}">${sup ? 'Support' : 'Resistance'}</span>
+    <span class="ms-lvl-score${strong ? ' strong' : ''}" title="Score 0–100${strong ? ' · strong (≥ 60)' : ''}">${Math.round(l.score ?? 0)}</span>
+    <span class="ms-lvl-touch" title="Touches: Daily swings / 4H swings">${l.touches ?? 0} touches (1D ${l.touches_1d ?? 0} · 4H ${l.touches_4h ?? 0})</span>
+    <span class="ms-lvl-last" title="Last touch">last ${lvlDate(l.last_touch)}</span>
+    ${state}
+    <span class="ms-lvl-abtns">${btns}</span>
+  </div>`;
+}
+
+function levelsAutoHtml(coin, cfg){
+  const a = cfg.auto || { enabled: false, levels: [], hidden: [] };
+  const manual = (cfg.levels || []).slice().sort((x, y) => y - x);
+  const shown = (a.levels || []).filter(l => !l.hidden);
+  const hiddenLv = (a.levels || []).filter(l => l.hidden);
+  // hidden prices with no current level (the level faded out) can still be unhidden
+  const orphan = (a.hidden || []).filter(h => !hiddenLv.some(l => Math.abs(l.price - h) / h <= 0.005));
+  const nHidden = hiddenLv.length + orphan.length;
+  const upd = lvlStamp(a.updated);
+  return `<div class="ms-lvl-manual"><span class="ms-lvl-sublbl">Your levels</span>${manual.length
+      ? manual.map(v => `<span class="ms-lvl-chip">${lvlPrice(v)}</span>`).join('') : '<span class="ms-lvl-autonote">none</span>'}</div>
+    <div class="ms-lvl-autohdr">
+      <label class="ms-lvl-switch"><input type="checkbox" ${a.enabled ? 'checked' : ''}
+        onchange="levelsAutoToggle('${esc(coin)}', this.checked, this)"> Auto levels</label>
+      <span class="ms-lvl-autonote">${a.enabled ? 'strong ones (score ≥ 60) are watched for alerts' : 'off — not watched; strong ones still guide Price Action'}${upd ? ` · updated ${esc(upd)}` : ' · first refresh pending'}</span>
+    </div>
+    <div class="ms-lvl-auto${a.enabled ? '' : ' off'}">${shown.length ? shown.map(l => levelsAutoRow(coin, l, a.enabled)).join('')
+      : `<div class="ms-lvl-autonote" style="padding:4px 0">${upd ? 'No support or resistance with a score of 30 or more within 20% of price.' : 'Levels appear after the next 4H refresh.'}</div>`}
+    ${nHidden ? `<details class="ms-lvl-hidden"><summary>Hidden (${nHidden})</summary>
+        ${hiddenLv.map(l => levelsAutoRow(coin, l, a.enabled)).join('')}
+        ${orphan.map(h => `<div class="ms-lvl-arow"><span class="ms-lvl-aprice">${lvlPrice(h)}</span>
+          <span class="ms-lvl-state">not found in the latest refresh</span>
+          <span class="ms-lvl-abtns"><button class="ms-lvl-abtn" data-lvl-act="unhide" data-coin="${esc(coin)}" data-price="${h}">Unhide</button></span></div>`).join('')}
+      </details>` : ''}</div>`;
+}
+
+async function levelsAutoToggle(coin, on, input){
+  if (input) input.disabled = true;
+  try {
+    await lvlRequest(`/api/levels/${encodeURIComponent(coin)}/auto`, 'POST', { enabled: !!on });
+    toast(`${coin}: auto levels ${on ? 'watched' : 'not watched'}`);
+  } catch (err) {
+    lvlFeedback(String(err.message || err), 'err');
+  }
+  await loadLevels();
+}
+
+const LVL_ACT_DONE = { pin: 'pinned to your levels', hide: 'hidden', unhide: 'unhidden' };
+document.addEventListener('click', async e => {
+  const b = e.target.closest && e.target.closest('[data-lvl-act]');
+  if (!b) return;
+  const { lvlAct: act, coin, price } = b.dataset;
+  // keep the "Hidden (n)" row open across the re-render if it was open
+  const wasOpen = !!b.closest('details[open]');
+  b.disabled = true;
+  try {
+    await lvlRequest(`/api/levels/${encodeURIComponent(coin)}/auto/${act}`, 'POST', { price: Number(price) });
+    toast(`${coin} ${lvlPrice(Number(price))} ${LVL_ACT_DONE[act]}`);
+  } catch (err) {
+    lvlFeedback(String(err.message || err), 'err');
+  }
+  await loadLevels();
+  if (wasOpen) {
+    const box = [...document.querySelectorAll('#ms-lvl-list .ms-lvl-coinbox')].find(x => x.querySelector('.ms-lvl-coin').textContent === coin);
+    const d = box && box.querySelector('details.ms-lvl-hidden'); if (d) d.open = true;
+  }
+});
 
 function levelsEdit(coin) {
   const cfg = _levelsData[coin];

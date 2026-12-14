@@ -1256,6 +1256,14 @@ def _pam_compact(symbol: str, market: str = "spot") -> dict:
     return _pam_run(symbol, market, "compact", build)
 
 
+def _pam_manual_levels(symbol: str) -> list:
+    """The coin's manual Level Alert levels only (charts label them "your level")."""
+    try:
+        return sorted(float(v) for v in level_watcher.get_coin(symbol[:-4])["levels"])
+    except Exception:
+        return []
+
+
 def _pam_chart(symbol: str, market: str = "spot") -> dict:
     """chart_data(bars=120) for the Movers detail panel."""
     return _pam_run(symbol, market, "chart",
@@ -1336,6 +1344,18 @@ def api_movers_pam_detail(symbol):
     (null when change_pct is missing). Errors come back as a payload, HTTP 200."""
     market = _pam_market_arg()
     data = dict(_pam_chart(symbol, market))
+    # chart.levels mixes manual and strong auto levels; the chart labels the manual
+    # ones "your level". Read outside the result cache: a pin changes this list
+    # without changing the merged levels the cache is keyed on.
+    sym = _pam_symbol(symbol)
+    data["manual_levels"] = _pam_manual_levels(sym) if sym else []
+    # Levels you hid in Level Alerts are hidden here too (copy: the chart is cached).
+    if sym and data.get("status") == "ok":
+        hidden = (level_watcher.get_coin(sym[:-4])["auto"] or {}).get("hidden") or []
+        if hidden:
+            data["chart"] = {**data["chart"], "sr_levels": [
+                l for l in data["chart"].get("sr_levels") or []
+                if not level_watcher.is_hidden(float(l["price"]), hidden)]}
     history = None
     raw = request.args.get("change_pct")
     if raw not in (None, "") and market in _PAM_MARKETS:
