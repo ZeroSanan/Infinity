@@ -13,11 +13,13 @@ import requests
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
-# Point the DB at a throwaway file BEFORE web.app opens it at import.
-_tmp = tempfile.mkdtemp()
+# Point the DB at a throwaway file BEFORE web.app opens it at import. Shared by
+# every test module (web.app creates the tables once, in the first one).
 from core import db as _db  # noqa: E402
-_db.DATA_DIR = _tmp
-_db.DB_PATH = os.path.join(_tmp, "infinity.db")
+if not getattr(_db, "_TEST_DIR", None):
+    _db._TEST_DIR = tempfile.mkdtemp()
+    _db.DATA_DIR = _db._TEST_DIR
+    _db.DB_PATH = os.path.join(_db._TEST_DIR, "infinity.db")
 
 from core import level_watcher  # noqa: E402
 from web import app as webapp  # noqa: E402

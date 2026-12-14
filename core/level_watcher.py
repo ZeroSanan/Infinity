@@ -19,6 +19,15 @@ Storage: data/resistance_levels.json
           "notified_at": "2026-10-13T08:20:00Z",
           "direction": "resistance"
         }
+      },
+      "auto": {
+        "enabled": true,
+        "updated": "2026-12-14T16:03:00Z",
+        "levels": [{"price": 76321.68, "role": "support", "score": 78.2, "strong": true,
+                    "touches": 9, "touches_1d": 3, "touches_4h": 6,
+                    "last_touch": "2026-12-10T08:00:00+00:00", "status": "intact",
+                    "low": 75980.0, "high": 76650.0}],
+        "hidden": [81234.5]
       }
     }
   }
@@ -99,6 +108,20 @@ This module never imports web.app (app.py imports core.*, so the reverse would
 be circular). See the `price_fn` and `window_fn` arguments on check_levels() —
 the same dependency-injection shape SignalEvaluator uses for its recorder.
 
+Automatic levels
+----------------
+`auto.levels` holds the coin's automatic support / resistance levels
+(core.price_action.sr_levels), refreshed by web/app.py after every 4H close.
+Prices are STICKY: a refreshed level within AUTO_MATCH_PCT (0.5 %) of a stored
+one keeps the stored price, so its `level_state` key does not change every
+4 hours (a new key would re-arm and re-alert). Hidden prices work the same way:
+a level within 0.5 % of a hidden price stays hidden.
+
+When `auto.enabled`, check_levels() also watches the coin's STRONG, not-hidden
+auto levels with the same state machine, band and break logic, except one
+within 0.5 % of a manual level (the manual level wins). Their alerts name the
+source: "🔴 BTC approaching RESISTANCE (auto · score 78 · 9 touches)".
+
 Side-effect scope: this file, and outbound Telegram messages. It does not
 touch Layer 1/2/3 state, the SQLite database, or any verdict logic.
 """
@@ -135,6 +158,10 @@ STATE_ARMED    = "armed"
 STATE_PENDING  = "pending"
 STATE_NOTIFIED = "notified"
 STATE_COOLING  = "cooling"
+
+# Automatic levels: two prices within this % are the same level (sticky prices,
+# hidden matching, and the manual-wins dedup).
+AUTO_MATCH_PCT = 0.5
 
 # Directional labels.
 DIR_RESISTANCE = "resistance"
@@ -190,13 +217,35 @@ def _log_transition(coin: str, key: str, old: str, new: str, price: float,
 # ── Persistence ───────────────────────────────────────────────────────────────
 
 
+def _blank_auto(enabled: bool = True) -> dict:
+    return {"enabled": enabled, "updated": None, "levels": [], "hidden": []}
+
+
+def _migrate_auto(cfg: dict) -> dict:
+    """Give an entry written before automatic levels existed an `auto` block,
+    and repair a malformed one rather than failing the check."""
+    a = cfg.get("auto")
+    if not isinstance(a, dict):
+        cfg["auto"] = _blank_auto()
+        return cfg
+    a["enabled"] = bool(a.get("enabled", True))
+    a.setdefault("updated", None)
+    a["levels"] = [l for l in (a.get("levels") or [])
+                   if isinstance(l, dict) and (_num(l.get("price")) or 0) > 0]
+    a["hidden"] = [h for h in (_num(x) for x in (a.get("hidden") or [])) if h and h > 0]
+    return cfg
+
+
 def _migrate_entry(cfg: dict) -> dict:
-    """Upgrade a v1 coin entry (flat `notified` map) to the state machine.
+    """Upgrade an older coin entry: v1's flat `notified` map becomes the state
+    machine, and an entry without `auto` gets one (enabled, empty until the
+    next refresh).
 
     A level that v1 had already alerted on becomes `cooling` rather than
     `armed`, so upgrading cannot produce a burst of repeat alerts for levels
     price happens to be sitting near at deploy time.
     """
+    _migrate_auto(cfg)
     if "notified" not in cfg:
         return cfg
 
@@ -252,9 +301,11 @@ def get_all() -> dict:
         data = _read_file()
     return {
         coin: {
-            "levels":      cfg.get("levels") or [],
-            "alert_pct":   cfg.get("alert_pct") or DEFAULT_ALERT_PCT,
-            "level_count": len(cfg.get("levels") or []),
+            "levels":       cfg.get("levels") or [],
+            "alert_pct":    cfg.get("alert_pct") or DEFAULT_ALERT_PCT,
+            "level_count":  len(cfg.get("levels") or []),
+            "auto_enabled": cfg["auto"]["enabled"],
+            "auto_watched": sum(1 for _, m in watch_list(cfg) if m),
         }
         for coin, cfg in data.items()
     }
@@ -270,6 +321,7 @@ def get_coin(coin: str) -> dict:
         "levels":    cfg.get("levels") or [],
         "alert_pct": cfg.get("alert_pct") or DEFAULT_ALERT_PCT,
         "watched":   bool(cfg),
+        "auto":      auto_view(cfg) if cfg else None,
     }
 
 
@@ -324,19 +376,21 @@ def set_coin(coin: str, levels: list, alert_pct=None) -> dict:
         raise ValueError("coin is required")
 
     clean, pct = validate(levels, alert_pct)
-    keep = {level_key(v) for v in clean}
 
     with _LOCK:
         data = _read_file()
         cfg  = data.get(coin) or {}
         prev_state = cfg.get("level_state") or {}
-        data[coin] = {
+        new = {
             "levels":       clean,
             "alert_pct":    pct,
             "last_price":   cfg.get("last_price"),
             "last_checked": cfg.get("last_checked"),
-            "level_state":  {k: v for k, v in prev_state.items() if k in keep},
+            "auto":         cfg.get("auto") or _blank_auto(),
         }
+        keep = {level_key(v) for v, _ in watch_list(new)}
+        new["level_state"] = {k: v for k, v in prev_state.items() if k in keep}
+        data[coin] = new
         _write_file(data)
 
     return {"coin": coin, "levels": clean, "alert_pct": pct, "level_count": len(clean)}
@@ -352,6 +406,217 @@ def delete_coin(coin: str) -> bool:
         del data[coin]
         _write_file(data)
     return True
+
+
+# ── Automatic levels ──────────────────────────────────────────────────────────
+
+AUTO_FIELDS = ("role", "score", "strong", "touches", "touches_1d", "touches_4h",
+               "last_touch", "status", "low", "high")
+
+
+def near(a: float, b: float, pct: float = AUTO_MATCH_PCT) -> bool:
+    """True when `a` is within `pct` % of `b`."""
+    return b > 0 and abs(a - b) / b * 100 <= pct
+
+
+def _nearest(price: float, candidates, pct: float = AUTO_MATCH_PCT) -> Optional[float]:
+    best = None
+    for c in candidates:
+        if near(price, c, pct) and (best is None or abs(c - price) < abs(best - price)):
+            best = c
+    return best
+
+
+def is_hidden(price: float, hidden) -> bool:
+    return _nearest(price, hidden or []) is not None
+
+
+def merge_auto(stored: list, new: list, hidden=()) -> list:
+    """Sticky merge of a fresh sr_levels() result into the stored auto levels.
+
+    Each new level (strongest first) takes the price of the closest stored
+    level within AUTO_MATCH_PCT; only its score and stats are updated. A new
+    level with no stored match but within 0.5 % of a hidden price takes that
+    price, so it stays hidden under the same key. Stored levels with no match
+    are dropped. Pure: no I/O."""
+    old = [l for l in (stored or []) if (_num(l.get("price")) or 0) > 0]
+    used: set = set()
+    out: dict = {}
+    for nl in sorted(new or [], key=lambda l: -(_num(l.get("score")) or 0)):
+        p = _num(nl.get("price"))
+        if not p or p <= 0:
+            continue
+        cand = [(abs(float(o["price"]) - p), i) for i, o in enumerate(old)
+                if i not in used and near(p, float(o["price"]))]
+        if cand:
+            i = min(cand)[1]
+            used.add(i)
+            price = float(old[i]["price"])
+        else:
+            price = _nearest(p, hidden or []) or p
+        key = level_key(price)
+        if key in out:                     # two new levels snapped to one price
+            continue
+        lv = {"price": price}
+        lv.update({k: nl.get(k) for k in AUTO_FIELDS})
+        out[key] = lv
+    return sorted(out.values(), key=lambda l: -l["price"])
+
+
+def watch_list(cfg: dict) -> list:
+    """[(level, meta)] the check watches: every manual level (meta None), plus,
+    when auto is enabled, each strong, not-hidden auto level that is not within
+    0.5 % of a manual level (meta = the auto level dict)."""
+    manual = [v for v in (_num(x) for x in (cfg.get("levels") or [])) if v and v > 0]
+    out = [(v, None) for v in manual]
+    a = cfg.get("auto") or {}
+    if a.get("enabled"):
+        hidden = a.get("hidden") or []
+        for l in a.get("levels") or []:
+            p = _num(l.get("price"))
+            if not p or p <= 0 or not l.get("strong") or is_hidden(p, hidden):
+                continue
+            if _nearest(p, manual) is not None:
+                continue
+            out.append((p, l))
+    return out
+
+
+def merged_levels(manual, auto_levels, hidden=()) -> list:
+    """Levels for PAM: manual levels + strong, not-hidden auto levels, deduped
+    at AUTO_MATCH_PCT (a manual level wins). Sorted ascending."""
+    out = [v for v in (_num(x) for x in (manual or [])) if v and v > 0]
+    for l in auto_levels or []:
+        p = _num(l.get("price"))
+        if p and p > 0 and l.get("strong") and not is_hidden(p, hidden) and _nearest(p, out) is None:
+            out.append(p)
+    return sorted(out)
+
+
+def auto_view(cfg: dict) -> dict:
+    """The `auto` block for the API: each level flagged hidden / watched."""
+    a = cfg.get("auto") or _blank_auto()
+    manual = [v for v in (_num(x) for x in (cfg.get("levels") or [])) if v and v > 0]
+    watched = {level_key(v) for v, m in watch_list(cfg) if m}
+    levels = []
+    for l in a.get("levels") or []:
+        p = float(l["price"])
+        levels.append({**l, "hidden": is_hidden(p, a.get("hidden")),
+                       "near_manual": _nearest(p, manual) is not None,
+                       "watched": level_key(p) in watched})
+    return {"enabled": bool(a.get("enabled")), "updated": a.get("updated"),
+            "levels": levels, "hidden": list(a.get("hidden") or [])}
+
+
+def coin_pam_levels(coin: str) -> Optional[list]:
+    """merged_levels() for a coin in the file, or None when it is not watched."""
+    coin = (coin or "").strip().upper()
+    with _LOCK:
+        cfg = _read_file().get(coin)
+    if not cfg:
+        return None
+    a = cfg["auto"]
+    return merged_levels(cfg.get("levels"), a.get("levels"), a.get("hidden"))
+
+
+def update_auto(coin: str, new_levels: list, updated: Optional[str] = None) -> Optional[dict]:
+    """Store a fresh sr_levels() result for a watched coin (sticky prices).
+    Returns the stored auto block, or None when the coin is not in the file.
+    Level state of auto levels that dropped out is pruned on the next check."""
+    coin = (coin or "").strip().upper()
+    with _LOCK:
+        data = _read_file()
+        cfg = data.get(coin)
+        if cfg is None:
+            return None
+        a = cfg["auto"]
+        a["levels"] = merge_auto(a.get("levels"), new_levels, a.get("hidden"))
+        a["updated"] = updated or _now_iso()
+        _write_file(data)
+        return dict(a)
+
+
+def _auto_level_at(cfg: dict, price) -> float:
+    """The stored auto level within 0.5 % of `price` (ValueError if none)."""
+    p = _num(price)
+    if p is None or p <= 0:
+        raise ValueError("price must be a positive number")
+    hit = _nearest(p, [float(l["price"]) for l in cfg["auto"].get("levels") or []])
+    if hit is None:
+        raise LookupError(f"no automatic level near {p:,.8g}")
+    return hit
+
+
+def _edit_auto(coin: str, fn) -> dict:
+    coin = (coin or "").strip().upper()
+    with _LOCK:
+        data = _read_file()
+        cfg = data.get(coin)
+        if cfg is None:
+            raise KeyError(f"{coin} is not being watched")
+        result = fn(cfg)
+        _write_file(data)
+    return result
+
+
+def set_auto_enabled(coin: str, enabled: bool) -> dict:
+    """Switch watching of automatic levels on or off. Creates the coin's entry
+    (no manual levels) when it is not in the file yet."""
+    coin = (coin or "").strip().upper()
+    if not coin:
+        raise ValueError("coin is required")
+    with _LOCK:
+        data = _read_file()
+        cfg = data.get(coin)
+        if cfg is None:
+            cfg = data[coin] = {"levels": [], "alert_pct": DEFAULT_ALERT_PCT,
+                                "last_price": None, "last_checked": None,
+                                "level_state": {}, "auto": _blank_auto(bool(enabled))}
+        cfg["auto"]["enabled"] = bool(enabled)
+        keep = {level_key(v) for v, _ in watch_list(cfg)}
+        cfg["level_state"] = {k: v for k, v in (cfg.get("level_state") or {}).items() if k in keep}
+        _write_file(data)
+        return auto_view(cfg)
+
+
+def hide_auto(coin: str, price) -> dict:
+    """Hide the auto level near `price`: not watched, not used by PAM."""
+    def fn(cfg):
+        p = _auto_level_at(cfg, price)
+        a = cfg["auto"]
+        if not is_hidden(p, a["hidden"]):
+            a["hidden"].append(p)
+        return auto_view(cfg)
+    return _edit_auto(coin, fn)
+
+
+def unhide_auto(coin: str, price) -> dict:
+    """Remove every hidden price within 0.5 % of `price`."""
+    def fn(cfg):
+        p = _num(price)
+        if p is None or p <= 0:
+            raise ValueError("price must be a positive number")
+        a = cfg["auto"]
+        before = len(a["hidden"])
+        a["hidden"] = [h for h in a["hidden"] if not near(p, h)]
+        if len(a["hidden"]) == before:
+            raise LookupError(f"no hidden level near {p:,.8g}")
+        return auto_view(cfg)
+    return _edit_auto(coin, fn)
+
+
+def pin_auto(coin: str, price) -> dict:
+    """Copy the auto level near `price` into the manual levels. The price is
+    unchanged, so the level keeps its alert state (now as a manual level)."""
+    def fn(cfg):
+        p = _auto_level_at(cfg, price)
+        manual = [float(v) for v in cfg.get("levels") or []]
+        if _nearest(p, manual) is None:
+            manual.append(p)
+        cfg["levels"] = sorted({level_key(v): v for v in manual}.values(), reverse=True)
+        return {"coin": (coin or "").strip().upper(), "levels": cfg["levels"],
+                "pinned": p, "auto": auto_view(cfg)}
+    return _edit_auto(coin, fn)
 
 
 # ── Pure decision helpers ─────────────────────────────────────────────────────
@@ -420,27 +685,43 @@ def crossed(level: float, direction: Optional[str], price: float,
 # ── Message formatting ────────────────────────────────────────────────────────
 
 
+def _source_txt(meta: Optional[dict]) -> str:
+    """'' for a manual level; 'auto · score 78 · 9 touches' for an auto one."""
+    if not meta:
+        return ""
+    parts = ["auto"]
+    sc, t = _num(meta.get("score")), _num(meta.get("touches"))
+    if sc is not None:
+        parts.append(f"score {sc:.0f}")
+    if t is not None:
+        parts.append(f"{t:.0f} touch{'es' if t != 1 else ''}")
+    return " · ".join(parts)
+
+
 def format_alert(coin: str, level: float, price: float,
-                  gap_pct: float, direction: str) -> str:
+                  gap_pct: float, direction: str, meta: Optional[dict] = None) -> str:
     """Approach alert. Plain text — no Markdown emphasis, so a level like
-    1_000.5 or a coin with an underscore cannot break Telegram parsing."""
+    1_000.5 or a coin with an underscore cannot break Telegram parsing.
+    `meta` is the auto level for an automatic level (None for a manual one)."""
     if direction == DIR_RESISTANCE:
         emoji, label, motion = "🔴", "RESISTANCE", "rising"
     else:
         emoji, label, motion = "🟢", "SUPPORT", "falling"
+    src = _source_txt(meta)
     return (
-        f"{emoji} {coin} approaching {label}\n"
+        f"{emoji} {coin} approaching {label}{f' ({src})' if src else ''}\n"
         f"Level: {level:,.8g}\n"
         f"Current: {price:,.8g} ({gap_pct:.2f}% away, {motion})"
     )
 
 
 def format_break_alert(coin: str, level: float, price: float,
-                        direction: str) -> str:
+                        direction: str, meta: Optional[dict] = None) -> str:
     """Sent instead of an approach alert when price reached or passed the
     level between the pending check and the confirming one."""
+    src = _source_txt(meta)
     return (
-        f"🟠 {coin} broke through {level:,.8g} (was {direction})\n"
+        f"🟠 {coin} broke through {level:,.8g} (was {direction}{f' · {src}' if src else ''})\n"
         f"Current: {price:,.8g}"
     )
 
@@ -471,8 +752,8 @@ def check_levels(coin: str, price_fn: Callable[[str], Optional[float]],
 
     with _LOCK:
         cfg = _read_file().get(coin) or {}
-    levels = cfg.get("levels") or []
-    if not levels:
+    watch = watch_list(cfg) if cfg else []
+    if not watch:
         return {"coin": coin, "status": "no_levels", "alerts": []}
 
     alert_pct  = cfg.get("alert_pct") or DEFAULT_ALERT_PCT
@@ -502,13 +783,10 @@ def check_levels(coin: str, price_fn: Callable[[str], Optional[float]],
     # Runs for all levels, not just the nearest, because a cooling level is by
     # definition far from price and would otherwise never get the chance to
     # re-arm.
-    breaks:     list[tuple] = []  # (gap, level, key, stored_direction)
-    approaches: list[tuple] = []  # (gap, level, key)
+    breaks:     list[tuple] = []  # (gap, level, key, stored_direction, meta)
+    approaches: list[tuple] = []  # (gap, level, key, meta)
 
-    for raw in levels:
-        level = _num(raw)
-        if level is None or level <= 0:
-            continue
+    for level, meta in watch:
 
         key     = level_key(level)
         gap_pct = abs(price - level) / level * 100
@@ -533,7 +811,7 @@ def check_levels(coin: str, price_fn: Callable[[str], Optional[float]],
             # gap now reads — checked before the gap test, because crossing
             # leaves the gap small and would otherwise look like a live approach.
             if stored and crossed(level, stored, price, window()):
-                breaks.append((gap_pct, level, key, stored))
+                breaks.append((gap_pct, level, key, stored, meta))
                 state_map[key] = entry
                 continue
             if gap_pct > alert_pct:
@@ -546,27 +824,28 @@ def check_levels(coin: str, price_fn: Callable[[str], Optional[float]],
         state_map[key] = entry
 
         if gap_pct <= alert_pct and moved_toward(price, prev_price, level):
-            approaches.append((gap_pct, level, key))
+            approaches.append((gap_pct, level, key, meta))
 
     # ── Pass 2: at most one message per coin per check ───────────────────────
     # A break outranks an approach — it is the more urgent news, and the level
     # it concerns was already committed to by a pending state.
     if breaks:
-        gap_pct, level, key, stored = min(breaks, key=lambda c: c[0])
+        gap_pct, level, key, stored, meta = min(breaks, key=lambda c: c[0])
         entry = dict(state_map[key])
-        if notify(format_break_alert(coin, level, price, stored)):
+        if notify(format_break_alert(coin, level, price, stored, meta)):
             entry.update(state=STATE_NOTIFIED, pending_since=None,
                          notified_at=_now_iso(), direction=stored)
             state_map[key] = entry
             fired.append({"level": level, "gap_pct": round(gap_pct, 2),
-                          "direction": stored, "event": "break"})
+                          "direction": stored, "event": "break",
+                          "source": "auto" if meta else "manual"})
             _log_transition(coin, key, STATE_PENDING, STATE_NOTIFIED, price,
                             prev_price, stored, gap_pct, "broke through")
         else:
             print(f"⚠️  Level watcher: {coin} break alert for level {key} not delivered")
 
     elif approaches:
-        gap_pct, level, key = min(approaches, key=lambda c: c[0])
+        gap_pct, level, key, meta = min(approaches, key=lambda c: c[0])
         entry = dict(state_map[key])
         state = entry.get("state") or STATE_ARMED
 
@@ -588,12 +867,13 @@ def check_levels(coin: str, price_fn: Callable[[str], Optional[float]],
                             prev_price, direction, gap_pct, "label backfilled")
         else:
             direction = entry["direction"]  # stored at pending time, never recomputed
-            if notify(format_alert(coin, level, price, gap_pct, direction)):
+            if notify(format_alert(coin, level, price, gap_pct, direction, meta)):
                 entry.update(state=STATE_NOTIFIED, pending_since=None,
                              notified_at=_now_iso(), direction=direction)
                 state_map[key] = entry
                 fired.append({"level": level, "gap_pct": round(gap_pct, 2),
-                              "direction": direction, "event": "approach"})
+                              "direction": direction, "event": "approach",
+                              "source": "auto" if meta else "manual"})
                 _log_transition(coin, key, STATE_PENDING, STATE_NOTIFIED, price,
                                 prev_price, direction, gap_pct, "approach alert")
             else:
@@ -608,7 +888,7 @@ def check_levels(coin: str, price_fn: Callable[[str], Optional[float]],
         data  = _read_file()
         entry = data.get(coin)
         if entry is not None:
-            live = {level_key(v) for v in (entry.get("levels") or [])}
+            live = {level_key(v) for v, _ in watch_list(entry)}
             entry["level_state"] = {k: v for k, v in state_map.items() if k in live}
             entry["last_price"]   = price
             entry["last_checked"] = _now_iso()
@@ -620,6 +900,6 @@ def check_levels(coin: str, price_fn: Callable[[str], Optional[float]],
         "price":      price,
         "prev_price": prev_price,
         "alert_pct":  alert_pct,
-        "checked":    len(levels),
+        "checked":    len(watch),
         "alerts":     fired,
     }

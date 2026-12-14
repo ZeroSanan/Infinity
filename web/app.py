@@ -14,7 +14,7 @@ import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -1146,11 +1146,23 @@ def _pam_klines(symbol: str, market: str = "spot"):
     return df
 
 
+# Automatic S/R levels of dashboard coins that are not in Level Alerts (those
+# are stored in the Level Alerts file instead). coin -> {"updated", "levels"}.
+_sr_mem: dict = {}
+
+
 def _pam_levels(symbol: str) -> tuple:
-    """The coin's saved Level Alert levels (empty when not watched)."""
+    """Levels PAM uses for a coin: its manual Level Alert levels plus its strong,
+    not-hidden automatic levels, deduped at 0.5 % (a manual level wins).
+    Auto levels come from the Level Alerts file, or from _sr_mem for a
+    dashboard coin that is not watched; empty for any other coin."""
     coin = symbol[:-4]
     try:
-        return tuple(sorted(float(v) for v in level_watcher.get_coin(coin)["levels"]))
+        merged = level_watcher.coin_pam_levels(coin)
+        if merged is None:
+            mem = _sr_mem.get(coin)
+            merged = level_watcher.merged_levels((), mem["levels"] if mem else ())
+        return tuple(merged)
     except Exception as exc:
         print(f"⚠️  PAM: could not read levels for {coin}: {exc}")
         return ()
@@ -1337,6 +1349,73 @@ def api_movers_pam_detail(symbol):
             history = {"error": str(exc)}
     data["history"] = history
     return jsonify(data)
+
+
+# ── Automatic support / resistance levels ────────────────────────────────────
+
+def _sr_refresh_coin(coin: str) -> dict:
+    """Compute sr_levels() for one coin from the cached closed spot 4H candles
+    and store it: in the Level Alerts file (sticky prices) when the coin is
+    watched there, else in _sr_mem. Raises on a fetch error."""
+    coin = (coin or "").strip().upper()
+    sym = coin + "USDT"
+    e = _pam_frame(sym, "spot")
+    if e["df"] is None:
+        return {"coin": coin, "status": "insufficient_history", "candles": e["short"]}
+    from core import price_action as pam
+    levels = _pam_jsonable(pam.sr_levels(e["df"]))
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    if level_watcher.update_auto(coin, levels, now) is None:
+        _sr_mem[coin] = {"updated": now, "levels": levels}
+    else:
+        _sr_mem.pop(coin, None)
+    return {"coin": coin, "status": "ok", "levels": len(levels),
+            "strong": sum(1 for l in levels if l.get("strong"))}
+
+
+def _sr_seed(coin: str) -> None:
+    """Fill a coin's empty auto block right away (when it is added or auto is
+    switched on) instead of waiting for the next 4H refresh. Never raises."""
+    coin = (coin or "").strip().upper()
+    try:
+        mem = _sr_mem.get(coin)
+        if mem:
+            level_watcher.update_auto(coin, mem["levels"], mem["updated"])
+            _sr_mem.pop(coin, None)
+        else:
+            r = _sr_refresh_coin(coin)
+            if r["status"] != "ok":
+                print(f"⚠️  Auto levels {coin}: {r['status']} ({r.get('candles')} candles)")
+    except Exception as exc:
+        print(f"⚠️  Auto levels {coin}: {exc}")
+
+
+def _sr_refresh_job() -> None:
+    """Every 4H close + 3 min (and once after start-up): refresh the automatic
+    levels of the five dashboard coins and every Level Alerts coin. Each coin is
+    isolated; a coin with no spot pair or too little history is logged and skipped."""
+    coins = sorted({s[:-4] for s in _SIGNAL_HISTORY_SYMBOLS} | set(level_watcher.watched_coins()))
+    done = []
+    for coin in coins:
+        try:
+            r = _sr_refresh_coin(coin)
+            if r["status"] == "ok":
+                done.append(f"{coin} {r['strong']}/{r['levels']}")
+            else:
+                print(f"⚠️  Auto levels {coin}: skipped, too little history "
+                      f"({r['candles']} closed 4H candles)")
+        except Exception as exc:
+            print(f"⚠️  Auto levels {coin}: skipped (no spot pair or fetch failed): {exc}")
+    if done:
+        print(f"📐 Auto levels refreshed (strong/all): {', '.join(done)}")
+
+
+@app.route("/api/sr/<symbol>")
+def api_sr(symbol):
+    """GET /api/sr/<symbol>?market=spot|futures — sr_levels() for any coin, from
+    the same closed-candle cache as PAM. Errors come back as a payload, HTTP 200."""
+    return jsonify(_pam_run(symbol, _pam_market_arg(), "sr",
+                            lambda df, pam, pd, levels: {"sr_levels": pam.sr_levels(df)}))
 
 
 # ── AI Analysis route ──────────────────────────────────────────────────────────
@@ -2760,8 +2839,16 @@ def api_levels_test_telegram():
 
 @app.route("/api/levels/<coin>", methods=["GET"])
 def api_levels_get(coin):
-    """GET /api/levels/<coin> — saved levels + alert_pct, defaults if unset."""
-    return jsonify(level_watcher.get_coin(coin))
+    """GET /api/levels/<coin> — saved levels + alert_pct, defaults if unset, plus
+    `auto` (automatic levels; for an unwatched dashboard coin, the in-memory
+    ones with enabled false)."""
+    d = level_watcher.get_coin(coin)
+    if d["auto"] is None:
+        mem = _sr_mem.get(d["coin"]) or {}
+        d["auto"] = level_watcher.auto_view({"levels": [], "auto": {
+            "enabled": False, "updated": mem.get("updated"),
+            "levels": mem.get("levels") or [], "hidden": []}})
+    return jsonify(d)
 
 
 @app.route("/api/levels/<coin>", methods=["POST"])
@@ -2771,6 +2858,8 @@ def api_levels_save(coin):
     try:
         saved = level_watcher.set_coin(
             coin, payload.get("levels"), payload.get("alert_pct"))
+        if not (level_watcher.get_coin(coin)["auto"] or {}).get("updated"):
+            threading.Thread(target=_sr_seed, args=(coin,), daemon=True).start()
     except ValueError as exc:
         return jsonify({"ok": False, "error": str(exc)}), 400
     except OSError as exc:
@@ -2788,6 +2877,54 @@ def api_levels_delete(coin):
     if not removed:
         return jsonify({"ok": False, "error": f"{coin.upper()} is not being watched"}), 404
     return jsonify({"ok": True, "coin": coin.upper()})
+
+
+def _auto_route(fn):
+    """Shared error mapping for the /auto routes."""
+    try:
+        return jsonify({"ok": True, **fn()})
+    except (KeyError, LookupError) as exc:
+        return jsonify({"ok": False, "error": str(exc).strip("'\"")}), 404
+    except ValueError as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
+    except OSError as exc:
+        return jsonify({"ok": False, "error": f"could not save levels: {exc}"}), 500
+
+
+@app.route("/api/levels/<coin>/auto", methods=["POST"])
+def api_levels_auto(coin):
+    """POST /api/levels/<coin>/auto — body {"enabled": bool}: watch the coin's
+    strong automatic levels or not. Adds the coin (no manual levels) if needed."""
+    payload = request.get_json(silent=True) or {}
+    enabled = payload.get("enabled")
+    if not isinstance(enabled, bool):
+        return jsonify({"ok": False, "error": "enabled must be true or false"}), 400
+
+    def run():
+        auto = level_watcher.set_auto_enabled(coin, enabled)
+        if not auto["updated"]:
+            _sr_seed(coin)
+            auto = level_watcher.get_coin(coin)["auto"]
+        return {"coin": coin.upper(), "auto": auto}
+    return _auto_route(run)
+
+
+@app.route("/api/levels/<coin>/auto/<action>", methods=["POST"])
+def api_levels_auto_action(coin, action):
+    """POST /api/levels/<coin>/auto/pin|hide|unhide — body {"price": x}.
+    pin copies the automatic level into the manual levels; hide stops it being
+    watched or used by PAM (also for later refreshes, within 0.5 %); unhide
+    undoes that."""
+    fns = {"pin": level_watcher.pin_auto, "hide": level_watcher.hide_auto,
+           "unhide": level_watcher.unhide_auto}
+    if action not in fns:
+        return jsonify({"ok": False, "error": "unknown action"}), 404
+    price = (request.get_json(silent=True) or {}).get("price")
+
+    def run():
+        out = fns[action](coin, price)
+        return out if "auto" in out else {"coin": coin.upper(), "auto": out}
+    return _auto_route(run)
 
 
 def _make_window_cache():
@@ -3216,6 +3353,9 @@ _signal_scheduler.add_job(_mover_detect_job, "interval", minutes=15, id="mover_d
 _signal_scheduler.add_job(_mover_outcomes_job, "interval", minutes=30, id="mover_outcomes",
                           next_run_time=datetime.utcnow() + timedelta(minutes=3))
 _signal_scheduler.add_job(_pam_signals_job, "cron", hour="*/4", minute=2, id="pam_signals")
+_signal_scheduler.add_job(_sr_refresh_job, "cron", hour="*/4", minute=3, id="sr_levels")
+_signal_scheduler.add_job(_sr_refresh_job, "date", id="sr_levels_boot",
+                          run_date=datetime.now(timezone.utc) + timedelta(seconds=90))
 _signal_scheduler.start()
 
 
