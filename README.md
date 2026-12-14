@@ -15,7 +15,7 @@ is specified in [`docs/PRICE_ACTION_MODEL.md`](docs/PRICE_ACTION_MODEL.md).
 
 ## What's on the dashboard
 
-Two tabs, in one self-contained page (`web/templates/index.html`, no build step):
+Two tabs, in one self-contained page (`web/templates/index.html`, no build step). The page opens on **🚀 Movers**.
 
 **📈 Signals** (per coin)
 - **Layer 1 — Macro Environment:** Fed funds, 10-year yield, CPI, DXY, VIX, fear & greed, and more.
