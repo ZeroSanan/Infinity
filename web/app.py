@@ -580,6 +580,155 @@ def api_market_mechanics(symbol):
     return jsonify(_get_market_mechanics_data(symbol))
 
 
+# ── Routes — Movers (Top 24h Gainers / Losers) ────────────────────────────────
+# Market-wide scan of every USDT pair on Binance spot or USDⓈ-M futures, ranked
+# by 24h % change. Context only: it is not part of any layer verdict, is never
+# recorded, and never alerts.
+#
+# The no-symbol 24hr ticker costs 80 request weight (of 6000/min on spot,
+# 2400/min on futures), so the *unfiltered* ticker list is cached per market
+# for _MOVERS_TTL seconds and every limit / min_vol combination is served from
+# that one copy.
+
+_movers_cache: dict = {}   # market -> {"rows": list, "ts": float}
+_movers_locks = {"spot": threading.Lock(), "futures": threading.Lock()}
+_MOVERS_TTL = 60  # seconds
+_MOVERS_URLS = {
+    "spot":    f"{_BINANCE_SPOT}/api/v3/ticker/24hr",
+    "futures": f"{_BINANCE_FAPI}/fapi/v1/ticker/24hr",
+}
+_MOVERS_DEFAULT_LIMIT = 20
+_MOVERS_MAX_LIMIT = 50
+_MOVERS_DEFAULT_MIN_VOL = 5_000_000.0
+
+# Base assets that are fiat or USD-pegged: their "move" vs USDT is peg noise.
+_MOVERS_STABLE_BASES = {
+    "USDC", "FDUSD", "TUSD", "DAI", "USDP", "BUSD", "USDS", "USDE", "PYUSD",
+    "USD1", "RLUSD", "BFUSD", "XUSD", "USDD", "UST", "SUSD", "GUSD", "LUSD",
+    "EUR", "EURI", "AEUR", "GBP", "AUD", "TRY", "BRL",
+}
+# Binance leveraged tokens are <ROOT><SUFFIX>USDT, e.g. BTCUP, ETHDOWN. The
+# root is always ≥ 3 chars, which keeps genuine coins like JUP out of the net;
+# real coins that still collide are listed explicitly.
+_MOVERS_LEVERAGED_SUFFIXES = ("UP", "DOWN", "BULL", "BEAR")
+_MOVERS_NOT_LEVERAGED = {"SYRUP"}
+
+
+def _movers_is_leveraged(base: str) -> bool:
+    if base in _MOVERS_NOT_LEVERAGED:
+        return False
+    return any(base.endswith(sfx) and len(base) - len(sfx) >= 3
+               for sfx in _MOVERS_LEVERAGED_SUFFIXES)
+
+
+def _movers_fetch_tickers(market: str) -> tuple[list, float]:
+    """Raw 24hr ticker list for every symbol on `market`, cached _MOVERS_TTL s.
+    Returns (rows, fetched_at_epoch)."""
+    now = time.time()
+    cached = _movers_cache.get(market)
+    if cached and now - cached["ts"] < _MOVERS_TTL:
+        return cached["rows"], cached["ts"]
+    # One fetch per market at a time: concurrent page loads must not each
+    # spend 80 weight on an identical call.
+    with _movers_locks[market]:
+        cached = _movers_cache.get(market)
+        if cached and time.time() - cached["ts"] < _MOVERS_TTL:
+            return cached["rows"], cached["ts"]
+        import requests
+        resp = requests.get(_MOVERS_URLS[market], timeout=8)
+        resp.raise_for_status()
+        rows = resp.json()
+        if not isinstance(rows, list) or not rows:
+            raise ValueError("unexpected 24hr ticker response")
+        ts = time.time()
+        _movers_cache[market] = {"rows": rows, "ts": ts}
+        return rows, ts
+
+
+def _movers_row(t: dict, market: str) -> Optional[dict]:
+    """Normalise one ticker; None if it fails the symbol / trading filters."""
+    symbol = str(t.get("symbol", ""))
+    if not symbol.endswith("USDT"):
+        return None
+    base = symbol[:-4]
+    if not base or base in _MOVERS_STABLE_BASES or _movers_is_leveraged(base):
+        return None
+    try:
+        last = float(t["lastPrice"])
+        pct = float(t["priceChangePercent"])
+        qvol = float(t["quoteVolume"])
+        high = float(t["highPrice"])
+        low = float(t["lowPrice"])
+        count = int(t.get("count", 0))
+    except (KeyError, TypeError, ValueError):
+        return None
+    # Spot keeps halted / delisted pairs in the ticker with zero trades.
+    if market == "spot" and (last <= 0 or count <= 0):
+        return None
+    if high > low:
+        range_pos = round(min(100.0, max(0.0, (last - low) / (high - low) * 100)), 1)
+    else:
+        range_pos = None
+    return {
+        "symbol": symbol,
+        "base": base,
+        "last_price": last,
+        "change_pct": round(pct, 2),
+        "quote_volume": qvol,
+        "high": high,
+        "low": low,
+        "range_pos": range_pos,
+    }
+
+
+def _get_movers_data(market: str, limit: int = _MOVERS_DEFAULT_LIMIT,
+                     min_vol: float = _MOVERS_DEFAULT_MIN_VOL) -> dict:
+    """Top-N 24h gainers and losers among liquid USDT pairs on `market`."""
+    market = (market or "").lower()
+    if market not in _MOVERS_URLS:
+        return {"status": "error", "message": "market must be 'spot' or 'futures'"}
+    limit = max(1, min(_MOVERS_MAX_LIMIT, int(limit)))
+    min_vol = max(0.0, float(min_vol))
+    try:
+        tickers, ts = _movers_fetch_tickers(market)
+    except Exception as exc:
+        return {"status": "error", "market": market, "message": str(exc)}
+
+    rows = []
+    for t in tickers:
+        r = _movers_row(t, market)
+        if r is not None and r["quote_volume"] >= min_vol:
+            rows.append(r)
+
+    rows.sort(key=lambda r: r["change_pct"], reverse=True)
+    gainers = [r for r in rows if r["change_pct"] > 0][:limit]
+    losers = [r for r in reversed(rows) if r["change_pct"] < 0][:limit]
+    return {
+        "status": "ok",
+        "market": market,
+        "updated_at": int(ts * 1000),
+        "min_vol": min_vol,
+        "limit": limit,
+        "universe": len(rows),
+        "gainers": gainers,
+        "losers": losers,
+    }
+
+
+@app.route("/api/movers")
+def api_movers():
+    def _num(name, default, cast):
+        try:
+            return cast(request.args.get(name, default))
+        except (TypeError, ValueError):
+            return default
+    return jsonify(_get_movers_data(
+        request.args.get("market", "spot"),
+        limit=_num("limit", _MOVERS_DEFAULT_LIMIT, int),
+        min_vol=_num("min_vol", _MOVERS_DEFAULT_MIN_VOL, float),
+    ))
+
+
 
 # ── Routes — Layer 3 (Entry Timing) ────────────────────────────────────────────
 

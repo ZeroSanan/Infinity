@@ -25,6 +25,7 @@
 11. [Telegram Alerting](#11-telegram-alerting)
 12. [Resistance / Support Level Alerts](#12-resistance--support-level-alerts)
 13. [Price Alerts](#13-price-alerts)
+   - [13A. Movers — Top 24h Gainers / Losers](#13a-movers--top-24h-gainers--losers)
 14. [Deployment & Operations](#14-deployment--operations)
 15. [Security Considerations](#15-security-considerations)
 16. [Limitations, Known Gaps & Honest Context](#16-limitations-known-gaps--honest-context)
@@ -716,6 +717,7 @@ Earlier versions persisted to flat JSON (`signal_history.json`, `signal_state.js
 | Layer 2 | 300 s (5 min) | Binance refreshes funding/OI/long-short hourly; 5 min is already oversampling. |
 | Market Mechanics | 300 s (5 min) | **Deliberately matched to Layer 2** so recorded snapshots pair correctly. |
 | Layer 3 | 120 s (2 min) | Entry timing decays fastest; order book is near-real-time. |
+| Movers | 60 s, per market | The all-symbols 24hr ticker costs 80 request weight; one cached copy serves every `limit` / `min_vol` combination (§13A). |
 
 Caches are per-symbol dicts of `{"data": …, "ts": …}` checked against `time.time()` on every read.
 
@@ -742,6 +744,7 @@ Tier evaluation is **piggybacked on the Layer 2 job** rather than run on its own
 | Signal History | 5 min |
 | Signal State | 5 min |
 | Layer 1 "last updated" label | 1 min |
+| Movers | 60 s, only while the Movers tab is shown and the browser tab is visible |
 
 Client intervals mirror server TTLs so a poll generally lands on fresh data rather than re-serving a cached response.
 
@@ -761,6 +764,7 @@ Client intervals mirror server TTLs so a poll generally lands on fresh data rath
 | `/api/layer2/<symbol>` | GET | Positioning: funding, OI, long/short, position ratio + verdict |
 | `/api/layer3/<symbol>` | GET | Timing: volume, structure, momentum, order book, ATR + verdict + price |
 | `/api/market_mechanics/<symbol>` | GET | Taker ratio, spot/futures volume ratio |
+| `/api/movers` | GET | Top 24h gainers / losers on Binance; `?market=spot\|futures&limit=20&min_vol=5000000` (§13A) |
 
 ### History, state and configuration
 | Route | Method | Description |
@@ -1205,6 +1209,71 @@ All user-entered text — coin, note — is escaped with `esc()` before insertio
 |---|---|---|
 | `PRICE_ALERT_DEFAULT_PCT` | No | Band used when an alert is created without an explicit `alert_pct`. Default 1.0. |
 | `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` | For alerts | Shared with every other alert producer (§11, §12.7). Unset → sends no-op with a warning. |
+
+---
+
+## 13A. Movers — Top 24h Gainers / Losers
+
+The **Movers** tab is a market-wide scan: which liquid USDT pairs on Binance moved most in the last 24 hours. It is context only — it feeds no layer verdict, is never written to `signal_history`, has no scheduler job, and never alerts.
+
+### 13A.1 Data flow
+
+```
+Binance Spot  /api/v3/ticker/24hr   ──┐   (no symbol param → every pair, 80 weight)
+Binance FAPI  /fapi/v1/ticker/24hr  ──┤
+                                      ▼
+                    _movers_fetch_tickers(market)  ── raw list cached 60 s per market
+                                      │                (lock: one in-flight fetch per market)
+                                      ▼
+                    _get_movers_data(market, limit, min_vol)
+                      filter → sort by priceChangePercent → top N each side
+                                      │
+                                      ▼
+                    GET /api/movers ──► Movers tab (polls every 60 s while visible)
+```
+
+The raw ticker list, not the filtered result, is what is cached, so switching the volume threshold or limit never spends another 80 weight. Spot and futures are cached independently.
+
+### 13A.2 Filters
+
+Applied in order to each ticker:
+
+1. Symbol ends in `USDT`; the base asset is the symbol minus that suffix.
+2. Base is not a stablecoin or fiat (`USDC`, `FDUSD`, `TUSD`, `DAI`, `USDP`, `BUSD`, `USDE`, `EUR`, … — `_MOVERS_STABLE_BASES`).
+3. Base is not a leveraged token: ends in `UP` / `DOWN` / `BULL` / `BEAR` **after a root of at least 3 characters** (`BTCUP`, `ETHDOWN`). The length rule keeps `JUP` in; `SYRUP` is an explicit exception.
+4. **Spot only:** `count > 0` and `lastPrice > 0` — spot keeps halted pairs in the ticker with zero trades.
+5. `quoteVolume ≥ min_vol` (default $5 M).
+
+Survivors are sorted by `priceChangePercent`. Gainers are the top `limit` with a positive change (descending); losers the bottom `limit` with a negative change (ascending). A flat 0.00 % pair is in neither list.
+
+### 13A.3 API
+
+`GET /api/movers?market=spot|futures&limit=20&min_vol=5000000`
+
+| Param | Default | Notes |
+|-------|---------|-------|
+| `market` | `spot` | Anything else → error payload |
+| `limit` | 20 | Clamped to 1–50; unparseable → default |
+| `min_vol` | 5 000 000 | USD quote volume; unparseable → default |
+
+```json
+{ "status": "ok", "market": "spot", "updated_at": 1765700000000,
+  "min_vol": 5000000, "limit": 20, "universe": 312,
+  "gainers": [ { "symbol": "SOLUSDT", "base": "SOL", "last_price": 142.37,
+                 "change_pct": 25.15, "quote_volume": 2.1e9,
+                 "high": 145.0, "low": 110.2, "range_pos": 92.4 } ],
+  "losers":  [ … ] }
+```
+
+`updated_at` is when Binance was last fetched (epoch ms), so the "last updated" label shows data age, not request time. `range_pos` is where `last_price` sits in the 24 h low→high range, 0–100, or `null` when high = low. `universe` is the number of pairs that passed every filter. On failure the route returns HTTP 200 with `{ "status": "error", "message": … }`, like every other live fetcher.
+
+### 13A.4 Client behaviour
+
+- Spot / Futures toggle and a $1M / $5M / $20M / $50M volume selector; each combination's last good payload is kept client-side, so switching back is instant while a fresh fetch runs.
+- Coins Infinity tracks (BTC, ETH, SOL, ZEC, XAUT) get a **TRACKED** badge and a tinted row.
+- A row click (or Enter) opens the pair on Binance in a new tab.
+- First load shows a skeleton. A failed refresh with earlier data for the same market + threshold keeps that data and tags it **STALE**; with no earlier data it shows an error card with Retry.
+- The 60 s timer runs only while the Movers tab is active and the browser tab is visible; returning to it refetches if the data is older than 30 s.
 
 ---
 

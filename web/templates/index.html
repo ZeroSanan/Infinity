@@ -1521,6 +1521,47 @@
   /* Dim + disable interaction with the grid while panel is open */
   .ms-overview-grid.dimmed,
   .ms-master-bar-wrap.dimmed { opacity:.4; pointer-events:none; transition:opacity .22s; }
+
+  /* ── MOVERS (top 24h gainers / losers) ── */
+  .mv-head { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px 16px; }
+  .mv-controls { display:flex; align-items:center; flex-wrap:wrap; gap:10px; }
+  .mv-seg { display:inline-flex; background:rgba(116,116,128,0.12); border-radius:var(--radius-sm); padding:2px; }
+  .mv-seg button { padding:6px 14px; border:none; border-radius:6px; background:transparent; color:var(--muted); font-size:12px; font-weight:600; cursor:pointer; transition:all .15s; white-space:nowrap; }
+  .mv-seg button.active { background:var(--surface); color:var(--text); box-shadow:var(--shadow-sm); }
+  .mv-updated { font-size:12px; color:var(--muted); white-space:nowrap; }
+  .mv-stale { display:inline-block; margin-left:6px; padding:1px 7px; border-radius:99px; background:var(--orange-bg); color:var(--orange); font-size:10px; font-weight:700; letter-spacing:.4px; text-transform:uppercase; }
+  .mv-grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-top:16px; }
+  @media (max-width: 860px) { .mv-grid { grid-template-columns:1fr; } }
+  .mv-card { padding:16px 0 8px; }
+  .mv-card-title { display:flex; align-items:center; gap:8px; padding:0 16px 10px; font-size:14px; font-weight:700; }
+  .mv-card-title .mv-dot { width:8px; height:8px; border-radius:50%; }
+  .mv-card.gain .mv-card-title { color:var(--green); }  .mv-card.gain .mv-dot { background:var(--green); }
+  .mv-card.lose .mv-card-title { color:var(--red); }    .mv-card.lose .mv-dot { background:var(--red); }
+  .mv-scroll { overflow-x:auto; }
+  .mv-table { width:100%; border-collapse:collapse; font-size:13px; font-variant-numeric:tabular-nums; }
+  .mv-table th { text-align:right; font-size:10px; font-weight:600; color:var(--muted); letter-spacing:.5px; text-transform:uppercase; padding:6px 8px; border-bottom:1px solid var(--border); white-space:nowrap; }
+  .mv-table td { text-align:right; padding:8px; border-bottom:1px solid var(--border); white-space:nowrap; }
+  .mv-table th:first-child, .mv-table td:first-child { padding-left:16px; color:var(--muted); width:28px; }
+  .mv-table th:last-child,  .mv-table td:last-child  { padding-right:16px; }
+  .mv-table .mv-l { text-align:left; }
+  .mv-table tbody tr { cursor:pointer; transition:background .12s; }
+  .mv-table tbody tr:hover, .mv-table tbody tr:focus { background:var(--surface2); outline:none; }
+  .mv-table tbody tr:last-child td { border-bottom:none; }
+  .mv-table tr.mv-tracked { background:var(--blue-bg); }
+  .mv-table tr.mv-tracked:hover { background:rgba(0,122,255,0.14); }
+  .mv-coin { font-weight:600; color:var(--text); }
+  .mv-quote { color:var(--muted); font-weight:400; font-size:11px; }
+  .mv-badge { display:inline-block; margin-left:6px; padding:1px 6px; border-radius:99px; background:var(--blue); color:#fff; font-size:9px; font-weight:700; letter-spacing:.4px; vertical-align:1px; }
+  .mv-pct.up { color:var(--green); font-weight:600; }
+  .mv-pct.down { color:var(--red); font-weight:600; }
+  .mv-range { position:relative; width:72px; height:4px; border-radius:99px; background:linear-gradient(90deg, var(--red-bg), var(--green-bg)); border:1px solid var(--border); display:inline-block; vertical-align:middle; }
+  .mv-range i { position:absolute; top:50%; width:3px; height:12px; border-radius:2px; background:var(--text); transform:translate(-50%,-50%); }
+  .mv-empty { padding:18px 16px; font-size:13px; color:var(--muted); }
+  .mv-error { padding:20px; border-left:4px solid var(--red); margin-top:16px; }
+  .mv-error strong { color:var(--red); }
+  .mv-error p { font-size:13px; color:var(--text2); margin:6px 0 12px; word-break:break-word; }
+  .mv-skel { height:12px; border-radius:6px; background:linear-gradient(90deg, var(--surface2) 25%, var(--border2) 50%, var(--surface2) 75%); background-size:200% 100%; animation:mvShimmer 1.2s linear infinite; }
+  @keyframes mvShimmer { from { background-position:200% 0; } to { background-position:-200% 0; } }
 </style>
 </head>
 <body>
@@ -1546,6 +1587,7 @@
   <nav class="page-tab-nav" id="page-tab-nav">
     <button class="seg-btn active" onclick="showPage('market-signals',this)">📈 Market Signals</button>
     <button class="seg-btn" onclick="showPage('checklist',this)">✅ Checklist</button>
+    <button class="seg-btn" onclick="showPage('movers',this)">🚀 Movers</button>
   </nav>
 
   <!-- ══════════════════════════════════════════════════════════
@@ -2408,6 +2450,32 @@
       </div>
     </div>
   </div><!-- /page-checklist -->
+
+  <!-- ══ PAGE: MOVERS ═════════════════════════════════════════════════════════ -->
+  <div id="page-movers" class="page">
+    <div class="card card-padded">
+      <div class="mv-head">
+        <div>
+          <div class="section-label" style="margin:0 0 4px">Binance Movers — 24h</div>
+          <div style="font-size:12px;color:var(--muted)">USDT pairs only · stablecoins &amp; leveraged tokens excluded · click a row to open it on Binance</div>
+        </div>
+        <div class="mv-controls">
+          <div class="mv-seg" id="mv-market-seg" role="group" aria-label="Market">
+            <button class="active" data-market="spot" onclick="mvSetMarket('spot')">Spot</button>
+            <button data-market="futures" onclick="mvSetMarket('futures')">Futures</button>
+          </div>
+          <div class="mv-seg" id="mv-vol-seg" role="group" aria-label="Minimum 24h volume">
+            <button data-vol="1000000"  onclick="mvSetMinVol(1000000)">$1M</button>
+            <button class="active" data-vol="5000000" onclick="mvSetMinVol(5000000)">$5M</button>
+            <button data-vol="20000000" onclick="mvSetMinVol(20000000)">$20M</button>
+            <button data-vol="50000000" onclick="mvSetMinVol(50000000)">$50M</button>
+          </div>
+          <span class="mv-updated" id="mv-updated">—</span>
+        </div>
+      </div>
+    </div>
+    <div id="mv-body"></div>
+  </div><!-- /page-movers -->
 
 
 
@@ -3702,12 +3770,181 @@ function closeMsModal() {
   document.getElementById('ms-modal-overlay').classList.remove('open');
 }
 
+// ── Movers (top 24h gainers / losers) ─────────────────────────────────────────
+const MV_LIMIT    = 20;
+const MV_REFRESH  = 60000;               // matches the server's 60 s cache
+const MV_TRACKED  = new Set(Object.keys(MS_SYMBOLS));
+let mvMarket      = 'spot';
+let mvMinVol      = 5000000;
+let mvGood        = {};                   // "market|minVol" -> last good payload
+let mvShownKey    = null;                 // key of the data currently rendered
+let mvStale       = false;
+let mvTimer       = null;
+let mvTick        = 0;                    // seconds since the timer started
+let mvSeq         = 0;                    // drops responses superseded by a newer request
+
+const mvKey = () => `${mvMarket}|${mvMinVol}`;
+
+function mvFmtPrice(p){
+  if (p == null || !isFinite(p)) return '—';
+  let d;
+  if (p >= 100) d = 2;
+  else if (p >= 1) d = 4;
+  else if (p >= 0.01) d = 5;
+  else d = Math.min(12, Math.ceil(-Math.log10(p)) + 3);   // ~4 significant digits
+  return '$' + fmt(p, d);
+}
+function mvFmtPct(n){
+  if (n == null || !isFinite(n)) return '—';
+  const sign = n > 0 ? '+' : n < 0 ? '−' : '';
+  return sign + fmt(Math.abs(n), 2) + '%';
+}
+function mvFmtVol(v){
+  if (v == null || !isFinite(v)) return '—';
+  const units = [[1e12,'T'],[1e9,'B'],[1e6,'M'],[1e3,'K']];
+  for (const [n,u] of units) if (v >= n) return '$' + (v/n).toFixed(1) + u;
+  return '$' + v.toFixed(0);
+}
+function mvPairUrl(base){
+  return mvShownMarket() === 'futures'
+    ? `https://www.binance.com/en/futures/${encodeURIComponent(base)}USDT`
+    : `https://www.binance.com/en/trade/${encodeURIComponent(base)}_USDT?type=spot`;
+}
+function mvShownMarket(){ return mvShownKey ? mvShownKey.split('|')[0] : mvMarket; }
+
+function mvRows(rows, side){
+  if (!rows.length) return `<div class="mv-empty">No ${side === 'gain' ? 'gainers' : 'losers'} above this volume threshold.</div>`;
+  const body = rows.map((r, i) => {
+    const tracked = MV_TRACKED.has(r.base);
+    const pos = r.range_pos;
+    const range = pos == null ? '<span style="color:var(--muted)">—</span>'
+      : `<span class="mv-range" title="24h low ${esc(mvFmtPrice(r.low))} · high ${esc(mvFmtPrice(r.high))} · at ${pos}% of range"><i style="left:${pos}%"></i></span>`;
+    return `<tr class="${tracked ? 'mv-tracked' : ''}" tabindex="0" data-url="${esc(mvPairUrl(r.base))}"
+              title="Open ${esc(r.base)}/USDT on Binance">
+      <td>${i + 1}</td>
+      <td class="mv-l"><span class="mv-coin">${esc(r.base)}</span><span class="mv-quote">/USDT</span>${tracked ? '<span class="mv-badge">TRACKED</span>' : ''}</td>
+      <td>${mvFmtPrice(r.last_price)}</td>
+      <td class="mv-pct ${r.change_pct > 0 ? 'up' : 'down'}">${mvFmtPct(r.change_pct)}</td>
+      <td>${mvFmtVol(r.quote_volume)}</td>
+      <td>${range}</td>
+    </tr>`;
+  }).join('');
+  return `<div class="mv-scroll"><table class="mv-table">
+    <thead><tr><th>#</th><th class="mv-l">Coin</th><th>Price</th><th>24h %</th><th>Volume</th><th>24h Range</th></tr></thead>
+    <tbody>${body}</tbody></table></div>`;
+}
+
+function mvCard(side, inner){
+  const title = side === 'gain' ? 'Top Gainers' : 'Top Losers';
+  return `<div class="card mv-card ${side}"><div class="mv-card-title"><span class="mv-dot"></span>${title}</div>${inner}</div>`;
+}
+
+function mvRenderData(data){
+  document.getElementById('mv-body').innerHTML =
+    `<div class="mv-grid">${mvCard('gain', mvRows(data.gainers || [], 'gain'))}${mvCard('lose', mvRows(data.losers || [], 'lose'))}</div>`;
+  mvUpdateLabel();
+}
+
+function mvRenderSkeleton(){
+  const row = '<tr><td colspan="6" style="padding:10px 16px"><div class="mv-skel"></div></td></tr>';
+  const skel = `<table class="mv-table"><tbody style="pointer-events:none">${row.repeat(8)}</tbody></table>`;
+  document.getElementById('mv-body').innerHTML = `<div class="mv-grid">${mvCard('gain', skel)}${mvCard('lose', skel)}</div>`;
+  document.getElementById('mv-updated').textContent = 'Loading…';
+}
+
+function mvRenderError(msg){
+  document.getElementById('mv-body').innerHTML =
+    `<div class="card mv-error"><strong>Couldn't load Binance movers</strong>
+      <p>${esc(msg || 'Unknown error')}</p>
+      <button class="btn btn-blue" onclick="mvLoad(true)">Retry</button></div>`;
+  document.getElementById('mv-updated').textContent = 'Not updated';
+}
+
+function mvUpdateLabel(){
+  const el = document.getElementById('mv-updated');
+  const data = mvShownKey && mvGood[mvShownKey];
+  if (!el || !data) return;
+  const s = Math.max(0, Math.round((Date.now() - data.updated_at) / 1000));
+  const ago = s < 60 ? `${s}s ago` : s < 3600 ? `${Math.floor(s/60)}m ago` : `${Math.floor(s/3600)}h ago`;
+  el.innerHTML = `Last updated ${ago}` + (mvStale ? '<span class="mv-stale" title="The latest refresh failed — showing the last good data">stale</span>' : '');
+}
+
+async function mvLoad(showSkeleton=false){
+  const key = mvKey();
+  const seq = ++mvSeq;
+  if (showSkeleton && !mvGood[key]) mvRenderSkeleton();
+  let data, err;
+  try {
+    data = await api(`/api/movers?market=${mvMarket}&limit=${MV_LIMIT}&min_vol=${mvMinVol}`);
+    if (!data || data.status !== 'ok') err = (data && data.message) || 'Binance returned no data';
+  } catch (e) { err = e.message; }
+  if (seq !== mvSeq) return;              // a newer request (e.g. toggle) took over
+  if (!err) {
+    mvGood[key] = data; mvShownKey = key; mvStale = false;
+    mvRenderData(data);
+  } else if (mvGood[key]) {
+    mvShownKey = key; mvStale = true;       // degrade: keep last good data, tag it
+    mvRenderData(mvGood[key]);
+  } else {
+    mvShownKey = null; mvStale = false;
+    mvRenderError(err);
+  }
+}
+
+function mvSetMarket(m){
+  if (m === mvMarket) return;
+  mvMarket = m;
+  document.querySelectorAll('#mv-market-seg button').forEach(b => b.classList.toggle('active', b.dataset.market === m));
+  mvShowCachedThenLoad();
+}
+function mvSetMinVol(v){
+  if (v === mvMinVol) return;
+  mvMinVol = v;
+  document.querySelectorAll('#mv-vol-seg button').forEach(b => b.classList.toggle('active', Number(b.dataset.vol) === v));
+  mvShowCachedThenLoad();
+}
+function mvShowCachedThenLoad(){
+  const key = mvKey();
+  if (mvGood[key]) { mvShownKey = key; mvStale = false; mvRenderData(mvGood[key]); }
+  mvLoad(true);
+}
+
+function mvActive(){ return document.getElementById('page-movers').classList.contains('active'); }
+
+function mvStart(){
+  mvStop();
+  const data = mvShownKey && mvGood[mvShownKey];
+  if (!data || Date.now() - data.updated_at > MV_REFRESH / 2) mvLoad(true);
+  mvTimer = setInterval(() => {
+    if (document.hidden || !mvActive()) return;
+    mvTick++;
+    if (mvTick % (MV_REFRESH / 1000) === 0) mvLoad(); else mvUpdateLabel();
+  }, 1000);
+}
+function mvStop(){ if (mvTimer) { clearInterval(mvTimer); mvTimer = null; } mvTick = 0; }
+
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && mvActive()) mvStart();   // catch up after the browser tab was hidden
+});
+
+// ── Click / keyboard on a mover row → open on Binance ──
+document.addEventListener('click', e => {
+  const tr = e.target.closest && e.target.closest('#page-movers tr[data-url]');
+  if (tr) window.open(tr.dataset.url, '_blank', 'noopener');
+});
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Enter') return;
+  const tr = e.target.closest && e.target.closest('#page-movers tr[data-url]');
+  if (tr) window.open(tr.dataset.url, '_blank', 'noopener');
+});
+
 // ── Page tabs ─────────────────────────────────────────────────────────────────
 function showPage(id, btn){
   document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
   document.querySelectorAll('.seg-btn').forEach(b => b.classList.remove('active'));
   document.getElementById('page-'+id).classList.add('active');
   btn.classList.add('active');
+  if(id === 'movers') mvStart(); else mvStop();
   if(id === 'market-signals')  { loadLayer2(); loadLayer1(); loadLayer3(); renderMsChart(msCoin); liqRestoreValues(); liq24hRestore(msCoin); efRestore(msCoin); whaleRestoreWatchlist(msCoin); }
 }
 
