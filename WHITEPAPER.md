@@ -16,6 +16,7 @@
    - [4.3 Market Mechanics](#43-market-mechanics)
    - [4.4 Layer 3 — Entry Timing](#44-layer-3--entry-timing)
    - [4.5 The Master Summary Bar](#45-the-master-summary-bar)
+   - [4.6 Price Action Model (PAM)](#46-price-action-model-pam)
 5. [The Tiered Signal System](#5-the-tiered-signal-system)
 6. [The Pre-Trade Checklist & Take-Profit Methodology](#6-the-pre-trade-checklist--take-profit-methodology)
 7. [The AI Analysis Layer](#7-the-ai-analysis-layer)
@@ -50,14 +51,15 @@ The system **does not execute trades, manage positions, hold exchange credential
 | 3 | *How* is price moving — real ownership or leverage? | **Market Mechanics** |
 | 4 | Does the immediate price action favour entering long or short? | **Layer 3 — Entry Timing** |
 
-On top of those reads sit four synthesis products:
+On top of those reads sit these synthesis products:
 
 - A **Master Summary Bar** that collapses the three layers into one of six alignment states.
 - A **Tiered Signal System** that scores six independent criteria symmetrically for LONG and SHORT and classifies the result as `NONE` / `DEVELOPING` / `STRONG`, pushing **Telegram alerts** on state changes.
 - ~~A **Pre-Trade Checklist**~~ — removed from the UI on 2026-12-14; its backend is kept but unused (§6).
 - An **AI Analysis Panel**, at the bottom of the Signals tab, that generates an on-demand narrative from the full dashboard state in one of two voices.
+- A **Price Action Model (PAM)** (§4.6) that reads Daily and 4H market structure by rule — swings, breaks, supply/demand zones — supplies Layer 3's structure vote, shows a Price Action card per coin, and sends a Telegram alert for each setup that passes all five of its gates.
 
-**Deployment:** a single Flask application (`web/app.py`, ~2,300 lines) running under systemd on a VPS, serving a two-tab single-page UI (**📈 Signals** — the Market Signals dashboard — and **🚀 Movers**, §13A) on port 5050 — under a small header showing "Infinity", the last deploy time and a ↻ refresh button — with an embedded APScheduler background scheduler and a SQLite (WAL) persistence layer.
+**Deployment:** a single Flask application (`web/app.py`, ~3,100 lines) running under systemd on a VPS, serving a two-tab single-page UI (**📈 Signals** — the Market Signals dashboard — and **🚀 Movers**, §13A) on port 5050 — under a small header showing "Infinity", the last deploy time and a ↻ refresh button — with an embedded APScheduler background scheduler and a SQLite (WAL) persistence layer.
 
 ---
 
@@ -83,26 +85,33 @@ On top of those reads sit four synthesis products:
 Infinity/
 ├── core/
 │   ├── __init__.py
-│   ├── db.py                   # SQLite persistence layer — 10 tables, all DB access
+│   ├── db.py                   # SQLite persistence layer — 15 tables, all DB access
 │   ├── signal_recorder.py      # Periodic Layer 1/2/3 snapshot writer + reader
 │   ├── signal_evaluator.py     # Six-criteria tier evaluation + state machine
 │   ├── level_watcher.py        # Resistance/support level watch + alert state machine
-│   └── telegram_notifier.py    # Telegram Bot API sender (shared by both alert producers)
+│   ├── price_alerts.py         # Target-price alerts (§13)
+│   ├── mover_events.py         # Mover Events recorder + outcome filler (§13B)
+│   ├── price_action.py         # Price Action Model — pure functions, no I/O (§4.6)
+│   └── telegram_notifier.py    # Telegram Bot API sender (shared by every alert producer)
 ├── web/
 │   ├── app.py                  # Flask app: all routes, all fetchers, all scoring, scheduler
 │   ├── templates/
-│   │   ├── index.html          # The entire dashboard SPA (markup + CSS + JS, self-contained)
-│   │   └── backtest.html       # Orphaned — no route serves it (see §16.6)
+│   │   └── index.html          # The entire dashboard SPA (markup + CSS + JS, self-contained)
 │   └── static/
-│       ├── app.js              # Legacy, unreferenced (see §16.6)
-│       └── style.css           # Legacy, unreferenced (see §16.6)
+│       ├── manifest.webmanifest  # iPhone home-screen app (§14.2a)
+│       └── icons/
+├── docs/
+│   └── PRICE_ACTION_MODEL.md   # Full PAM specification
+├── scripts/
+│   └── backfill_movers.py      # One-off Mover Events backfill (§13B.4)
+├── tests/                      # pytest (PAM) + script-style suites; Binance always mocked
 ├── data/                       # Auto-created; infinity.db + resistance_levels.json (git-ignored)
 ├── deploy/
 │   └── setup-vps.sh            # One-time VPS provisioning (clone, venv, systemd unit)
 ├── .github/workflows/deploy.yml
 ├── .env.example                # Environment variable template
 ├── requirements.txt
-├── dynamic_spot_dca_system_spec.md   # Historical spec of the predecessor DCA bot
+├── README.md · CLAUDE.md
 └── WHITEPAPER.md               # This document
 ```
 
@@ -117,10 +126,14 @@ One Python process does everything:
 │     ├─ Flask (werkzeug dev server), 0.0.0.0:5050             │
 │     │  └─ threaded request handling → API routes             │
 │     ├─ APScheduler BackgroundScheduler (UTC)                 │
-│     │  ├─ record_l1  — every 6 hours                         │
-│     │  ├─ record_l2  — every 1 hour  ──► evaluate + notify    │
-│     │  └─ record_l3  — cron, 00:00 UTC daily                 │
-│     ├─ In-memory TTL caches (L1 / L2 / L3 / Mechanics)       │
+│     │  ├─ record_l1      — every 6 hours                     │
+│     │  ├─ record_l2      — every 1 hour ──► evaluate + notify │
+│     │  ├─ record_l3      — cron, 00:00 UTC daily             │
+│     │  ├─ check_levels   — every 60 s (level + price alerts) │
+│     │  ├─ mover_detect   — every 15 min                      │
+│     │  ├─ mover_outcomes — every 30 min                      │
+│     │  └─ pam_signals    — cron, 2 min after each 4H close   │
+│     ├─ In-memory TTL caches (L1/L2/L3/Mechanics/Movers/PAM)  │
 │     └─ SQLite WAL (data/infinity.db), connection-per-op      │
 └──────────────────────────────────────────────────────────────┘
 ```
@@ -136,8 +149,9 @@ Binance FAPI  ──┐                                             ┌─ 📈 
 Binance Spot  ──┤   ┌──► _get_layer2_data()  ──► cache 5m ──┐  │   ├─ Layer cards (4)
 CoinGecko     ──┤   │    _get_market_mech..() ──► cache 5m ──┤  │   ├─ Master Summary Bar
 alternative.me ─┼──►│    _get_layer3_data()  ──► cache 2m ──┼─►│   ├─ Tiered Signal card
-FRED          ──┤   │    _get_layer1_data()  ──► cache 15m ─┘  │   ├─ Signal History tables
-Twelve Data   ──┘   │                                          │   └─ AI Analysis panel (bottom)
+FRED          ──┤   │    _get_layer1_data()  ──► cache 15m ─┤  │   ├─ Price Action card
+Twelve Data   ──┤   │    _get_pam_data()     ──► cache 15m*─┘  │   ├─ Signal History tables
+                    │                                          │   └─ AI Analysis panel (bottom)
                     │           │                              └─ 🚀 Movers tab (§13A, §13B)
                     │           ▼                                  ├─ Live gainers / losers
                     │    SignalRecorder ──► signal_history         └─ History (mover events)
@@ -145,8 +159,12 @@ Twelve Data   ──┘   │                                          │   └
                     │           ▼
                     │    SignalEvaluator ──► signal_state ──► Telegram
                     │
+                    │    pam_signals job ──► pam_signals  ──► Telegram
+                    │
 Anthropic API ◄─────┘    /api/ai/analysis
 ```
+
+\* The PAM cache also expires as soon as the next 4H candle closes (§9.1). `_get_pam_data()` feeds both the Layer 3 structure vote and the Price Action card.
 
 ### 3.4 Dependencies
 
@@ -158,8 +176,10 @@ Anthropic API ◄─────┘    /api/ai/analysis
 | `python-dotenv` | 1.0.0 | `.env` loading |
 | `anthropic` | ≥0.25.0 | Claude API client for the AI Analysis panel |
 | `APScheduler` | ≥3.10.0 | Background recording/evaluation jobs |
+| `pandas` | ≥2.0 | Price Action Model (candle frames, Daily resampling) |
+| `numpy` | ≥1.24 | Price Action Model (array maths) |
 
-SQLite is used via the Python standard library. The frontend has **zero build step and zero runtime dependencies** — `index.html` is a self-contained SPA with inline CSS and JavaScript, including hand-rolled SVG sparklines and a hand-rolled Markdown renderer for AI output.
+SQLite is used via the Python standard library. `pandas` and `numpy` are imported lazily by the PAM route only: if they are missing, `/api/pam` and the Layer 3 structure vote return an error entry and everything else runs normally. The frontend has **zero build step and zero runtime dependencies** — `index.html` is a self-contained SPA with inline CSS and JavaScript, including hand-rolled SVG sparklines and a hand-rolled Markdown renderer for AI output.
 
 ---
 
@@ -356,9 +376,9 @@ Three additional per-coin manual panels persist to SQLite and feed the AI analys
 
 **Question: does the immediate price action favour entering right now?**
 
-Source: Binance **spot** 4-hour klines, 21 candles (`/api/v3/klines`) plus spot order-book depth. Cached 2 minutes — the fastest-refreshing layer, because timing decays fastest.
+Source: Binance **spot** 4-hour klines, 21 candles (`/api/v3/klines`) plus spot order-book depth; the structure vote reads the Price Action Model (§4.6), which uses its own 1,000 closed 4H candles. Cached 2 minutes — the fastest-refreshing layer, because timing decays fastest.
 
-Four indicators produce directional signals; a fifth (ATR) is deliberately non-directional and produces sizing context only.
+Four indicators produce directional signals; a fifth (ATR) is deliberately non-directional and provides volatility context only.
 
 #### 4.4.1 Volume Divergence
 
@@ -374,18 +394,24 @@ Current candle volume vs the 20-period average, combined with candle direction:
 
 The two diagonal cases carry the insight: a **rally on thin volume is bearish**, and a **decline on thin volume is bullish**. Volume is the confirmation, not the direction.
 
-#### 4.4.2 Price Structure
+#### 4.4.2 Price Structure (Daily, from PAM)
 
-Over the last 10 candles, consecutive-run counters track higher lows and lower highs. A run of **2 or more** consecutive higher lows sets `higher_lows`; 2 or more consecutive lower highs sets `lower_highs`.
+The vote is the **Daily trend state** from the Price Action Model (§4.6), `current_read()["layer3_vote"]`:
 
-| State | Signal | Label |
-|-------|--------|-------|
-| Higher lows only | **+1** | Higher Lows — Buyers Getting Aggressive |
-| Lower highs only | **−1** | Lower Highs — Sellers Getting Aggressive |
-| Both | 0 | **Compression — Breakout Pending** 🟡 |
-| Neither | 0 | No Clear Structure |
+| Daily state | Signal | Label (example) |
+|-------------|--------|-----------------|
+| BULL | **+1** | Daily BULL — last BOS_UP |
+| BEAR | **−1** | Daily BEAR — last BOS_DN |
+| BULL_PENDING / BEAR_PENDING | 0 | Daily BULL_PENDING — last CHOCH_UP |
+| RANGE | 0 | Daily RANGE |
 
-The "both" case is a triangle: range contracting from both sides, breakout direction unknown. Explicitly scored as neutral rather than forced into a direction.
+The label names the state and the last break (BOS = break of structure, continuing the trend; CHOCH = change of character, the first break against it). PENDING states vote 0 on purpose: a CHOCH is not a trend until a higher low holds and a new high closes, which is Playbook Step 1's "no trade on an unconfirmed reversal".
+
+Only closed candles are used and a Daily candle counts once its last 4H bar (20:00 UTC) has closed, so the vote never changes in hindsight. The panel also draws the last four Daily swings (HH/HL/LH/LL) and shows the 4H state for context; the 4H state does not vote.
+
+If the model is unavailable (Binance error, missing pandas) the vote becomes an error entry and the Layer 3 verdict is built from the remaining signals, exactly as for any other failed indicator.
+
+This replaced a 10-candle counter of consecutive higher lows / lower highs on the 4H chart, which reacted to noise and had no notion of a trend persisting through a pullback.
 
 #### 4.4.3 Momentum (Rate of Change)
 
@@ -421,14 +447,14 @@ This is the **weakest and most manipulable** signal in the system — spoofed wa
 
 #### 4.4.5 ATR(14) — Volatility Context
 
-Mean True Range over the 14 most recent 4 h intervals (computed from the last 15 candles, so the newest, still-forming candle is included), expressed as a percentage of current price. **Signal is hard-coded to 0** — ATR never votes on direction. Its job is to calibrate distance:
+Mean True Range over the 14 most recent 4 h intervals (computed from the last 15 candles, so the newest, still-forming candle is included), expressed as a percentage of current price. **Signal is hard-coded to 0** — ATR never votes on direction. Its job is to calibrate distance: how much room a stop needs, and how far a target is in "normal moves".
 
-| ATR % | Label | DCA step spacing guidance |
-|-------|-------|---------------------------|
-| < 1 % | Very Calm 😴 | Tight spacing (3–5 % steps) |
-| 1–2 % | Normal | Standard spacing (5–10 % steps) |
-| 2–4 % | Elevated | Wider spacing (10–15 % steps) |
-| > 4 % | High Volatility ⚡ | Very wide spacing (15 %+) or wait for volatility to settle |
+| ATR % | Label | Flag shown |
+|-------|-------|------------|
+| < 1 % | Very Calm | 😴 Low Volatility — small moves |
+| 1–2 % | Normal | — |
+| 2–4 % | Elevated | — |
+| ≥ 4 % | High Volatility | ⚡ High Volatility — expect wide swings |
 
 ATR is the unit of measurement for the entire take-profit methodology in §6 — it converts "is this target realistic?" from an opinion into an arithmetic question.
 
@@ -468,6 +494,43 @@ otherwise                              → ⚪ WAIT           — Layers not ali
 ```
 
 Evaluation order matters: the two full-alignment cases are tested first, then `DEVELOPING`, then macro ambiguity, then the caution catch-all. `ALIGNED SHORT` requires all three layers bearish and is therefore rare by construction — which is intentional, since the system's bias is that shorting into an unfavourable macro backdrop still requires positioning and timing confirmation.
+
+### 4.6 Price Action Model (PAM)
+
+**Spec:** [`docs/PRICE_ACTION_MODEL.md`](docs/PRICE_ACTION_MODEL.md) — the source of truth; this section summarises it. **Code:** `core/price_action.py` (pure functions, no I/O). **Fetcher / route:** `_get_pam_data()` · `GET /api/pam/<symbol>`.
+
+PAM turns the chart-reading steps of the trading playbook (Step 1 bias, Step 2 location, Step 3 trigger, Step 6 stop and target) into formulas, so setups are found without judgement on the chart. Playbook Step 4 (heatmap, long/short, Layer 1) and Step 7 (risk gate) stay manual and run on top of a PAM signal.
+
+**Data.** Binance spot 4H klines, `limit=1000` (≈ 166 days). The last kline is dropped while its close time is in the future: the no-repaint guarantee holds only for closed candles. Daily candles are resampled from the 4H series (UTC days). The coin's saved Level Alert levels (§12) are passed in as your own S/R. Cached per symbol for 15 min, and never past the next 4H close.
+
+**Structure.**
+- *Swings:* an ATR zigzag (reversal ≥ 2 × ATR(14)) on Daily and 4H. Each swing is labelled against the previous one of its kind: HH / HL / LH / LL, or EQH / EQL within 0.1 × ATR (resting liquidity). A swing is usable only from the bar that confirmed it.
+- *Breaks:* a close beyond the last unbroken swing. A wick beyond it without a close is a *sweep* (liquidity grab), not a break.
+- *State:* BULL, BULL_PENDING, RANGE, BEAR_PENDING, BEAR. A break with the trend is a BOS; the first break against it is a CHOCH and moves the state to PENDING; the next break the new way confirms the new trend. A trend persists until an opposite break.
+- *Zones:* a demand (supply) zone is created only by a BOS, at the last opposite candle before the impulse, and only if the impulse left an imbalance ≥ 0.1 × ATR. It is touched when price returns into it and dies on a body close through it; *fresh* means no earlier touch.
+
+**Setup gates** (LONG shown; SHORT is the same rules on the mirrored series, which is tested):
+
+| Gate | Rule |
+|------|------|
+| G1 Bias | Daily state = BULL |
+| G2 Trigger | first 4H close back above the pullback's last lower high (internal fractal pivots) |
+| G3 Location | pullback low inside a live demand zone, or in the Daily discount band (0.50–0.886 retracement), or within 0.5 × ATR of your saved level |
+| G4 Stop | stop = pullback low − 0.5 × ATR(4H); stop distance must be **2–5 %** |
+| G5 Reward | target = the **nearest** opposing level (Daily leg high, unbroken swing high, supply zone, your level) − 0.1 × ATR, else a measured move; R must be **≥ 3** |
+
+Entry is the trigger close. A setup is a **SIGNAL** only when all five gates pass; otherwise it is **REJECTED** with the failed gates (e.g. `daily_bias=BULL_PENDING;stop_pct=6.10`). A 0–100 quality score (location, trigger-candle strength, liquidity sweep, reward, Daily trend efficiency) gives grade **A ≥ 70 · B 50–69 · C < 50**. The grade ranks signals; it never changes risk.
+
+**Outputs.** `current_read()` → Daily and 4H state, last break of each, last four Daily swings, nearest live zones (4H and 1D) with touch counts, Layer 3 vote. `detect()` → every setup with status, entry, stop, TP, stop %, R, TP source, score and failed gates. `/api/pam/<symbol>` returns the read plus the last 10 setups, each with its grade.
+
+**Where it is used.**
+1. **Layer 3 structure vote** (§4.4.2).
+2. **Price Action card** on the Signals tab, per coin: Daily and 4H state with the last break, the last four Daily swings, the nearest live zones with touches, and the latest setup with its status and failed gates in plain English.
+3. **Telegram** — one message per new SIGNAL, 2 min after each 4H close (§11.3).
+
+The Tiered Signal System (§5) still uses its six criteria; PAM is not one of them yet (Roadmap §17).
+
+**Validation status.** Mechanics are tested (`tests/test_pam.py`): no repaint at three cut points, LONG/SHORT symmetry, every signal inside the gates, losses never worse than −1R. That is on **simulated** prices only. There is **no evidence of edge yet**: the structural settings (swing size, discount band, imbalance size) are starting values until a real-data backtest. Expect few signals — the 2–5 % stop and 3R-to-the-nearest-level rules are strict by design.
 
 ---
 
@@ -646,7 +709,7 @@ Checks 3 and 4 are validated for *direction coherence*, not merely for presence:
 
 **Location:** the collapsible **🤖 AI MARKET ANALYSIS** panel at the bottom of the Signals tab. Generate is always available. It used to be locked until the five checklist items were complete; that gate went with the Checklist tab.
 
-The route serialises the full dashboard state into a structured plain-text brief: current price, master verdict, every Layer 1 indicator with value and label, Layer 2 positioning with liquidation clusters, Layer 3 with ATR and its DCA implication, and — when present — a take-profit plan and DCA model levels. Since the Checklist's removal the browser no longer sends `pre_trade_plan`, so the brief carries no TP plan and the TP addendum (§7.2) does not fire; the route still accepts both if a future UI sends them.
+The route serialises the full dashboard state into a structured plain-text brief: current price, master verdict, every Layer 1 indicator with value and label, Layer 2 positioning with liquidation clusters, Layer 3 with every indicator (the structure line is the PAM Daily state) and ATR volatility, and — when present — a take-profit plan. Since the Checklist's removal the browser no longer sends `pre_trade_plan`, so the brief carries no TP plan and the TP addendum (§7.2) does not fire; the route still accepts both if a future UI sends them.
 
 ### 7.1 Two voices
 
@@ -661,11 +724,12 @@ Both prompts impose the same discipline: reference the specific numbers in front
 
 **"The Key Tension" is the structurally important section.** The system is built so layers can disagree, and the prompt forces the model to surface the disagreement rather than average it away.
 
-### 7.2 Conditional addenda
+Both prompts ask, for a LONG / SHORT call, how much room the stop needs, using the ATR data provided.
 
-Two addenda are appended to the system prompt only when the corresponding data is present:
+### 7.2 Conditional addendum
 
-- **DCA addendum** — comment on whether step placement makes sense given current ATR and clusters; flag any step sitting above a cluster; reference specific dollar levels, never vague descriptions.
+One addendum is appended to the system prompt only when its data is present:
+
 - **TP addendum** — adds a fifth section, `PLAN VALIDATION`, comparing the trader's confirmed TP against the market's target: aligned within 0.5 % (confirm they are reading the market correctly), higher (greed or momentum-justified stretch — reference the ATR multiple and L3 verdict), or lower (appropriately conservative or leaving profit behind). In the plain voice, the same analysis is rendered through the fish-market analogy with an explicit availability verdict.
 
 ### 7.3 Client-side rendering
@@ -696,8 +760,9 @@ Responses are parsed by a hand-rolled Markdown renderer (`aiMd` / `renderAiRespo
 | `mover_events` | auto id, unique `(symbol, market, detected_at)` | Big 24h gainers/losers, live and backfilled (§13B). Timestamps are epoch ms. |
 | `mover_outcomes` | `(event_id, horizon)` | Price, return, max up/down 1h → 7d after each mover event (§13B). |
 | `mover_backfill_progress` | `(symbol, market)` | Symbols the backfill script has finished — its resume marker. |
+| `pam_signals` | `(symbol, bar_time, side)` | PAM SIGNALs handled by the Telegram job (§11.3): grade, score, entry, stop, TP, stop %, R, TP source, `sent_at` (epoch ms) and `sent` (0 = recorded while Telegram alerts were off). |
 
-Every table except the mover tables carries `updated_at` in ISO-8601 UTC (`%Y-%m-%dT%H:%M:%SZ`). Timestamps are the basis of every staleness badge in the UI.
+Every table except the mover tables and `pam_signals` carries `updated_at` in ISO-8601 UTC (`%Y-%m-%dT%H:%M:%SZ`). Timestamps are the basis of every staleness badge in the UI.
 
 ### 8.2 Concurrency and safety
 
@@ -728,8 +793,9 @@ Earlier versions persisted to flat JSON (`signal_history.json`, `signal_state.js
 | Market Mechanics | 300 s (5 min) | **Deliberately matched to Layer 2** so recorded snapshots pair correctly. |
 | Layer 3 | 120 s (2 min) | Entry timing decays fastest; order book is near-real-time. |
 | Movers | 60 s, per market | The all-symbols 24hr ticker costs 80 request weight; one cached copy serves every `limit` / `min_vol` combination (§13A). |
+| PAM | 900 s (15 min), per symbol, **and** never past the next 4H close | Only closed 4H candles are used, so data changes once per close; expiring at the close lets the Layer 3 vote and the 00:02 alert job see the new candle at once. The computed result is reused until the candles or the coin's saved levels change. |
 
-Caches are per-symbol dicts of `{"data": …, "ts": …}` checked against `time.time()` on every read.
+Caches are per-symbol dicts of `{"data": …, "ts": …}` checked against `time.time()` on every read. Errors are never cached.
 
 ### 9.2 Background jobs
 
@@ -741,6 +807,7 @@ Caches are per-symbol dicts of `{"data": …, "ts": …}` checked against `time.
 | `mover_detect` | Every 15 min | Record new ≥ threshold 24h movers on spot + futures (§13B.2) |
 | `mover_outcomes` | Every 30 min | Fill due 1h/4h/24h/3d/7d outcomes, ≤ 100 per run (§13B.3) |
 | `check_levels` | Every 60 s | One batched price call for the union of level-alert and price-alert coins, then both features in turn: confirmed level approaches (§12) and price-target alerts (§13) |
+| `pam_signals` | Cron, 00:02 / 04:02 / … UTC (2 min after each 4H close) | For the five coins: run PAM and send each new SIGNAL to Telegram once (§11.3) |
 
 The recording cadence is matched to the **information rate of the underlying data**, not to what the API would tolerate. Layer 3 records once daily because an order-book snapshot from six hours ago is noise in a history table — it is useful live and worthless historically.
 
@@ -752,7 +819,7 @@ Tier evaluation is **piggybacked on the Layer 2 job** rather than run on its own
 |------|----------|
 | Layer 2 | 5 min |
 | Layer 1 | 15 min |
-| Layer 3 | 2 min |
+| Layer 3 and the Price Action card | 2 min |
 | Signal History | 5 min |
 | Signal State | 5 min |
 | Layer 1 "last updated" label | 1 min |
@@ -769,13 +836,16 @@ Client intervals mirror server TTLs so a poll generally lands on fresh data rath
 | Route | Method | Description |
 |-------|--------|-------------|
 | `/` | GET | The dashboard SPA |
+| `/manifest.webmanifest` | GET | Web app manifest for the iPhone home-screen app (§14.2a) |
 
 ### Live signals
 | Route | Method | Description |
 |-------|--------|-------------|
 | `/api/layer1` | GET | Macro environment (global), 7 indicators + verdict |
 | `/api/layer2/<symbol>` | GET | Positioning: funding, OI, long/short, position ratio + verdict |
-| `/api/layer3/<symbol>` | GET | Timing: volume, structure, momentum, order book, ATR + verdict + price |
+| `/api/layer3/<symbol>` | GET | Timing: volume, structure (PAM Daily state), momentum, order book, ATR + verdict + price |
+| `/api/pam/<symbol>` | GET | Price Action Model: `current_read()` + last 10 setups (signals and rejections) with grades; the coin's saved levels are passed in. `symbol` may omit `USDT`. Errors return `{"status": "error", "message"}` with HTTP 200 (§4.6) |
+| `/api/pam/signals` | GET | PAM SIGNALs handled by the Telegram job, newest first (≤ 50); `?symbol=` filters |
 | `/api/market_mechanics/<symbol>` | GET | Taker ratio, spot/futures volume ratio |
 | `/api/movers` | GET | Top 24h gainers / losers on Binance; `?market=spot\|futures&limit=20&min_vol=5000000` (§13A) |
 | `/api/movers/stats` | GET | Mover-event outcome stats per horizon and bucket (§13B.5) |
@@ -869,7 +939,33 @@ When the trader has a saved TP for that coin, the alert runs `_tp_achievability_
 | 1 | A STRETCH |
 | 0 | UNLIKELY |
 
-When the rating is "a stretch" or "unlikely" and cluster data exists, the message appends a **cluster-based realistic target** — it does not just reject the plan, it proposes the number the data supports. If a `STRONG` signal fires with no TP saved, the message prompts the trader to open the Checklist tab and set one.
+When the rating is "a stretch" or "unlikely" and cluster data exists, the message appends a **cluster-based realistic target** — it does not just reject the plan, it proposes the number the data supports. If a `STRONG` signal fires with no TP saved, the message still tells the trader to open the Checklist tab and set one — a tab that no longer exists (§16.8).
+
+### 11.3 Price Action (PAM) signals
+
+The `pam_signals` job (§9.2) runs 2 minutes after every 4H close. For each of the five coins it reads `/api/pam` data and sends **one message per new SIGNAL**:
+
+```
+🟢 *PAM SIGNAL — BTC LONG*  (Grade A, score 72)
+4H close 2026-12-14 08:00 UTC
+
+Entry: $90,000
+Stop: $88,000  (−2.22%)
+TP: $99,000  (nearest level)
+R: 4.5
+
+Thesis checks: ✓ zone (fresh) · ✗ discount · ✗ your S/R level · ✓ liquidity sweep
+
+Before entering:
+• Playbook Step 4 — liquidation heatmap, long/short ratio, Layer 1
+• Playbook Step 7 — risk gate
+```
+
+- **"New"** means not already in `pam_signals` (key: symbol + trigger bar time + side) and the trigger bar closed within the last **12 hours**. The age limit stops a first run after a deploy from sending every older signal still in view.
+- A **failed send is not recorded**, so the next run retries it while it is still under 12 hours old.
+- The **"Telegram notifications enabled"** switch (Signal Status ⚙ Config) applies. While it is off, a signal is recorded with `sent = 0`, so it is not sent late when the switch is turned back on.
+- **Thesis checks** are the location and quality checks that did not decide the signal but describe it; a ✗ is information, not a failed gate.
+- Each coin is isolated: one failing fetch does not stop the others.
 
 ---
 
@@ -877,7 +973,7 @@ When the rating is "a stretch" or "unlikely" and cluster data exists, the messag
 
 **Purpose: tell the trader when price is approaching a level they care about, without them having to watch a chart.**
 
-This feature is deliberately independent of the Layer 1/2/3 framework. It does not read a verdict, does not contribute to the Master Summary, and does not participate in tier evaluation. Its only shared dependency is the price reader described in §12.3. A trader marks the levels that matter — prior highs, breakdown points, range boundaries, whatever their own analysis produced — and the system watches them continuously.
+This feature is deliberately independent of the Layer 1/2/3 framework. It does not read a verdict, does not contribute to the Master Summary, and does not participate in tier evaluation. Its only shared dependency is the price reader described in §12.3. The saved levels are also **read** by the Price Action Model (§4.6), which counts them as your own S/R for location and targets; alerting is unaffected. A trader marks the levels that matter — prior highs, breakdown points, range boundaries, whatever their own analysis produced — and the system watches them continuously.
 
 **Modules:** `core/level_watcher.py` (state, evaluation, alert composition), `core/telegram_notifier.py` (delivery).
 **Storage:** `data/resistance_levels.json`.
@@ -1378,7 +1474,7 @@ StandardError=journal
 
 ### 14.2 Deployment
 
-Two paths, both landing on `git pull && pip install -r requirements.txt && systemctl restart infinity-web`:
+Two paths, both meant to land on `git pull && pip install -r requirements.txt && systemctl restart infinity-web` (the webhook runs exactly this; check that the VPS cron script also runs `pip install`, or new packages such as `pandas` for PAM will be missing until it is run by hand):
 
 1. **Cron pull** — the VPS polls and auto-deploys within ~60 seconds of a push to `master` (this is what the GitHub Actions workflow documents rather than performs).
 2. **Webhook** — `POST /deploy` with a matching `X-Deploy-Token` header spawns the same sequence on a daemon thread and returns immediately.
@@ -1401,7 +1497,7 @@ The dashboard installs on an iPhone as a home-screen app — no App Store, no Xc
 | `ANTHROPIC_API_KEY` | For AI panel | Claude API. Settable from the UI; written to `.env` and applied to the live process without a restart. |
 | `FRED_API_KEY` | Recommended | Fed Funds, 10Y yield, CPI. Free. Without it those three cards fall back to manual entry. |
 | `TWELVE_DATA_API_KEY` | Recommended | DXY and VIX. Free tier. Without it, or when the plan does not include the symbol, both fall back to manual entry. |
-| `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` | For alerts | Alert delivery for both the Tiered Signal System (§5) and level alerts (§12). Chat ID accepts a comma-separated list. |
+| `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` | For alerts | Alert delivery for the Tiered Signal System (§5), level alerts (§12), price alerts (§13) and PAM signals (§11.3). Chat ID accepts a comma-separated list. |
 | `LEVEL_ALERT_DEFAULT_PCT` | No | Fallback alert band for level alerts with no per-coin `alert_pct`. Default 3.0. |
 | `LEVEL_MIN_MOVE_PCT` | No | Minimum per-check move toward a level for it to count as approaching. Default 0.1. |
 | `PRICE_ALERT_DEFAULT_PCT` | No | Default band around a price-alert target. Default 1.0. |
@@ -1410,7 +1506,8 @@ The dashboard installs on an iPhone as a home-screen app — no App Store, no Xc
 | `MOVERS_EXCLUDE_BASES` | No | Extra base assets to drop from Movers and Mover Events, e.g. newly listed bStocks: `ABCB,XYZB`. |
 | `DASHBOARD_PORT` | No | Default 5050 |
 | `DEPLOY_TOKEN` | For webhook | Shared secret for `POST /deploy` |
-| `BINANCE_API_KEY` / `BINANCE_SECRET_KEY` / `USE_TESTNET` | **No** | Present in `.env.example` from the predecessor DCA bot. **Unused by the current system** — every Binance call is public and unauthenticated. |
+
+No Binance key exists or is needed: every Binance call is public and unauthenticated.
 
 Missing-key handling is graceful throughout: a fetcher with no key returns `{"status": "no_key"}`, which renders the manual card with a "check now" link instead of an error. Twelve Data plan restrictions (HTTP 400/403/404) are specifically mapped to `no_key` rather than surfaced as failures, because "your free plan does not include this symbol" and "you have no key" call for the same user action.
 
@@ -1450,11 +1547,11 @@ This is a real divergence, not a rounding difference. Unifying the two is the hi
 
 **Resolved.** Recorded here because the failure mode is instructive.
 
-`collectAiPayload()` in `index.html` referenced `_dcaLevelsData`, `_dcaSelectedId`, `_dcaModels`, `_dcaSide` and `_dcaMultiplier` — leftovers from a removed DCA Visualizer panel. None of the five was declared anywhere in the file, so reading them threw a `ReferenceError`, which `generateAiAnalysis()`'s `try/catch` rendered as "⚠️ ANALYSIS FAILED". The request was never sent, and the server route and both prompt sets were correct the whole time — which is why the failure looked like an API problem rather than a client-side one.
+`collectAiPayload()` in `index.html` read five variables left over from a removed visualizer panel. None was declared anywhere in the file, so reading them threw a `ReferenceError`, which `generateAiAnalysis()`'s `try/catch` rendered as "⚠️ ANALYSIS FAILED". The request was never sent, and the server route and both prompt sets were correct the whole time — which is why the failure looked like an API problem rather than a client-side one.
 
-The fix removed the block rather than declaring the five variables: nothing assigned them, so the code was unreachable and existed only to throw. `/api/ai/analysis` still accepts a `dca_model` key and still appends its prompt addendum (§7.2), so re-adding a visualizer means populating the payload again, nothing more.
+The fix removed the block rather than declaring the variables: nothing assigned them, so the code was unreachable and existed only to throw. The panel's server-side support (its payload key and prompt addendum) has since been removed as well.
 
-The general lesson for this codebase: `index.html` is a 5,700-line self-contained script with no build step, no linter and no module boundaries, so a removed panel can leave live references behind and nothing will complain until a user clicks the button. A `node --check` pass catches syntax errors but not undeclared-identifier reads.
+The general lesson for this codebase: `index.html` is a 6,000-line self-contained script with no build step, no linter and no module boundaries, so a removed panel can leave live references behind and nothing will complain until a user clicks the button. A `node --check` pass catches syntax errors but not undeclared-identifier reads.
 
 ### 16.3 `STRONG` alerts repeat hourly
 
@@ -1466,6 +1563,7 @@ The general lesson for this codebase: `index.html` is a 5,700-line self-containe
 - **BTC Dominance 24 h change** is computed from an **in-memory rolling window**, not a historical API. It is empty at boot, so the change reads 0 and the signal reads Neutral until the process has been running for roughly 24 hours. A restart resets it.
 - **Volume divergence** evaluates a **partially formed** current 4 h candle against 20 completed ones, so early in a candle the ratio is structurally understated.
 - **Layer 3 uses spot klines and the spot order book** while Layer 2 uses futures data. For XAUT in particular, futures liquidity differs materially from spot.
+- **The PAM structure vote and alerts are untested on real prices.** The model is mechanically verified on simulated data only; its structural settings are starting values (§4.6). With 1,000 4H candles the Daily chart has about 166 bars, so early in a new trend there may be few confirmed Daily swings.
 - **CPI and Fed Funds are monthly series.** A "live" macro card can legitimately be weeks old — this is a property of the data, not a bug, but it means Layer 1 cannot be timely by construction.
 
 ### 16.5 Manual inputs have no validation beyond type
@@ -1474,20 +1572,21 @@ Liquidation clusters, FedWatch probabilities, M2 growth and the rest are accepte
 
 ### 16.6 Orphaned and stale artefacts
 
+The leftovers of the predecessor trading bot (an unserved template, two unreferenced static files, its spec, its README and its unused exchange-key variables) were deleted, and `README.md` and `CLAUDE.md` were rewritten to describe this system. What remains on purpose:
+
 | Artefact | Status |
 |----------|--------|
-| `web/templates/backtest.html` (3,264 lines) | **No route serves it.** No `/api/backtest/*` endpoint exists. Dead in the current build. |
-| `web/static/app.js`, `web/static/style.css` | **Not referenced** by `index.html`, which is fully self-contained. `app.js` calls `/api/set_reference`, which does not exist. Legacy from the DCA bot. |
-| `CLAUDE.md` | Instructs keeping `signal_lab/signal_fn.py` in sync with `core/regime_live.py` and `core/mixed_engine.py`. **None of those files or the `signal_lab/` package exists** in this repository. |
-| `README.md` | Documents the predecessor **DCA trading bot** (`main.py`, `config/coins.json`, `core/dca_engine.py`) — an entirely different system from what is deployed. |
-| `dynamic_spot_dca_system_spec.md` | Historical spec for that same predecessor. Useful as provenance; not a description of this system. |
-| `.env.example` Binance keys | Unused (§14.3). |
+| Checklist backend (`/api/checklist*`, `checklist_state`, TP helpers) | **Unused** since the Checklist tab was removed from the UI (2026-12-14). Kept, marked `UNUSED` in the code (§6). |
 
 ### 16.7 Infrastructure
 
 - **Flask's development server** (`app.run`) is the production server. It is single-process and not hardened for public exposure. A WSGI server (gunicorn/uWSGI) behind nginx is the correct production setup — though note that the in-memory caches, the BTC-dominance rolling window, and the APScheduler jobs all assume **one process**, so moving to multi-worker gunicorn requires moving the scheduler out of the app process first.
-- **No automated tests.** There is no test suite, and CI does not run one. The scoring functions (`_layer2_verdict`, `_layer3_verdict_calc`, `_layer1_verdict`, `_evaluate_direction`, `compute_position_account_divergence`) are pure and would be straightforward to cover.
+- **Tests exist but CI does not run them.** `tests/` holds a pytest suite for PAM, its route, the Layer 3 vote and the alert job (`python3 -m pytest tests`), plus script-style suites for level alerts, price alerts, Movers and Mover Events. Binance is always mocked. The older scoring functions (`_layer2_verdict`, `_layer1_verdict`, `_evaluate_direction`, `compute_position_account_divergence`) are pure but still uncovered.
 - **Single point of failure.** One VPS, one process, one SQLite file. `data/` is git-ignored, so **the database is not backed up by the deploy mechanism.**
+
+### 16.8 STRONG alerts point to a removed tab
+
+When a `STRONG` signal fires and no TP is saved for the coin, the Telegram message ends with "💡 Open Checklist tab to set a TP target" (`web/app.py`, `_format_telegram_message`). The Checklist tab was removed from the UI, so the hint leads nowhere. The line should be dropped or reworded.
 
 ### 16.9 Level alerts store state outside the database
 
@@ -1495,7 +1594,7 @@ Liquidation clusters, FedWatch probabilities, M2 growth and the rest are accepte
 
 The level watcher works correctly as built: writes are atomic, the read-modify-write cycle is lock-guarded, and a corrupt file degrades to an empty watch list instead of crashing the scheduler. But it re-introduces the pattern the rest of the codebase moved away from, which means two storage mechanisms to back up, reason about and migrate. Consolidating it into a `resistance_levels` table would remove that split; the module's read/write functions are already isolated behind `_read_file()` / `_write_file()`, so the change is contained.
 
-### 16.8 What this system is not
+### 16.10 What this system is not
 
 It does not execute trades, size positions automatically, manage open risk, track realised P&L, or backtest. It has no model of your portfolio. Every number it produces is an input to a human decision made somewhere else, and its own AI output is required to say so on every response.
 
@@ -1510,11 +1609,15 @@ Ordered by value-to-effort as the code stands:
 | **P0** | Unify the two Layer 1 verdict calculations (§16.1) | Makes alerts and display agree; lets manual macro reach the evaluator |
 | **P0** | Database backup | `data/infinity.db` is currently unprotected |
 | **P1** | Authentication + bind to localhost behind a proxy (§15) | The single largest exposure |
-| **P1** | Unit tests for the pure scoring functions | They are already side-effect-free |
+| **P1** | Tests for the remaining pure scoring functions, and run all tests in CI | PAM and the alert features are covered; Layers 1/2 and the tier evaluator are not (§16.7) |
 | **P1** | Alert cooldown / re-notify interval for `STRONG` (§16.3) | Make repetition configurable |
-| **P2** | Remove or wire up orphaned artefacts; rewrite `README.md` and `CLAUDE.md` (§16.6) | Documentation currently describes a system that no longer exists |
-| **P2** | Signal outcome tracking | Record what price did after each `STRONG` signal — the prerequisite for ever knowing whether the six criteria work |
-| **P2** | Backtesting over `signal_history` | 90 days of snapshots already accumulate; `backtest.html` suggests this was started |
+| **P1** | Real-data PAM backtest | Run `detect()` on 2–3 years of real 4H data for all five coins; only then tune swing size, discount band and imbalance size — on one coin, checked on the others (§4.6) |
+| **P2** | Outcome tracking for PAM signals | For each row in `pam_signals`, record whether the stop or the TP was hit first and the result in R, reported by grade (A/B/C). The table already stores entry, stop, TP and R, so only the follow-up job and a stats view are needed |
+| **P2** | Tier criterion 7, "PAM setup" | Confirms LONG/SHORT when a PAM SIGNAL fired in that direction within the last 2 bars (spec §9.2). Deliberately not wired yet: the tier stays at six criteria until PAM has real-data evidence |
+| **P2** | Signal outcome tracking for the Tiered Signal System | Record what price did after each `STRONG` signal — the prerequisite for ever knowing whether the six criteria work |
+| **P2** | Longer candle history for PAM | Keep 4H candles in SQLite beyond the 1,000 Binance returns, for backtests and a longer Daily structure |
+| **P2** | Backtesting over `signal_history` | 90 days of snapshots already accumulate |
+| **P2** | Fix the STRONG alert's Checklist hint (§16.8) | One line |
 | **P3** | Liquidation cluster API integration | Removes the largest manual dependency (criterion 6, Scenario 1 Target, Scenario 2 cluster check) |
 | **P3** | WSGI server + scheduler extraction | Prerequisite for horizontal scaling |
 | **P3** | Per-coin threshold tuning | Every threshold is currently global; ZEC and XAUT do not behave like BTC |
@@ -1566,6 +1669,7 @@ bid_pct = Σ(bid_price × bid_qty) / [Σ(bid_price × bid_qty) + Σ(ask_price ×
 **Layer 3 composite score**
 ```
 score = signal(volume) + signal(structure) + signal(momentum) + signal(order_book)     ∈ [−4, +4]
+signal(structure) = +1 if PAM Daily state = BULL, −1 if BEAR, else 0
 ```
 
 **Take-profit levels (long; invert for short)**
@@ -1609,10 +1713,19 @@ atr_multiple = |target %| / ATR %
 | Taker | Aggression (criterion 5) | > 55 % |
 | Volume ratio | Spot dominant / futures dominant / extreme | < 3 / 8–15 / ≥ 15 |
 | Volume divergence | High / low volume | > 1.2× / < 0.8× average |
-| Price structure | Run length for structure | ≥ 2 consecutive |
+| Price structure | Vote | PAM Daily state: BULL +1 / BEAR −1 / other 0 |
+| PAM | Swing size (Daily and 4H) | reversal ≥ 2.0 × ATR(14) |
+| PAM | Equal highs / lows | within 0.10 × ATR |
+| PAM | Zone imbalance minimum | 0.10 × ATR |
+| PAM | Discount band / golden band | 0.50–0.886 / 0.618–0.786 retracement |
+| PAM | S/R level touch / stop buffer / TP haircut | 0.5 / 0.5 / 0.1 × ATR(4H) |
+| PAM | Stop distance (gate G4) | 2–5 % |
+| PAM | Reward (gate G5) | R ≥ 3 |
+| PAM | Grades | A ≥ 70 · B 50–69 · C < 50 |
+| PAM | Telegram alert maximum age | 12 h after the trigger bar closed |
 | Momentum | Dead zone | \|ROC6\| < 0.5 % |
 | Order book | Imbalance | > 60 % / < 40 % bid share |
-| ATR | Volatility bands | < 1 % / 1–2 % / 2–4 % / > 4 % |
+| ATR | Volatility bands | < 1 % / 1–2 % / 2–4 % / ≥ 4 % |
 | Layer 1 | Minimum indicators for a verdict | 3 |
 | Layer 1 | Server verdict threshold | ≥ 4 bullish or bearish |
 | Layer 1 | Client verdict threshold | ≥ 6 bullish or bearish |
@@ -1643,6 +1756,20 @@ atr_multiple = |target %| / ATR %
 **Position ratio vs account ratio** — dollar-weighted positioning versus headcount-weighted positioning. Their divergence exposes whether large or small accounts hold each side.
 
 **Tier** — the Tiered Signal System's classification of current confluence: `NONE`, `DEVELOPING` (3–4 of 6 criteria), or `STRONG` (5–6 of 6, un-contradicted).
+
+**BOS (break of structure)** — a candle close beyond the last unbroken swing in the direction of the trend; the trend continues.
+
+**CHOCH (change of character)** — the first close beyond a swing *against* the trend. It moves the PAM state to PENDING; the new trend is confirmed only by the next break the same way.
+
+**Swing (HH / HL / LH / LL / EQH / EQL)** — a confirmed turning point of at least 2 × ATR, labelled against the previous one of its kind: higher high, higher low, lower high, lower low, or equal high / low (resting liquidity).
+
+**Sweep** — a wick beyond a swing that does not close beyond it: a liquidity grab, not a break.
+
+**Demand / supply zone** — the price area where an impulse that broke structure began. Price often reacts on the first return (a *fresh* zone); a body close through it kills the zone.
+
+**PAM (Price Action Model)** — the rule-based market-structure model in `core/price_action.py` (§4.6).
+
+**R (R-multiple)** — reward measured in units of risk: (target − entry) / (entry − stop) for a long.
 
 **Master Summary** — the six-state collapse of the three layer verdicts: `ALIGNED LONG`, `ALIGNED SHORT`, `DEVELOPING`, `MIXED`, `CAUTION`, `WAIT`.
 

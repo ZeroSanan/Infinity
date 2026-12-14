@@ -21,7 +21,8 @@ Two tabs, in one self-contained page (`web/templates/index.html`, no build step)
 - **Layer 1 — Macro Environment:** Fed funds, 10-year yield, CPI, DXY, VIX, fear & greed, and more.
 - **Layer 2 — Market Positioning:** funding, open interest, long/short ratios, liquidations.
 - **Market Mechanics:** whether a move is driven by spot ownership or by leverage.
-- **Layer 3 — Entry Timing:** volume divergence, price structure, momentum, order book, and ATR volatility.
+- **Layer 3 — Entry Timing:** volume divergence, price structure (the Daily trend from the Price Action Model), momentum, order book, and ATR volatility.
+- **Price Action:** a rule-based read of Daily and 4H structure (trend, swings, supply/demand zones) and the latest buy/sell setup, with the gates it passed or failed. New signals go to Telegram.
 - **Master Summary Bar:** the three layers in one read.
 - **Tiered Signal System:** six criteria scored for LONG and SHORT (`NONE` / `DEVELOPING` / `STRONG`), with Telegram alerts.
 - **Level Alerts** and **Price Alerts:** Telegram alerts when price approaches your saved levels or targets.
@@ -85,14 +86,15 @@ See `.env.example` for the rest (alert bands, Movers thresholds, port).
 
 Background jobs run inside the same process (APScheduler, UTC): Layer 2
 snapshots and signal evaluation hourly, Layer 1 every 6 hours, Layer 3 daily,
-level and price alerts every minute, and Mover Events every 15 / 30 minutes.
+level and price alerts every minute, Mover Events every 15 / 30 minutes, and
+Price Action signals 2 minutes after every 4H close.
 
 ---
 
 ## Tests
 
 ```bash
-python3 -m pytest tests -q          # Price Action Model and /api/pam
+python3 -m pytest tests -q          # Price Action Model, /api/pam, Layer 3 vote, PAM alerts
 python3 tests/test_level_watcher.py
 python3 tests/test_price_alerts.py
 python3 tests/test_movers.py
@@ -107,5 +109,5 @@ No network is needed: Binance is mocked.
 
 The VPS runs the app as the systemd service `infinity-web` (set up once with
 `deploy/setup-vps.sh`). A push to `master` is pulled by the VPS within about a
-minute. After `requirements.txt` changes, run `pip install -r requirements.txt`
-in the VPS venv.
+minute. After `requirements.txt` changes (pandas and numpy were added for the
+Price Action Model), run `pip install -r requirements.txt` in the VPS venv.
