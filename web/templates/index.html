@@ -1576,7 +1576,27 @@
   .mvd-actions { display:flex; align-items:center; gap:8px; margin-left:auto; }
   .mvd-actions .mv-seg button { padding:5px 12px; }
   .mvd-btn { padding:6px 12px; border-radius:var(--radius-sm); border:1px solid var(--border2); background:var(--surface); color:var(--blue); font-size:12px; font-weight:600; cursor:pointer; white-space:nowrap; }
-  .mvd-chart { background:var(--surface); border-radius:var(--radius-sm); border:1px solid var(--border); overflow:hidden; }
+  .mvd-chart { position:relative; background:var(--surface); border-radius:var(--radius-sm); border:1px solid var(--border); overflow:hidden; }
+  .mvd-chart svg { cursor:zoom-in; }
+  .mvd-expand { position:absolute; top:6px; left:6px; width:30px; height:30px; border-radius:8px; border:1px solid var(--border2);
+    background:var(--surface); color:var(--text2); font-size:16px; line-height:1; cursor:pointer; display:flex; align-items:center; justify-content:center;
+    box-shadow:0 1px 3px rgba(0,0,0,.08); opacity:.92; }
+  .mvd-expand:hover, .mvd-expand:focus-visible { opacity:1; color:var(--blue); border-color:var(--blue); }
+
+  /* ── Movers chart popup ── */
+  .mvm-backdrop { position:fixed; inset:0; z-index:950; background:rgba(0,0,0,.5); display:flex; align-items:center; justify-content:center; padding:16px; }
+  .mvm { width:min(1280px, 100%); max-height:100%; overflow:auto; background:var(--surface2); border-radius:var(--radius); box-shadow:0 12px 48px rgba(0,0,0,.3);
+    padding:14px 18px 18px; font-size:12px; color:var(--text2); -webkit-overflow-scrolling:touch; overscroll-behavior:contain; }
+  .mvm-head { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; margin-bottom:10px; }
+  .mvm-title { font-size:16px; font-weight:700; color:var(--text); }
+  .mvm-title small { font-size:12px; font-weight:500; color:var(--muted); margin-left:6px; }
+  .mvm-close { width:32px; height:32px; border-radius:50%; border:1px solid var(--border2); background:var(--surface); color:var(--text2);
+    font-size:16px; line-height:1; cursor:pointer; flex-shrink:0; }
+  .mvm-close:hover, .mvm-close:focus-visible { color:var(--text); border-color:var(--text2); }
+  .mvm .mvd-chart svg { cursor:default; }
+  .mvm .mvd-svg text { font-size:11px; }
+  .mvm .mvd-svg .d1 { font-size:12px; }
+  body.mvm-lock { overflow:hidden; }
   .mvd-chart svg { display:block; width:100%; }
   .mvd-svg text { font-family:inherit; font-size:10px; fill:var(--muted); }
   .mvd-svg .ax { font-variant-numeric:tabular-nums; }
@@ -1627,10 +1647,13 @@
       .mv-grid .mv-table th:last-child,  .mv-grid .mv-table td:last-child  { padding-right:12px; }
     }
   }
-  /* Narrow cards (two tables side by side on small laptops): drop columns, keep Setup */
-  @container mvcard (max-width: 545px) { .mv-table .mv-c-range { display:none; } }
-  @container mvcard (max-width: 470px) { .mv-table .mv-c-vol { display:none; } }
-  @container mvcard (max-width: 415px) { .mv-table .mv-c-rank { display:none; } }
+  /* A table too wide for its card drops columns until it fits, so Setup is never
+     cut off. mvFitTables() measures each table and adds these classes in order. */
+  .mv-grid .mv-card.mv-fit-tight .mv-table th, .mv-grid .mv-card.mv-fit-tight .mv-table td { padding-left:5px; padding-right:5px; }
+  .mv-grid .mv-card.mv-fit-tight .mv-table th:first-child, .mv-grid .mv-card.mv-fit-tight .mv-table td:first-child { padding-left:12px; }
+  .mv-grid .mv-card.mv-fit-tight .mv-table th:last-child,  .mv-grid .mv-card.mv-fit-tight .mv-table td:last-child  { padding-right:12px; }
+  .mv-grid .mv-card.mv-fit-tight .mv-range { width:48px; }
+  .mv-card.mv-fit-range .mv-c-range, .mv-card.mv-fit-vol .mv-c-vol, .mv-card.mv-fit-rank .mv-c-rank { display:none; }
   @media (max-width: 860px) {
     .mv-filter { margin-left:0; }
   }
@@ -1639,6 +1662,10 @@
     .mv-setup-m { display:block; }
     .mvd { padding:10px 12px 14px; }
     .mvd-actions { margin-left:0; width:100%; justify-content:space-between; }
+    .mvm-backdrop { padding:0; align-items:stretch; }
+    .mvm { position:relative; border-radius:0; padding:12px 12px 24px; padding-top:max(12px, env(safe-area-inset-top)); }
+    .mvm-title { padding-right:44px; }
+    .mvm-close { position:absolute; right:12px; top:max(10px, env(safe-area-inset-top)); }
     .mvd-cards { grid-template-columns:1fr; }
   }
 
@@ -3895,6 +3922,7 @@ function mvRenderData(data){
     `<div class="mv-grid" data-side="${mvSide}">${mvCard('gain', mvRows(data.gainers || [], 'gain'))}${mvCard('lose', mvRows(data.losers || [], 'lose'))}</div>`;
   mvUpdateLabel();
   mvReattachDetail();
+  mvFitTables();
   mvPamFill();
 }
 
@@ -3966,6 +3994,7 @@ function mvSetMinVol(v){
 }
 function mvSetSide(side){
   mvSide = side; mvSavePrefs(); mvSyncControls();
+  mvFitTables();
 }
 function mvShowCachedThenLoad(){
   const key = mvKey();
@@ -4036,6 +4065,23 @@ function mvSetupHtml(entry){
   return { full, mobile, setup: live(d.bull) || live(d.bear) };
 }
 
+// A table wider than its card first tightens its spacing, then drops range →
+// volume → rank, so the Setup column is never cut off (widths depend on names,
+// badges and prices, so this is measured, not guessed).
+const MV_FIT = ['mv-fit-tight', 'mv-fit-range', 'mv-fit-vol', 'mv-fit-rank'];
+function mvFitTables(){
+  let changed = false;
+  document.querySelectorAll('#mv-body .mv-card').forEach(card => {
+    const sc = card.querySelector('.mv-scroll');
+    if (!sc || !sc.offsetParent) return;
+    const before = card.className;
+    card.classList.remove(...MV_FIT);
+    for (const k of MV_FIT) { if (sc.scrollWidth <= sc.clientWidth + 1) break; card.classList.add(k); }
+    if (card.className !== before) changed = true;
+  });
+  if (changed && mvOpen && mvOpen.d && mvOpen.d.status === 'ok' && document.body.contains(mvOpen.row)) mvDetailRender();
+}
+
 function mvPamPaint(market){
   if (market !== mvShownMarket()) return;
   const cache = mvPam[market];
@@ -4056,6 +4102,7 @@ function mvPamPaint(market){
     if (empty) empty.hidden = !none;
     if (table) table.hidden = none;
   });
+  mvFitTables();
 }
 
 async function mvPamFill(){
@@ -4085,6 +4132,7 @@ function mvBucketKey(change){ const a = Math.abs(change); return (change >= 0 ? 
 
 function mvCloseDetail(focusRow){
   if (!mvOpen) return;
+  mvModalClose();
   const o = mvOpen; mvOpen = null;
   const prev = o.row.previousElementSibling;
   o.row.remove();
@@ -4140,7 +4188,7 @@ function mvDetailActions(o, d){
   return `<div class="mvd-actions">${seg}<button class="mvd-btn" onclick="window.open(${esc(JSON.stringify(o.url))}, '_blank', 'noopener')">Open on Binance ↗</button></div>`;
 }
 
-function mvDetailSide(side){ if (!mvOpen) return; mvOpen.side = side; mvDetailRender(); }
+function mvDetailSide(side){ if (!mvOpen) return; mvOpen.side = side; mvDetailRender(); mvModalRender(); }
 
 function mvStatePill(st){ const [t, c] = MV_STATE[st] || [st || '—', 'grey']; return `<span class="ms-pill ${c}">${esc(t)}</span>`; }
 
@@ -4169,7 +4217,55 @@ function mvDetailRender(){
      <div class="mvd-cards">${mvScenarioCard('bull', c.scenarios.bull, side)}${mvScenarioCard('bear', c.scenarios.bear, side)}</div>
      ${mvHistoryHtml(d.history, o.change)}`;
   const holder = box.querySelector('.mvd-chart');
-  holder.innerHTML = mvChartSvg(c, side, holder.clientWidth || 600);
+  holder.innerHTML = mvChartSvg(c, side, holder.clientWidth || 600) +
+    '<button class="mvd-expand" type="button" aria-label="Open the chart in a larger view" title="Larger chart" onclick="mvModalOpen(this)">⤢</button>';
+}
+
+// ── Chart popup: the open panel's chart, bigger, with the same toggle and cards ──
+let mvModal = null;
+function mvModalOpen(opener){
+  const o = mvOpen; if (!o || !o.d || o.d.status !== 'ok') return;
+  mvModalClose();
+  const wrap = document.createElement('div');
+  wrap.className = 'mvm-backdrop';
+  wrap.innerHTML = `<div class="mvm" role="dialog" aria-modal="true" aria-label="${esc(o.base)} price action chart"></div>`;
+  wrap.addEventListener('click', e => { if (e.target === wrap) mvModalClose(); });
+  document.body.appendChild(wrap);
+  document.body.classList.add('mvm-lock');
+  mvModal = { wrap, opener: opener || null };
+  mvModalRender();
+  const btn = wrap.querySelector('.mvm-close'); if (btn) btn.focus();
+}
+function mvModalRender(){
+  const o = mvOpen; if (!mvModal || !o || !o.d || o.d.status !== 'ok') return;
+  const d = o.d, c = d.chart, side = o.side || c.scenarios.lead || 'bull';
+  const box = mvModal.wrap.querySelector('.mvm');
+  const top = box.scrollTop;
+  const chg = isFinite(o.change) ? ` · <span style="color:${o.change >= 0 ? 'var(--green)' : 'var(--red)'}">${o.change >= 0 ? '+' : ''}${o.change.toFixed(2)}%</span>` : '';
+  box.innerHTML =
+    `<div class="mvm-head">
+       <div class="mvm-title">${esc(o.base)}/USDT<small>${o.market === 'futures' ? 'Futures' : 'Spot'}${chg}</small></div>
+       <div class="mvd-states"><span class="mvd-lbl">Daily</span>${mvStatePill(c.daily_state)}<span class="mvd-lbl" style="margin-left:4px">4H</span>${mvStatePill(c.h4_state)}</div>
+       ${mvDetailActions(o, d)}
+       <button class="mvm-close" type="button" aria-label="Close" title="Close (Esc)" onclick="mvModalClose()">✕</button>
+     </div>
+     <div class="mvd-chart"></div>
+     <div class="mvd-legend"><i style="border-color:var(--blue);border-top-style:dashed"></i>Entry / trigger<i style="border-color:#d70015"></i>Stop<i style="border-color:#1f9d42"></i>Target<i style="border-color:#a05c00;border-top-style:dashed"></i>Flip level<i style="border-color:var(--muted);border-top-style:dotted"></i>BOS / CHoCH</div>
+     <div class="mvd-cards">${mvScenarioCard('bull', c.scenarios.bull, side)}${mvScenarioCard('bear', c.scenarios.bear, side)}</div>`;
+  const holder = box.querySelector('.mvd-chart');
+  const W = holder.clientWidth || 900;
+  const H = Math.round(Math.max(260, Math.min(640, window.innerHeight - 290, W * (W < 600 ? 1 : 0.62))));
+  holder.innerHTML = mvChartSvg(c, side, W, H);
+  box.scrollTop = top;
+}
+function mvModalClose(){
+  if (!mvModal) return;
+  const m = mvModal; mvModal = null;
+  m.wrap.remove();
+  document.body.classList.remove('mvm-lock');
+  const back = m.opener && document.body.contains(m.opener) ? m.opener
+             : (mvOpen && mvOpen.row.querySelector('.mvd-expand'));
+  if (back) back.focus();
 }
 
 function mvPctTxt(v, d = 1){ return v == null ? '—' : fmt(v, d) + '%'; }
@@ -4225,10 +4321,10 @@ function mvHistoryHtml(h, change){
 }
 
 // Hand-rolled SVG: 4H candles, zones, swings, BOS/CHoCH, scenario lines for one side.
-function mvChartSvg(c, side, W){
+function mvChartSvg(c, side, W, Hfix){
   W = Math.max(280, Math.round(W));
   const narrow = W < 520;
-  const H = narrow ? 250 : 320, padR = 64, padT = 12, padB = 18;
+  const H = Hfix || (narrow ? 250 : 320), padR = 64, padT = 12, padB = 18;
   const plotW = W - padR, plotH = H - padT - padB;
   const cs = c.candles, n = cs.length;
   if (!n) return '';
@@ -4342,10 +4438,24 @@ function mvChartSvg(c, side, W){
 
 // ── Click / keyboard: a row opens or closes its detail panel; Esc closes ──
 document.addEventListener('click', e => {
-  const tr = e.target.closest && e.target.closest('#page-movers tr[data-sym]');
+  if (!e.target.closest) return;
+  if (e.target.closest('#page-movers .mv-detail-row .mvd-chart svg')) { mvModalOpen(mvOpen && mvOpen.row.querySelector('.mvd-expand')); return; }
+  const tr = e.target.closest('#page-movers tr[data-sym]');
   if (tr) mvToggleDetail(tr);
 });
 document.addEventListener('keydown', e => {
+  if (mvModal) {
+    if (e.key === 'Escape') { e.preventDefault(); mvModalClose(); return; }
+    if (e.key === 'Tab') {                       // keep focus inside the popup
+      const f = [...mvModal.wrap.querySelectorAll('button, [href], [tabindex]:not([tabindex="-1"])')].filter(x => x.offsetParent);
+      if (!f.length) return;
+      const first = f[0], last = f[f.length - 1];
+      if (!mvModal.wrap.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
+      else if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    }
+    return;
+  }
   if (e.key === 'Escape' && mvOpen) { mvCloseDetail(true); return; }
   if (e.key !== 'Enter') return;
   const tr = e.target.closest && e.target.closest('#page-movers tr[data-sym]');
@@ -4354,7 +4464,10 @@ document.addEventListener('keydown', e => {
 let mvResizeT = null;
 window.addEventListener('resize', () => {
   clearTimeout(mvResizeT);
-  mvResizeT = setTimeout(() => { if (mvOpen && mvOpen.d && mvOpen.d.status === 'ok') mvDetailRender(); }, 150);
+  mvResizeT = setTimeout(() => {
+    mvFitTables();
+    if (mvOpen && mvOpen.d && mvOpen.d.status === 'ok') { mvDetailRender(); mvModalRender(); }
+  }, 150);
 });
 
 // ── Movers → History (Mover Events) ───────────────────────────────────────────
