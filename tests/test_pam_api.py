@@ -180,10 +180,12 @@ def test_http_error_payload_not_cached(binance):
     assert webapp._get_pam_data("NOPEUSDT")["status"] == "ok"
 
 
-def test_too_few_candles_is_error(binance):
+def test_too_few_candles_is_insufficient_history(binance):
     binance["rows"] = klines(n=30)
     d = webapp._get_pam_data("NEWUSDT")
-    assert d["status"] == "error"
+    assert d["status"] == "insufficient_history" and d["candles"] == 29   # 30 minus the forming one
+    webapp._get_pam_data("NEWUSDT")
+    assert len(binance["calls"]) == 1          # cached: a new listing is not refetched every minute
 
 
 def test_garbage_response_is_error(binance):
@@ -202,7 +204,7 @@ def test_invalid_symbol(binance, client, bad):
 
 def test_cache_expires_when_next_4h_candle_closes(binance, monkeypatch):
     webapp._get_pam_data("ETHUSDT")
-    entry = webapp._pam_cache["ETHUSDT"]
+    entry = webapp._pam_cache[("spot", "ETHUSDT")]
     nc = entry["next_close"]
     entry["ts"] = nc - 120                     # fetched 2 min before the close: TTL not the limit
     monkeypatch.setattr(webapp.time, "time", lambda: nc - 1)
@@ -379,3 +381,157 @@ def test_signals_route(job, client):
     assert len(client.get("/api/pam/signals").get_json()) == 2
     rows = client.get("/api/pam/signals?symbol=eth").get_json()
     assert len(rows) == 1 and rows[0]["symbol"] == "ETHUSDT"
+
+
+# ── Movers × PAM (Phase 2 of the Movers task) ────────────────────────────────
+
+class BinanceByUrl:
+    """Mock that serves per-symbol klines and can fail chosen symbols."""
+    def __init__(self):
+        self.calls, self.rows, self.fail = [], {}, set()
+
+    def __call__(self, url, params=None, timeout=None):
+        self.calls.append((url, dict(params or {})))
+        sym = (params or {}).get("symbol")
+        if sym in self.fail:
+            raise requests.ConnectionError(f"{sym} down")
+        return Resp(self.rows.get(sym) or klines())
+
+
+@pytest.fixture
+def bmock(monkeypatch):
+    m = BinanceByUrl()
+    monkeypatch.setattr(requests, "get", m)
+    webapp._pam_cache.clear()
+    yield m
+    webapp._pam_cache.clear()
+
+
+def test_movers_pam_batch_isolates_failures(bmock, client):
+    bmock.fail.add("BBBUSDT")
+    bmock.rows["NEWUSDT"] = klines(n=30)
+    d = client.get("/api/movers/pam?market=spot&symbols=AAAUSDT,BBBUSDT,NEWUSDT").get_json()
+    assert set(d) == {"AAAUSDT", "BBBUSDT", "NEWUSDT"}
+    a = d["AAAUSDT"]
+    assert a["status"] == "ok" and a["daily_state"] in ("BULL", "BULL_PENDING", "RANGE", "BEAR_PENDING", "BEAR")
+    for side in ("bull", "bear"):
+        assert set(a[side]) == {"status", "distance_pct", "R", "viable"}
+        assert a[side]["status"] in ("ACTIVE", "ARMED", "WAITING", "BLOCKED")
+    assert a["lead"] in ("bull", "bear", None)
+    assert d["BBBUSDT"]["status"] == "error" and "down" in d["BBBUSDT"]["message"]
+    assert d["NEWUSDT"]["status"] == "insufficient_history"
+    json.dumps(d, allow_nan=False)
+
+
+def test_movers_pam_new_listing_30_candles(bmock):
+    bmock.rows["NEWUSDT"] = klines(n=30)
+    d = webapp._pam_compact("NEWUSDT")
+    assert d["status"] == "insufficient_history" and d["candles"] == 29
+
+
+def test_movers_pam_futures_url(bmock, client):
+    client.get("/api/movers/pam?market=futures&symbols=AAAUSDT")
+    url, params = bmock.calls[0]
+    assert url == "https://fapi.binance.com/fapi/v1/klines"
+    assert params == {"symbol": "AAAUSDT", "interval": "4h", "limit": 1000}
+    client.get("/api/movers/pam?market=spot&symbols=AAAUSDT")
+    assert bmock.calls[1][0] == "https://api.binance.com/api/v3/klines"
+    assert set(webapp._pam_cache) == {("futures", "AAAUSDT"), ("spot", "AAAUSDT")}
+
+
+def test_movers_pam_shares_cache_and_cap(bmock, client):
+    client.get("/api/movers/pam?symbols=AAAUSDT,aaausdt")          # dedupe, case-insensitive
+    client.get("/api/movers/pam?symbols=AAAUSDT")
+    webapp._get_pam_data("AAAUSDT")                                # full read reuses the candles
+    assert len(bmock.calls) == 1
+    syms = ",".join(f"C{i:02d}USDT" for i in range(51))
+    r = client.get(f"/api/movers/pam?symbols={syms}")
+    assert r.status_code == 400 and "50" in r.get_json()["message"]
+    assert len(bmock.calls) == 1                                   # nothing fetched for a rejected batch
+    syms50 = ",".join(f"C{i:02d}USDT" for i in range(50))
+    assert len(client.get(f"/api/movers/pam?symbols={syms50}").get_json()) == 50
+
+
+@pytest.mark.parametrize("qs", ["symbols=", "market=margin&symbols=AAAUSDT"])
+def test_movers_pam_bad_requests(bmock, client, qs):
+    r = client.get(f"/api/movers/pam?{qs}")
+    assert r.status_code == 400 and r.get_json()["status"] == "error"
+
+
+def test_movers_pam_passes_saved_levels_only_when_watched(bmock, monkeypatch):
+    seen = {}
+    from core import price_action
+    real = price_action.scenarios
+    monkeypatch.setattr(price_action, "scenarios",
+                        lambda df, cfg=None, levels=(), setups=None: seen.setdefault("x", []).append(list(levels)) or real(df, cfg, levels, setups))
+    level_watcher.set_coin("AAA", [1.5, 2.5])
+    try:
+        webapp._pam_compact("AAAUSDT")
+        webapp._pam_compact("ZZZUSDT")
+    finally:
+        level_watcher.set_coin("AAA", [])
+    assert seen["x"] == [[1.5, 2.5], []]
+
+
+# history block
+
+def _mover_event(change, market="futures", outcomes=None, ts=[0]):
+    ts[0] += 1
+    ev = {"symbol": f"X{ts[0]}USDT", "market": market, "detected_at": 1_700_000_000_000 + ts[0],
+          "direction": "gain" if change > 0 else "loss", "change_24h_pct": change,
+          "price_at_detection": 1.0, "quote_volume_24h": 1e7, "vol_ratio_7d": None,
+          "funding_rate": None, "oi_change_24h_pct": None, "source": "live"}
+    outs = [{"horizon": h, "price_at_horizon": 1 + r / 100, "return_pct": r, "max_up_pct": max(r, 0),
+             "max_down_pct": min(r, 0), "note": None, "filled_at": 1} for h, r in (outcomes or {}).items()]
+    _db.mover_event_insert(ev, outs)
+
+
+@pytest.fixture
+def events_db():
+    with _db._conn() as c:
+        c.execute("DELETE FROM mover_outcomes"); c.execute("DELETE FROM mover_events")
+    yield
+    with _db._conn() as c:
+        c.execute("DELETE FROM mover_outcomes"); c.execute("DELETE FROM mover_events")
+
+
+def test_history_bucket_choice(events_db):
+    for _ in range(12):
+        _mover_event(30, outcomes={"4h": -1.0, "24h": -4.0, "3d": 2.0})      # 25–40% gains
+    _mover_event(45, outcomes={"24h": 9.0})                                   # other bucket
+    _mover_event(-30, outcomes={"24h": 5.0})                                  # other direction
+    _mover_event(30, market="spot", outcomes={"24h": 9.0})                    # other market
+    h = webapp._movers_pam_history("futures", 31.2)
+    assert h["bucket"] == "25–40%" and h["direction"] == "gain" and h["events"] == 12
+    d24 = h["horizons"]["24h"]
+    assert d24["n"] == 12 and d24["reversed_pct"] == 100.0 and d24["median"] == -4.0
+    assert set(d24) == {"n", "reversed_pct", "median", "p25", "p75", "small_sample"}
+    assert h["small_sample"] is False and h["horizons"]["3d"]["reversed_pct"] == 0.0
+    loss = webapp._movers_pam_history("futures", -27)
+    assert loss["direction"] == "loss" and loss["events"] == 1 and loss["small_sample"] is True
+    assert loss["horizons"]["24h"]["reversed_pct"] == 100.0                 # a loss followed by a rise
+    assert webapp._movers_pam_history("futures", 75)["bucket"] == "60%+"
+    assert webapp._movers_pam_history("futures", 12)["bucket"] == "<25%"
+
+
+def test_movers_pam_detail(bmock, client, events_db):
+    for _ in range(3):
+        _mover_event(50, market="spot", outcomes={"24h": -2.0})
+    d = client.get("/api/movers/pam/AAAUSDT?market=spot&change_pct=48.5").get_json()
+    assert d["status"] == "ok" and d["market"] == "spot"
+    c = d["chart"]
+    assert len(c["candles"]) == 120 and set(c["scenarios"]) == {"bull", "bear", "lead"}
+    assert {"pivots", "events", "zones", "daily_state", "h4_state"} <= set(c)
+    assert d["history"]["bucket"] == "40–60%" and d["history"]["events"] == 3
+    assert d["history"]["small_sample"] is True
+    json.dumps(d, allow_nan=False)
+    assert set(_all_types(d)) <= {str, int, float, bool, type(None)}
+    nohist = client.get("/api/movers/pam/AAAUSDT?market=spot").get_json()
+    assert nohist["history"] is None and len(bmock.calls) == 1             # chart cached
+
+
+def test_movers_pam_detail_errors_are_payloads(bmock, client):
+    bmock.fail.add("BBBUSDT")
+    d = client.get("/api/movers/pam/BBBUSDT?market=futures&change_pct=30").get_json()
+    assert d["status"] == "error" and "history" in d
+    assert client.get("/api/movers/pam/BBB-USDT").get_json()["status"] == "error"

@@ -1066,17 +1066,30 @@ def api_layer3(symbol):
 
 # ── Routes — Price Action Model (PAM) ─────────────────────────────────────────
 # Rule-based market structure + setup detection (core/price_action.py, spec in
-# docs/PRICE_ACTION_MODEL.md). Phase 1: read-only API, no effect on any layer
-# verdict, tier, or alert.
+# docs/PRICE_ACTION_MODEL.md). Feeds the Layer 3 structure vote, the Price
+# Action card, the PAM Telegram job and the Movers setup chips / detail panel.
 #
 # core.price_action needs pandas + numpy. It is imported lazily inside the
 # fetcher so a server that has not installed them yet still starts, and the
 # route degrades to an error payload instead of taking the dashboard down.
 
-_pam_cache: dict = {}      # symbol -> {"df": DataFrame, "ts": float, "result": dict, "levels": tuple}
+_pam_cache: dict = {}      # (market, symbol) -> {"df", "short", "ts", "next_close", "results"}
 _PAM_TTL = 900             # 15 min — 4H candles close every 4h; this only bounds staleness
-_PAM_KLINES_LIMIT = 1000   # ≈ 166 days of 4H bars (weight 2 on spot)
+_PAM_KLINES_LIMIT = 1000   # ≈ 166 days of 4H bars (weight 2 on spot, 5 on futures)
+_PAM_MIN_CANDLES = 60      # fewer closed 4H candles than this = new listing
 _PAM_SETUP_ROWS = 10
+_PAM_CACHE_MAX = 300       # entries; Movers brings in many symbols, prune the stale ones
+_PAM_MARKETS = {
+    "spot":    f"{_BINANCE_SPOT}/api/v3/klines",
+    "futures": f"{_BINANCE_FAPI}/fapi/v1/klines",
+}
+
+
+class _PamShortHistory(Exception):
+    """Too few closed 4H candles for the model (a new listing)."""
+    def __init__(self, n: int):
+        super().__init__(f"only {n} closed 4H candles — not enough history")
+        self.n = n
 
 
 def _pam_symbol(symbol: str) -> Optional[str]:
@@ -1106,24 +1119,25 @@ def _pam_jsonable(v):
     return v
 
 
-def _pam_klines(symbol: str):
+def _pam_klines(symbol: str, market: str = "spot"):
     """Closed 4H candles as the DataFrame core.price_action expects
-    (UTC DatetimeIndex, float open/high/low/close)."""
+    (UTC DatetimeIndex, float open/high/low/close). Raises _PamShortHistory
+    for a coin with fewer than _PAM_MIN_CANDLES closed candles."""
     import requests
     import pandas as pd
-    resp = requests.get(f"{_BINANCE_SPOT}/api/v3/klines",
+    resp = requests.get(_PAM_MARKETS[market],
                         params={"symbol": symbol, "interval": "4h", "limit": _PAM_KLINES_LIMIT},
                         timeout=8)
     resp.raise_for_status()
     rows = resp.json()
-    if not isinstance(rows, list) or not rows:
+    if not isinstance(rows, list):
         raise ValueError("no kline data")
     # The no-repaint guarantee only holds for closed candles: drop the last one
     # while its close time is still in the future.
-    if int(rows[-1][6]) > int(time.time() * 1000):
+    if rows and int(rows[-1][6]) > int(time.time() * 1000):
         rows = rows[:-1]
-    if len(rows) < 60:
-        raise ValueError(f"only {len(rows)} closed 4H candles — not enough history")
+    if len(rows) < _PAM_MIN_CANDLES:
+        raise _PamShortHistory(len(rows))
     df = pd.DataFrame(
         {"open":  [float(k[1]) for k in rows], "high": [float(k[2]) for k in rows],
          "low":   [float(k[3]) for k in rows], "close": [float(k[4]) for k in rows]},
@@ -1142,62 +1156,187 @@ def _pam_levels(symbol: str) -> tuple:
         return ()
 
 
-def _get_pam_data(symbol: str) -> dict:
-    """current_read() plus the last _PAM_SETUP_ROWS rows of detect() for one coin.
+def _pam_frame(sym: str, market: str) -> dict:
+    """Cache entry with the coin's closed 4H candles, fetched at most once per
+    _PAM_TTL and never past the close of the next 4H candle. A new listing is
+    cached too (df None, short = candle count) so Movers does not refetch it
+    every minute. Fetch errors raise and are never cached."""
+    import pandas as pd
+    key, now = (market, sym), time.time()
+    e = _pam_cache.get(key)
+    if e and now - e["ts"] < _PAM_TTL and now < e["next_close"]:
+        return e
+    try:
+        df = _pam_klines(sym, market)
+        # The newest closed bar opened at df.index[-1]; the forming one closes 8h after that.
+        e = {"df": df, "short": None, "ts": now, "results": {},
+             "next_close": (df.index[-1] + pd.Timedelta(hours=8)).timestamp()}
+    except _PamShortHistory as x:
+        e = {"df": None, "short": x.n, "ts": now, "results": {}, "next_close": now + _PAM_TTL}
+    if len(_pam_cache) >= _PAM_CACHE_MAX:
+        for k in [k for k, v in list(_pam_cache.items()) if now - v["ts"] >= _PAM_TTL]:
+            _pam_cache.pop(k, None)
+    _pam_cache[key] = e
+    return e
 
-    Closed 4H candles are cached per symbol for _PAM_TTL seconds, and never past
-    the close of the next 4H candle (so a new close is picked up at once). The computed
-    result is reused while neither the candles nor the coin's saved levels have
-    changed. Errors are returned as a payload and never cached."""
+
+def _pam_run(symbol: str, market: str, kind: str, build) -> dict:
+    """Shared wrapper for every PAM read: validate, load candles from the cache,
+    reuse a computed result while the candles and the coin's saved levels are
+    unchanged, and turn any failure into a payload (never raised, never cached).
+    `build(df, pam, pd, levels)` returns the result body."""
     sym = _pam_symbol(symbol)
     if sym is None:
         return {"status": "error", "symbol": symbol, "message": "invalid symbol"}
+    if market not in _PAM_MARKETS:
+        return {"status": "error", "symbol": sym, "message": "market must be spot or futures"}
     try:
         import pandas as pd
         from core import price_action as pam
     except Exception as exc:                 # pandas / numpy missing on this server
-        return {"status": "error", "symbol": sym,
+        return {"status": "error", "symbol": sym, "market": market,
                 "message": f"price action model unavailable: {exc}"}
-
-    now = time.time()
     levels = _pam_levels(sym)
-    cached = _pam_cache.get(sym)
     try:
-        if cached and now - cached["ts"] < _PAM_TTL and now < cached["next_close"]:
-            df = cached["df"]
-            if cached.get("levels") == levels and cached.get("result"):
-                return cached["result"]
-        else:
-            df = _pam_klines(sym)
-            # The newest closed bar opened at df.index[-1]; the forming one closes 8h after that.
-            cached = {"df": df, "ts": now,
-                      "next_close": (df.index[-1] + pd.Timedelta(hours=8)).timestamp()}
-        read = pam.current_read(df)
+        e = _pam_frame(sym, market)
+        if e["df"] is None:
+            return {"status": "insufficient_history", "symbol": sym, "market": market,
+                    "candles": e["short"],
+                    "message": f"new listing: only {e['short']} closed 4H candles (needs {_PAM_MIN_CANDLES})"}
+        rkey = (kind, levels)
+        if rkey in e["results"]:
+            return e["results"][rkey]
+        df = e["df"]
+        result = _pam_jsonable({
+            "status": "ok", "symbol": sym, "market": market,
+            "candles": len(df),
+            "last_candle_close": df.index[-1] + pd.Timedelta(hours=4),   # close of the newest closed 4H bar
+            "levels": list(levels),
+            "updated_at": int(e["ts"] * 1000),
+            **build(df, pam, pd, levels),
+        })
+    except Exception as exc:
+        return {"status": "error", "symbol": sym, "market": market, "message": str(exc)}
+    e["results"][rkey] = result
+    return result
+
+
+def _get_pam_data(symbol: str, market: str = "spot") -> dict:
+    """current_read() plus the last _PAM_SETUP_ROWS rows of detect() for one coin."""
+    def build(df, pam, pd, levels):
         setups = pam.detect(df, levels=list(levels))
         rows = []
         for r in setups.tail(_PAM_SETUP_ROWS).to_dict("records"):
             r["grade"] = pam.tier(r["score"]) if r.get("score") is not None else None
             rows.append(r)
-        result = _pam_jsonable({
-            "status": "ok",
-            "symbol": sym,
-            "candles": len(df),
-            "last_candle_close": df.index[-1] + pd.Timedelta(hours=4),   # close of the newest closed 4H bar
-            "levels": list(levels),
-            "read": read,
-            "setups": rows,
-            "updated_at": int(cached["ts"] * 1000),
-        })
-    except Exception as exc:
-        return {"status": "error", "symbol": sym, "message": str(exc)}
-    cached.update(result=result, levels=levels)
-    _pam_cache[sym] = cached
-    return result
+        return {"read": pam.current_read(df), "setups": rows}
+    return _pam_run(symbol, market, "full", build)
+
+
+def _pam_compact(symbol: str, market: str = "spot") -> dict:
+    """Movers row read: Daily state and the bull / bear scenario status."""
+    def build(df, pam, pd, levels):
+        sc = pam.scenarios(df, levels=list(levels))
+        side = lambda s: {"status": s["status"], "distance_pct": s.get("distance_pct"),
+                          "R": s.get("R"), "viable": s.get("viable")}
+        return {"daily_state": sc["bull"]["daily_state"],   # bull side holds the real (unmirrored) state
+                "bull": side(sc["bull"]), "bear": side(sc["bear"]), "lead": sc["lead"]}
+    return _pam_run(symbol, market, "compact", build)
+
+
+def _pam_chart(symbol: str, market: str = "spot") -> dict:
+    """chart_data(bars=120) for the Movers detail panel."""
+    return _pam_run(symbol, market, "chart",
+                    lambda df, pam, pd, levels: {"chart": pam.chart_data(df, levels=list(levels), bars=120)})
 
 
 @app.route("/api/pam/<symbol>")
 def api_pam(symbol):
     return jsonify(_get_pam_data(symbol))
+
+
+# ── Movers × PAM: setup chips and detail panel ────────────────────────────────
+
+_MOVERS_PAM_MAX = 50
+_MOVERS_PAM_WORKERS = 4
+_MOVERS_PAM_HORIZONS = ("4h", "24h", "3d")
+_MOVERS_PAM_SMALL_N = 10
+
+
+def _pam_market_arg() -> str:
+    return (request.args.get("market") or "spot").strip().lower()
+
+
+@app.route("/api/movers/pam")
+def api_movers_pam():
+    """GET /api/movers/pam?market=spot|futures&symbols=AAAUSDT,BBBUSDT,…
+    Compact PAM read per symbol: {symbol: {status, daily_state, bull, bear, lead}}.
+    Up to 50 symbols, 4 at a time; each symbol is isolated, so one failure
+    never fails the others. Served from the same 15-min / next-4H-close cache."""
+    market = _pam_market_arg()
+    if market not in _PAM_MARKETS:
+        return jsonify({"status": "error", "message": "market must be spot or futures"}), 400
+    raw = [x.strip() for x in (request.args.get("symbols") or "").split(",") if x.strip()]
+    symbols = list(dict.fromkeys(x.upper() for x in raw))     # dedupe, keep order
+    if not symbols:
+        return jsonify({"status": "error", "message": "symbols is required"}), 400
+    if len(symbols) > _MOVERS_PAM_MAX:
+        return jsonify({"status": "error",
+                        "message": f"at most {_MOVERS_PAM_MAX} symbols per request"}), 400
+
+    def one(sym):
+        try:
+            r = _pam_compact(sym, market)
+        except Exception as exc:                 # _pam_compact already catches; belt and braces
+            r = {"status": "error", "message": str(exc)}
+        out = {k: r.get(k) for k in ("status", "daily_state", "bull", "bear", "lead")}
+        if r.get("status") != "ok":
+            out["message"] = r.get("message")
+        return sym, out
+
+    with ThreadPoolExecutor(max_workers=_MOVERS_PAM_WORKERS) as pool:
+        return jsonify(dict(pool.map(one, symbols)))
+
+
+def _movers_pam_history(market: str, change_pct: float) -> dict:
+    """What happened after earlier Mover Events like this one: same direction,
+    same market, same move-size bucket; 4h / 24h / 3d outcome summaries."""
+    direction = "gain" if change_pct >= 0 else "loss"
+    size = abs(change_pct)
+    label, lo, hi = next(((l, a, b) for l, a, b in mover_events.MOVE_BUCKETS if a <= size < b),
+                         mover_events.MOVE_BUCKETS[-1])
+    events = [e for e in _db.mover_events_query(direction=direction, market=market, min_change=lo)
+              if abs(e["change_24h_pct"]) < hi]
+    horizons = {}
+    for h in _MOVERS_PAM_HORIZONS:
+        sm = mover_events.summarize([e["outcomes"].get(h) for e in events], direction)
+        row = {k: sm.get(k) for k in ("n", "reversed_pct", "median", "p25", "p75")}
+        row["small_sample"] = (sm.get("n") or 0) < _MOVERS_PAM_SMALL_N
+        horizons[h] = row
+    return {"direction": direction, "market": market, "bucket": label, "events": len(events),
+            "horizons": horizons, "small_sample": horizons["24h"]["small_sample"]}
+
+
+@app.route("/api/movers/pam/<symbol>")
+def api_movers_pam_detail(symbol):
+    """GET /api/movers/pam/<symbol>?market=spot|futures&change_pct=…
+    chart_data(bars=120) for one coin plus a `history` block from Mover Events
+    (null when change_pct is missing). Errors come back as a payload, HTTP 200."""
+    market = _pam_market_arg()
+    data = dict(_pam_chart(symbol, market))
+    history = None
+    raw = request.args.get("change_pct")
+    if raw not in (None, "") and market in _PAM_MARKETS:
+        try:
+            change = float(raw)
+            if math.isfinite(change):
+                history = _movers_pam_history(market, change)
+        except (TypeError, ValueError):
+            history = None
+        except Exception as exc:
+            history = {"error": str(exc)}
+    data["history"] = history
+    return jsonify(data)
 
 
 # ── AI Analysis route ──────────────────────────────────────────────────────────
