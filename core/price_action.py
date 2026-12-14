@@ -381,7 +381,10 @@ def current_read(df4: pd.DataFrame, cfg: PAMConfig | None = None) -> dict:
     """Dashboard snapshot: Daily/4H state, last events, nearest live zones, Layer-3 vote."""
     cfg = cfg or PAMConfig()
     E4 = structure(df4, cfg, cfg.swing_mult_ltf, cfg.range_bars_ltf)
-    dD = to_daily(df4).iloc[:-1]                       # drop the forming Daily candle
+    dD = to_daily(df4)
+    if (df4.index[-1] + pd.Timedelta(hours=4)).normalize() == df4.index[-1].normalize():
+        dD = dD.iloc[:-1]                              # last Daily still forming: drop it
+    # else the newest 4H bar is the 20:00 bar, so its Daily is complete: keep it
     ED = structure(dD, cfg, cfg.swing_mult_htf, cfg.range_bars_htf)
     price, t = float(df4["close"].iloc[-1]), len(df4) - 1
     live = lambda S, i: sorted([z for z in S.zones if z.alive(i)], key=lambda z: abs((z.top + z.bottom) / 2 - price))

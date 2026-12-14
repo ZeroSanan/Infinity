@@ -146,3 +146,27 @@ def test_summary_report(full, df):
     num = sample.select_dtypes("number").columns
     print("\nsample signals:\n" + sample.assign(**sample[num].round(2)).to_string(index=False))
     print("\ncurrent_read:", current_read(df))
+
+
+@pytest.mark.parametrize("hour_bars", range(6))
+def test_current_read_daily_uses_last_closed_day(df, hour_bars):
+    """The Daily part of current_read() is the same whether the data ends at the
+    20:00 bar (Daily D complete, kept) or 1-5 bars into D+1 (D+1 forming, dropped)."""
+    end = 6000 - 6000 % 6                      # first bar of a day (00:00)
+    closed = df.iloc[:end]                     # ends with the 20:00 bar of day D
+    assert closed.index[-1].hour == 20
+    later = df.iloc[:end + hour_bars]          # 0..5 bars of day D+1 on top
+    a, b = current_read(closed), current_read(later)
+    assert a["daily_state"] == b["daily_state"]
+    assert a["last_daily_pivots"] == b["last_daily_pivots"]
+
+
+def test_current_read_includes_completed_day(df):
+    """At the 20:00 close the just-completed Daily D is included (not lagged to D-1)."""
+    end = 6000 - 6000 % 6
+    from core.price_action import structure, to_daily
+    cfg = PAMConfig()
+    expect = structure(to_daily(df.iloc[:end]), cfg, cfg.swing_mult_htf, cfg.range_bars_htf)
+    got = current_read(df.iloc[:end])
+    assert got["daily_state"] == STATE_NAME[int(expect.state[-1])]
+    assert got["last_daily_pivots"] == [(p.label, round(p.price, 2)) for p in expect.pivots[-4:]]
