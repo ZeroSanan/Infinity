@@ -59,7 +59,7 @@ On top of those reads sit these synthesis products:
 - An **AI Analysis Panel**, at the bottom of the Signals tab, that generates an on-demand narrative from the full dashboard state in one of two voices.
 - A **Price Action Model (PAM)** (§4.6) that reads Daily and 4H market structure by rule — swings, breaks, supply/demand zones — supplies Layer 3's structure vote, shows a Price Action card per coin, and sends a Telegram alert for each setup that passes all five of its gates.
 
-**Deployment:** a single Flask application (`web/app.py`, ~3,200 lines) running under systemd on a VPS, serving a two-tab single-page UI (**📈 Signals** — the Market Signals dashboard — and **🚀 Movers**, §13A) on port 5050 — under a small header showing "Infinity", the last deploy time and a ↻ refresh button — with an embedded APScheduler background scheduler and a SQLite (WAL) persistence layer.
+**Deployment:** a single Flask application (`web/app.py`, ~3,200 lines) running under systemd on a VPS, serving a two-tab single-page UI (**🚀 Movers**, §13A — the opening tab — and **📈 Signals**, the Market Signals dashboard) on port 5050 — under a small header showing "Infinity", the last deploy time and a ↻ refresh button — with an embedded APScheduler background scheduler and a SQLite (WAL) persistence layer.
 
 ---
 

@@ -1703,14 +1703,14 @@
 
   <!-- ══ TOP-LEVEL TAB NAV ════════════════════════════════════════════════════ -->
   <nav class="page-tab-nav" id="page-tab-nav">
-    <button class="seg-btn active" onclick="showPage('market-signals',this)">📈 Signals</button>
-    <button class="seg-btn" onclick="showPage('movers',this)">🚀 Movers</button>
+    <button class="seg-btn active" onclick="showPage('movers',this)">🚀 Movers</button>
+    <button class="seg-btn" onclick="showPage('market-signals',this)">📈 Signals</button>
   </nav>
 
   <!-- ══════════════════════════════════════════════════════════
        PAGE 6 — MARKET SIGNALS
   ═══════════════════════════════════════════════════════════════ -->
-  <div id="page-market-signals" class="page active">
+  <div id="page-market-signals" class="page">
 
     <!-- Coin selector -->
     <div class="card card-padded" style="margin-bottom:20px">
@@ -2418,7 +2418,7 @@
   </div><!-- /page-market-signals -->
 
   <!-- ══ PAGE: MOVERS ═════════════════════════════════════════════════════════ -->
-  <div id="page-movers" class="page">
+  <div id="page-movers" class="page active">
     <!-- Compact sticky control row -->
     <div class="mv-bar" id="mv-bar">
       <div class="mv-seg" id="mv-view-seg" role="group" aria-label="Movers view">
@@ -6631,7 +6631,8 @@ loadLayer2();
 loadLayer1();
 loadLayer3();
 loadSignalHistory();
-renderMsChart(msCoin);
+// Movers is the opening tab; the Signals TradingView chart loads when that tab is opened (showPage).
+mvEnterView();
 initLayerCollapseState();
 loadSignalState(false);
 loadSignalConfig();
