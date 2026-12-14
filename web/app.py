@@ -842,39 +842,31 @@ def _layer3_volume_divergence(klines: list) -> dict:
     }
 
 
-def _layer3_price_structure(klines: list) -> dict:
-    """Higher lows / lower highs structure from last 10 candles."""
-    if len(klines) < 10:
-        return {"error": "insufficient data"}
-    recent = klines[-10:]
-    lows   = [k["low"]  for k in recent]
-    highs  = [k["high"] for k in recent]
-
-    hl_run = lh_run = 0
-    for i in range(1, len(lows)):
-        hl_run = hl_run + 1 if lows[i]  > lows[i-1]  else 0
-        lh_run = lh_run + 1 if highs[i] < highs[i-1] else 0
-
-    higher_lows = hl_run >= 2
-    lower_highs = lh_run >= 2
-
-    if higher_lows and lower_highs:
-        signal, color, label = 0,  "yellow", "Compression — Breakout Pending"
-    elif higher_lows:
-        signal, color, label = 1,  "green",  "Higher Lows — Buyers Getting Aggressive"
-    elif lower_highs:
-        signal, color, label = -1, "red",    "Lower Highs — Sellers Getting Aggressive"
-    else:
-        signal, color, label = 0,  "grey",   "No Clear Structure"
-
+def _layer3_price_structure(symbol: str) -> dict:
+    """Price Structure vote from the Price Action Model (docs/PRICE_ACTION_MODEL.md §9.1):
+    +1 when the Daily state is BULL, −1 when BEAR, 0 otherwise. Uses the cached
+    /api/pam read (closed 4H candles, 15-min cache), so it adds no request while
+    that cache is fresh. Any PAM error becomes an error entry and the Layer 3
+    verdict is built from the other signals, as for any failed indicator."""
+    d = _get_pam_data(symbol)
+    if d.get("status") != "ok":
+        return {"error": d.get("message") or "price action model unavailable"}
+    read  = d["read"]
+    state = read["daily_state"]
+    event = read.get("daily_last_event")
+    vote  = int(read["layer3_vote"])
+    color = ("green" if vote > 0 else "red" if vote < 0
+             else "yellow" if state.endswith("_PENDING") else "grey")
+    label = f"Daily {state}" + (f" — last {event['event']}" if event else "")
     return {
         "label":       label,
         "color":       color,
-        "signal":      signal,
-        "higher_lows": higher_lows,
-        "lower_highs": lower_highs,
-        "lows":        [round(v, 4) for v in lows],
-        "highs":       [round(v, 4) for v in highs],
+        "signal":      vote,
+        "source":      "pam",
+        "daily_state": state,
+        "h4_state":    read["h4_state"],
+        "last_event":  event,
+        "pivots":      read["last_daily_pivots"],
     }
 
 
@@ -1019,7 +1011,7 @@ def _layer3_verdict_calc(vol: Optional[dict], structure: Optional[dict],
 
 
 def _get_layer3_data(symbol: str) -> dict:
-    """Layer 3 (Entry Timing): volume divergence, price structure, momentum,
+    """Layer 3 (Entry Timing): volume divergence, price structure (PAM Daily state), momentum,
     order book imbalance, and ATR volatility from Binance public API.
     Cached per symbol for _LAYER3_TTL seconds."""
     symbol = symbol.upper()
@@ -1039,7 +1031,7 @@ def _get_layer3_data(symbol: str) -> dict:
 
     for key, fn in [
         ("volume_divergence", lambda: _layer3_volume_divergence(klines)),
-        ("price_structure",   lambda: _layer3_price_structure(klines)),
+        ("price_structure",   lambda: _layer3_price_structure(symbol)),
         ("momentum",          lambda: _layer3_momentum(klines)),
         ("atr",               lambda: _layer3_atr(klines)),
     ]:
@@ -1153,7 +1145,8 @@ def _pam_levels(symbol: str) -> tuple:
 def _get_pam_data(symbol: str) -> dict:
     """current_read() plus the last _PAM_SETUP_ROWS rows of detect() for one coin.
 
-    Closed 4H candles are cached per symbol for _PAM_TTL seconds. The computed
+    Closed 4H candles are cached per symbol for _PAM_TTL seconds, and never past
+    the close of the next 4H candle (so a new close is picked up at once). The computed
     result is reused while neither the candles nor the coin's saved levels have
     changed. Errors are returned as a payload and never cached."""
     sym = _pam_symbol(symbol)
@@ -1170,13 +1163,15 @@ def _get_pam_data(symbol: str) -> dict:
     levels = _pam_levels(sym)
     cached = _pam_cache.get(sym)
     try:
-        if cached and now - cached["ts"] < _PAM_TTL:
+        if cached and now - cached["ts"] < _PAM_TTL and now < cached["next_close"]:
             df = cached["df"]
             if cached.get("levels") == levels and cached.get("result"):
                 return cached["result"]
         else:
             df = _pam_klines(sym)
-            cached = {"df": df, "ts": now}
+            # The newest closed bar opened at df.index[-1]; the forming one closes 8h after that.
+            cached = {"df": df, "ts": now,
+                      "next_close": (df.index[-1] + pd.Timedelta(hours=8)).timestamp()}
         read = pam.current_read(df)
         setups = pam.detect(df, levels=list(levels))
         rows = []
@@ -2957,6 +2952,96 @@ def webhook_deploy():
 
 
 
+# ── Price Action Model — Telegram signals ─────────────────────────────────────
+
+_PAM_ALERT_MAX_AGE_H = 12   # a SIGNAL older than this (bar close → now) is never sent
+
+
+def _pam_fmt_price(v: float) -> str:
+    if v >= 1000:
+        return f"${v:,.0f}"
+    if v >= 1:
+        return f"${v:,.2f}"
+    return f"${v:.6g}"
+
+
+def _format_pam_signal(symbol: str, s: dict) -> str:
+    """Telegram text for one PAM SIGNAL (legacy Markdown: no underscores in text)."""
+    coin  = symbol[:-4] if symbol.endswith("USDT") else symbol
+    side  = s["side"]
+    emoji = "🟢" if side == "LONG" else "🔴"
+    close = datetime.fromisoformat(s["time"]) + timedelta(hours=4)
+    sign  = "−" if side == "LONG" else "+"
+    src   = {"nearest_level": "nearest level", "measured_move": "measured move"}.get(
+        s.get("tp_source") or "", s.get("tp_source") or "")
+    tick  = lambda ok: "✓" if ok else "✗"
+    checks = " · ".join([
+        f"{tick(s.get('in_zone'))} zone" + (" (fresh)" if s.get("fresh_zone") else ""),
+        f"{tick(s.get('discount'))} " + ("discount" if side == "LONG" else "premium"),
+        f"{tick(s.get('at_level'))} your S/R level",
+        f"{tick(s.get('sweep'))} liquidity sweep",
+    ])
+    return "\n".join([
+        f"{emoji} *PAM SIGNAL — {coin} {side}*  (Grade {s['grade']}, score {s['score']:.0f})",
+        f"4H close {close.strftime('%Y-%m-%d %H:%M')} UTC",
+        "",
+        f"Entry: {_pam_fmt_price(s['entry'])}",
+        f"Stop: {_pam_fmt_price(s['stop'])}  ({sign}{s['stop_pct']:.2f}%)",
+        f"TP: {_pam_fmt_price(s['tp'])}" + (f"  ({src})" if src else ""),
+        f"R: {s['R']:.1f}",
+        "",
+        f"Thesis checks: {checks}",
+        "",
+        "Before entering:",
+        "• Playbook Step 4 — liquidation heatmap, long/short ratio, Layer 1",
+        "• Playbook Step 7 — risk gate",
+    ])
+
+
+def _pam_signals_job() -> None:
+    """Every 4H close + 2 min: send each new PAM SIGNAL for the five coins once.
+
+    "New" = not yet in pam_signals (symbol + bar time + side) and its bar
+    closed within _PAM_ALERT_MAX_AGE_H. A failed send is not recorded, so the
+    next run retries it while it is still fresh. With Telegram alerts switched
+    off the signal is recorded with sent=0. Each coin is isolated."""
+    enabled = _db.signal_config_get_all().get("telegram_enabled", True)
+    now = time.time()
+    for symbol in _SIGNAL_HISTORY_SYMBOLS:
+        try:
+            d = _get_pam_data(symbol)
+            if d.get("status") != "ok":
+                print(f"⚠️  PAM signals {symbol}: {d.get('message')}")
+                continue
+            for s in d["setups"]:
+                if s.get("status") != "SIGNAL":
+                    continue
+                bar_close = datetime.fromisoformat(s["time"]).timestamp() + 4 * 3600
+                if now - bar_close > _PAM_ALERT_MAX_AGE_H * 3600:
+                    continue
+                if _db.pam_signal_exists(symbol, s["time"], s["side"]):
+                    continue
+                if enabled and not send_telegram_message(_format_pam_signal(symbol, s)):
+                    continue
+                _db.pam_signal_insert({
+                    "symbol": symbol, "bar_time": s["time"], "side": s["side"],
+                    "grade": s["grade"], "score": s["score"], "entry": s["entry"],
+                    "stop": s["stop"], "tp": s["tp"], "stop_pct": s["stop_pct"],
+                    "r": s["R"], "tp_source": s.get("tp_source"),
+                    "sent_at": int(time.time() * 1000), "sent": 1 if enabled else 0,
+                })
+        except Exception as exc:
+            print(f"⚠️  PAM signals {symbol}: {exc}")
+
+
+@app.route("/api/pam/signals")
+def api_pam_signals():
+    """GET /api/pam/signals[?symbol=BTCUSDT] — PAM SIGNALs handled by the Telegram job."""
+    sym = request.args.get("symbol")
+    sym = _pam_symbol(sym) if sym else None
+    return jsonify(_db.pam_signals_recent(sym, limit=50))
+
+
 # ── Mover Events jobs ─────────────────────────────────────────────────────────
 
 def _mover_detect_job():
@@ -2994,6 +3079,7 @@ _signal_scheduler.add_job(_mover_detect_job, "interval", minutes=15, id="mover_d
                           next_run_time=datetime.utcnow() + timedelta(minutes=1))
 _signal_scheduler.add_job(_mover_outcomes_job, "interval", minutes=30, id="mover_outcomes",
                           next_run_time=datetime.utcnow() + timedelta(minutes=3))
+_signal_scheduler.add_job(_pam_signals_job, "cron", hour="*/4", minute=2, id="pam_signals")
 _signal_scheduler.start()
 
 

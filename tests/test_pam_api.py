@@ -196,3 +196,186 @@ def test_invalid_symbol(binance, client, bad):
     d = webapp._get_pam_data(bad)
     assert d["status"] == "error" and d["message"] == "invalid symbol"
     assert binance["calls"] == []
+
+
+# ── Phase 3: cache expiry at the 4H close ────────────────────────────────────
+
+def test_cache_expires_when_next_4h_candle_closes(binance, monkeypatch):
+    webapp._get_pam_data("ETHUSDT")
+    entry = webapp._pam_cache["ETHUSDT"]
+    nc = entry["next_close"]
+    entry["ts"] = nc - 120                     # fetched 2 min before the close: TTL not the limit
+    monkeypatch.setattr(webapp.time, "time", lambda: nc - 1)
+    webapp._get_pam_data("ETHUSDT")
+    assert len(binance["calls"]) == 1          # still before the close: cached
+    monkeypatch.setattr(webapp.time, "time", lambda: nc + 1)
+    webapp._get_pam_data("ETHUSDT")
+    assert len(binance["calls"]) == 2          # 3 min old, but a new candle closed: refetched
+
+
+# ── Phase 3: Layer 3 Price Structure vote from PAM ───────────────────────────
+
+def _pam_ok(daily="BULL", vote=1, event="BOS_UP", setups=()):
+    return {"status": "ok", "symbol": "BTCUSDT", "setups": list(setups),
+            "read": {"daily_state": daily, "h4_state": "BEAR_PENDING", "layer3_vote": vote,
+                     "daily_last_event": {"event": event, "time": "2026-12-01T00:00:00+00:00"} if event else None,
+                     "last_daily_pivots": [["HL", 90000.0], ["HH", 99000.0]], "nearest_zones": []}}
+
+
+@pytest.mark.parametrize("daily,vote,color", [("BULL", 1, "green"), ("BEAR", -1, "red"),
+                                              ("BULL_PENDING", 0, "yellow"), ("RANGE", 0, "grey")])
+def test_layer3_structure_vote(monkeypatch, daily, vote, color):
+    monkeypatch.setattr(webapp, "_get_pam_data", lambda s: _pam_ok(daily, vote, "BOS_UP"))
+    d = webapp._layer3_price_structure("BTCUSDT")
+    assert d["signal"] == vote and d["color"] == color
+    assert d["label"] == f"Daily {daily} — last BOS_UP"
+    assert d["h4_state"] == "BEAR_PENDING" and d["pivots"]
+
+
+def test_layer3_structure_label_without_event(monkeypatch):
+    monkeypatch.setattr(webapp, "_get_pam_data", lambda s: _pam_ok("RANGE", 0, None))
+    assert webapp._layer3_price_structure("BTCUSDT")["label"] == "Daily RANGE"
+
+
+def test_layer3_structure_error_drops_out_of_verdict(monkeypatch):
+    monkeypatch.setattr(webapp, "_get_pam_data",
+                        lambda s: {"status": "error", "symbol": s, "message": "boom"})
+    d = webapp._layer3_price_structure("BTCUSDT")
+    assert d == {"error": "boom"}
+    v = webapp._layer3_verdict_calc({"signal": 1}, None, {"signal": 1}, {"signal": 0})
+    assert v["total"] == 3 and v["code"] == "LONG"
+
+
+def test_layer3_verdict_thresholds_unchanged():
+    calc = lambda *sig: webapp._layer3_verdict_calc(*[{"signal": x} for x in sig])["code"]
+    assert calc(1, 1, 0, 0) == "LONG" and calc(-1, -1, 0, 0) == "SHORT"
+    assert calc(1, 0, 0, 0) == "WEAK_LONG" and calc(-1, 0, 0, 0) == "WEAK_SHORT"
+    assert calc(1, -1, 0, 0) == "NEUTRAL"
+
+
+def test_layer3_payload_uses_pam(binance, monkeypatch):
+    monkeypatch.setattr(webapp, "_get_pam_data", lambda s: _pam_ok("BEAR", -1, "BOS_DN"))
+    monkeypatch.setattr(webapp, "_layer3_order_book", lambda s: {"signal": 0, "label": "x", "color": "grey"})
+    binance["rows"] = klines(n=21)
+    webapp._layer3_cache.clear()
+    d = webapp._get_layer3_data("BTCUSDT")
+    webapp._layer3_cache.clear()
+    assert d["price_structure"]["signal"] == -1 and d["price_structure"]["source"] == "pam"
+    assert d["verdict"]["total"] == 4
+
+
+# ── Phase 3: Telegram job ─────────────────────────────────────────────────────
+
+def _bar(hours_ago):
+    """ISO open time of the 4H bar that closed `hours_ago` hours ago."""
+    from datetime import datetime, timezone
+    return datetime.fromtimestamp(time.time() - (hours_ago + 4) * 3600, timezone.utc).isoformat()
+
+
+def _sig(side="LONG", status="SIGNAL", hours_ago=0.05, **kw):
+    s = {"time": _bar(hours_ago), "side": side, "status": status, "score": 72.4, "grade": "A",
+         "entry": 90000.0, "stop": 88000.0, "tp": 99000.0, "stop_pct": 2.22, "R": 4.5,
+         "tp_source": "nearest_level", "reasons": "", "in_zone": True, "fresh_zone": True,
+         "discount": False, "at_level": False, "sweep": True}
+    s.update(kw)
+    return s
+
+
+@pytest.fixture
+def job(monkeypatch):
+    with _db._conn() as c:
+        c.execute("DELETE FROM pam_signals")
+    _db.signal_config_set("telegram_enabled", True)
+    state = {"setups": {}, "sent": [], "ok": True, "errors": set()}
+
+    def fake_pam(symbol):
+        if symbol in state["errors"]:
+            raise RuntimeError("boom")
+        return _pam_ok(setups=state["setups"].get(symbol, []))
+
+    def fake_send(text, parse_mode="Markdown"):
+        state["sent"].append(text)
+        return state["ok"]
+
+    monkeypatch.setattr(webapp, "_get_pam_data", fake_pam)
+    monkeypatch.setattr(webapp, "send_telegram_message", fake_send)
+    yield state
+    _db.signal_config_set("telegram_enabled", True)
+
+
+def test_job_sends_new_signal_once(job):
+    job["setups"]["BTCUSDT"] = [_sig(), _sig(status="REJECTED", reasons="R=1.20")]
+    webapp._pam_signals_job()
+    webapp._pam_signals_job()
+    assert len(job["sent"]) == 1
+    rows = _db.pam_signals_recent()
+    assert len(rows) == 1 and rows[0]["symbol"] == "BTCUSDT" and rows[0]["side"] == "LONG"
+    assert rows[0]["grade"] == "A" and rows[0]["r"] == 4.5 and rows[0]["sent"] == 1
+
+
+def test_job_key_is_symbol_bar_side(job):
+    t = _bar(0.05)
+    job["setups"]["BTCUSDT"] = [_sig(time=t), _sig(side="SHORT", time=t, entry=1, stop=2, tp=0.5)]
+    job["setups"]["ETHUSDT"] = [_sig(time=t)]
+    webapp._pam_signals_job()
+    assert len(job["sent"]) == 3 and len(_db.pam_signals_recent()) == 3
+
+
+def test_job_skips_stale_signals(job):
+    job["setups"]["BTCUSDT"] = [_sig(hours_ago=13), _sig(hours_ago=11, side="SHORT")]
+    webapp._pam_signals_job()
+    assert len(job["sent"]) == 1 and "SHORT" in job["sent"][0]
+
+
+def test_job_failed_send_is_retried(job):
+    job["setups"]["BTCUSDT"] = [_sig()]
+    job["ok"] = False
+    webapp._pam_signals_job()
+    assert _db.pam_signals_recent() == []
+    job["ok"] = True
+    webapp._pam_signals_job()
+    assert len(job["sent"]) == 2 and len(_db.pam_signals_recent()) == 1
+
+
+def test_job_telegram_disabled_records_without_sending(job):
+    _db.signal_config_set("telegram_enabled", False)
+    job["setups"]["BTCUSDT"] = [_sig()]
+    webapp._pam_signals_job()
+    assert job["sent"] == []
+    rows = _db.pam_signals_recent()
+    assert len(rows) == 1 and rows[0]["sent"] == 0
+    _db.signal_config_set("telegram_enabled", True)
+    webapp._pam_signals_job()
+    assert job["sent"] == []                   # not sent late when switched back on
+
+
+def test_job_one_coin_failing_does_not_stop_others(job):
+    job["errors"].add("BTCUSDT")
+    job["setups"]["ETHUSDT"] = [_sig()]
+    webapp._pam_signals_job()
+    assert len(job["sent"]) == 1
+
+
+def test_job_scheduled_after_each_4h_close():
+    j = webapp._signal_scheduler.get_job("pam_signals")
+    fields = {f.name: str(f) for f in j.trigger.fields}
+    assert fields["hour"] == "*/4" and fields["minute"] == "2"
+
+
+def test_message_contents():
+    text = webapp._format_pam_signal("BTCUSDT", _sig())
+    for part in ("BTC LONG", "Grade A", "Entry: $90,000", "Stop: $88,000", "−2.22%",
+                 "TP: $99,000", "nearest level", "R: 4.5", "Step 4", "Step 7", "✓ zone (fresh)", "✗ discount"):
+        assert part in text, part
+    assert "_" not in text                     # legacy Markdown: underscores would break it
+    short = webapp._format_pam_signal("ZECUSDT", _sig(side="SHORT", entry=400.5, stop=410.25, tp=360.0, stop_pct=2.43))
+    assert "ZEC SHORT" in short and "$400.50" in short and "+2.43%" in short and "premium" in short
+
+
+def test_signals_route(job, client):
+    job["setups"]["BTCUSDT"] = [_sig()]
+    job["setups"]["ETHUSDT"] = [_sig()]
+    webapp._pam_signals_job()
+    assert len(client.get("/api/pam/signals").get_json()) == 2
+    rows = client.get("/api/pam/signals?symbol=eth").get_json()
+    assert len(rows) == 1 and rows[0]["symbol"] == "ETHUSDT"

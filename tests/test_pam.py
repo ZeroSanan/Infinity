@@ -170,3 +170,11 @@ def test_current_read_includes_completed_day(df):
     got = current_read(df.iloc[:end])
     assert got["daily_state"] == STATE_NAME[int(expect.state[-1])]
     assert got["last_daily_pivots"] == [(p.label, round(p.price, 2)) for p in expect.pivots[-4:]]
+
+
+def test_current_read_last_events(df):
+    cr = current_read(df)
+    for key in ("daily_last_event", "h4_last_event"):
+        ev = cr[key]
+        assert ev is None or (ev["event"] in ("BOS_UP", "BOS_DN", "CHOCH_UP", "CHOCH_DN")
+                              and pd.Timestamp(ev["time"]) <= df.index[-1])

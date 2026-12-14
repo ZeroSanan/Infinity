@@ -389,6 +389,14 @@ def current_read(df4: pd.DataFrame, cfg: PAMConfig | None = None) -> dict:
     price, t = float(df4["close"].iloc[-1]), len(df4) - 1
     live = lambda S, i: sorted([z for z in S.zones if z.alive(i)], key=lambda z: abs((z.top + z.bottom) / 2 - price))
     d_state = int(ED.state[-1])
+
+    def last_event(S, index):
+        """Most recent BOS/CHOCH (sweeps are not breaks) and the bar it happened on."""
+        for i in range(len(S.event) - 1, -1, -1):
+            if S.event[i] in ("BOS_UP", "BOS_DN", "CHOCH_UP", "CHOCH_DN"):
+                return dict(event=S.event[i], time=index[i].isoformat())
+        return None
+
     return dict(
         price=price,
         daily_state=STATE_NAME[d_state], h4_state=STATE_NAME[int(E4.state[-1])],
@@ -396,4 +404,5 @@ def current_read(df4: pd.DataFrame, cfg: PAMConfig | None = None) -> dict:
         last_daily_pivots=[(p.label, round(p.price, 2)) for p in ED.pivots[-4:]],
         nearest_zones=[dict(tf=tf, kind=z.kind, bottom=round(z.bottom, 2), top=round(z.top, 2), touches=len(z.touches))
                        for tf, S, i in (("4H", E4, t), ("1D", ED, len(dD) - 1)) for z in live(S, i)[:2]],
+        daily_last_event=last_event(ED, dD.index), h4_last_event=last_event(E4, df4.index),
     )

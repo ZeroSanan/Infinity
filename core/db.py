@@ -176,6 +176,24 @@ CREATE TABLE IF NOT EXISTS mover_backfill_progress (
     finished_at INTEGER NOT NULL,
     PRIMARY KEY (symbol, market)
 );
+
+-- Price Action Model SIGNALs already handled by the Telegram job (one row each).
+CREATE TABLE IF NOT EXISTS pam_signals (
+    symbol     TEXT NOT NULL,                      -- e.g. 'BTCUSDT'
+    bar_time   TEXT NOT NULL,                      -- trigger 4H bar open, ISO-8601 UTC
+    side       TEXT NOT NULL,                      -- 'LONG' | 'SHORT'
+    grade      TEXT NOT NULL,                      -- 'A' | 'B' | 'C' (tier(score))
+    score      REAL,
+    entry      REAL NOT NULL,
+    stop       REAL NOT NULL,
+    tp         REAL NOT NULL,
+    stop_pct   REAL NOT NULL,
+    r          REAL NOT NULL,
+    tp_source  TEXT,
+    sent_at    INTEGER NOT NULL,                   -- UTC epoch ms (when handled)
+    sent       INTEGER NOT NULL DEFAULT 1,         -- 0 = recorded while Telegram alerts were off
+    PRIMARY KEY (symbol, bar_time, side)
+);
 """
 
 _DEFAULT_CONFIG = {
@@ -842,3 +860,38 @@ def mover_backfill_reset(market: Optional[str] = None) -> None:
             c.execute("DELETE FROM mover_backfill_progress WHERE market=?", (market,))
         else:
             c.execute("DELETE FROM mover_backfill_progress")
+
+
+# ── Price Action Model signals ────────────────────────────────────────────────
+
+_PAM_SIGNAL_COLS = ("symbol", "bar_time", "side", "grade", "score", "entry", "stop",
+                    "tp", "stop_pct", "r", "tp_source", "sent_at", "sent")
+
+
+def pam_signal_exists(symbol: str, bar_time: str, side: str) -> bool:
+    with _conn() as c:
+        row = c.execute("SELECT 1 FROM pam_signals WHERE symbol=? AND bar_time=? AND side=?",
+                        (symbol, bar_time, side)).fetchone()
+    return row is not None
+
+
+def pam_signal_insert(sig: dict) -> bool:
+    """Record a sent signal. False if (symbol, bar_time, side) was already recorded."""
+    with _conn() as c:
+        cur = c.execute(
+            f"INSERT OR IGNORE INTO pam_signals ({','.join(_PAM_SIGNAL_COLS)}) "
+            f"VALUES ({','.join('?' * len(_PAM_SIGNAL_COLS))})",
+            tuple(sig.get(k) for k in _PAM_SIGNAL_COLS),
+        )
+        return cur.rowcount == 1
+
+
+def pam_signals_recent(symbol: Optional[str] = None, limit: int = 50) -> list:
+    with _conn() as c:
+        if symbol:
+            rows = c.execute("SELECT * FROM pam_signals WHERE symbol=? ORDER BY bar_time DESC LIMIT ?",
+                             (symbol, limit)).fetchall()
+        else:
+            rows = c.execute("SELECT * FROM pam_signals ORDER BY bar_time DESC LIMIT ?",
+                             (limit,)).fetchall()
+    return [dict(r) for r in rows]

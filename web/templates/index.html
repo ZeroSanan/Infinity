@@ -1324,6 +1324,24 @@
   .ms-signal-cfg-btn { font-size:11px; color:var(--muted); background:none; border:none; cursor:pointer; padding:2px 6px; border-radius:4px; }
   .ms-signal-cfg-btn:hover { background:var(--surface2); }
   .ms-signal-rows { padding:4px 0; }
+  /* Price Action (PAM) card */
+  .pam-body { padding:12px 14px; display:flex; flex-direction:column; gap:14px; }
+  .pam-states { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .pam-box { background:var(--surface2); border-radius:var(--radius-sm); padding:10px 12px; display:flex; flex-direction:column; gap:6px; min-width:0; }
+  .pam-lbl { font-size:10px; font-weight:700; letter-spacing:.6px; color:var(--muted); text-transform:uppercase; }
+  .pam-swings { display:flex; flex-wrap:wrap; gap:6px; }
+  .pam-swing { font-size:12px; font-variant-numeric:tabular-nums; padding:4px 8px; border-radius:6px; background:var(--surface2); white-space:nowrap; }
+  .pam-swing b { margin-right:4px; }
+  .pam-swing.up b { color:#1d8a3b; } .pam-swing.down b { color:#c41f1f; } .pam-swing.flat b { color:var(--muted); }
+  .pam-zone { display:flex; justify-content:space-between; gap:8px; font-size:12px; font-variant-numeric:tabular-nums; padding:5px 0; border-bottom:1px solid var(--border); }
+  .pam-zone:last-child { border-bottom:none; }
+  .pam-zone .d { color:#1d8a3b; font-weight:600; } .pam-zone .s { color:#c41f1f; font-weight:600; }
+  .pam-setup-top { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+  .pam-nums { display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; font-size:12px; font-variant-numeric:tabular-nums; }
+  .pam-nums div { display:flex; flex-direction:column; gap:2px; } .pam-nums span { font-size:10px; color:var(--muted); }
+  .pam-gates { margin:0; padding-left:18px; font-size:12px; color:var(--text2); }
+  .pam-note { font-size:11px; color:var(--muted); }
+  @media (max-width: 600px) { .pam-states { grid-template-columns:1fr; } .pam-nums { grid-template-columns:repeat(2, 1fr); } }
   .ms-signal-row { display:flex; align-items:center; gap:8px; padding:7px 14px; border-bottom:1px solid var(--border); cursor:pointer; transition:background .12s; }
   .ms-signal-row:last-child { border-bottom:none; }
   .ms-signal-row:hover { background:var(--surface2); }
@@ -1959,7 +1977,7 @@
 
           <!-- Price Structure -->
           <div class="ms-panel">
-            <div class="ms-panel-head"><span>Price Structure</span><button class="ms-info-btn" onclick="openMsModal(MS_MODAL.l3structure.title, MS_MODAL.l3structure.body)" aria-label="About Price Structure" title="About Price Structure">ⓘ</button></div>
+            <div class="ms-panel-head"><span>Price Structure (Daily)</span><button class="ms-info-btn" onclick="openMsModal(MS_MODAL.l3structure.title, MS_MODAL.l3structure.body)" aria-label="About Price Structure" title="About Price Structure">ⓘ</button></div>
             <span class="ms-pill grey" id="ms-l3-structure-pill">—</span>
             <svg id="ms-l3-structure-chart" class="ms-chart" viewBox="0 0 300 64" preserveAspectRatio="none"></svg>
             <div class="ms-stat-sub" id="ms-l3-structure-sub"></div>
@@ -2033,6 +2051,18 @@
           <label class="ms-signal-cfg-toggle"><input type="checkbox" id="ms-signal-cfg-tp" checked onchange="saveSignalConfig()"> On</label>
         </div>
       </div>
+    </div>
+
+    <!-- Price Action (PAM) -->
+    <div class="ms-signal-card" id="pam-card">
+      <div class="ms-signal-card-hdr">
+        <span class="ms-signal-card-title">📐 PRICE ACTION</span>
+        <div class="ms-signal-card-actions">
+          <span class="pam-note" id="pam-updated"></span>
+          <button class="ms-info-btn" onclick="openMsModal(MS_MODAL.pam.title, MS_MODAL.pam.body)" aria-label="About Price Action" title="About Price Action">ⓘ</button>
+        </div>
+      </div>
+      <div class="pam-body" id="pam-body"><div class="pam-note">Loading price action…</div></div>
     </div>
 
     <!-- Resistance / Support Level Alerts (collapsed by default) -->
@@ -3468,15 +3498,28 @@ const MS_MODAL = {
   },
 
   l3structure: {
-    title: 'Price Structure',
+    title: 'Price Structure (Daily)',
     body: `
-      <p>Price structure is the pattern of highs and lows over recent candles. It tells you who is winning the fight between buyers and sellers — not from a smoothed indicator that lags, but from the raw behavior of price itself.</p>
-      <p><strong>HIGHER LOWS — Buyers Getting Aggressive:</strong><br>Each time price dips, buyers step in sooner and at a higher price than the last dip. They are not waiting for lower prices — they are eager to buy. This shows increasing buyer conviction.</p>
-      <p>Imagine an auction where each bidder raises their hand earlier and at a higher price each round. The buyers want it more with each passing moment.</p>
-      <p><strong>LOWER HIGHS — Sellers Getting Aggressive:</strong><br>Each time price rallies, sellers appear sooner and at a lower price than the last rally. They are not waiting for higher prices — they are eager to sell.</p>
-      <p><strong>COMPRESSION (Both at Once):</strong><br>Higher lows AND lower highs simultaneously means the price is being squeezed into a tighter range. Like a coiled spring — the longer it compresses, the more violent the eventual breakout. Direction unknown until it breaks.</p>
-      <p><strong>NO CLEAR STRUCTURE:</strong><br>Price is moving randomly with no consistent pattern. Choppy market. Wait for a clearer pattern to form.</p>
-      <p><strong>HOW TO USE:</strong><br>Price structure is the most honest signal in Layer 3 — it cannot be manipulated by a single large order and it does not lag. It simply shows whether buyers or sellers are behaving with increasing urgency over the last 10 candles.</p>
+      <p>This vote comes from the <strong>Price Action Model</strong>: it reads the Daily trend from swing highs and lows, the way a chart reader would.</p>
+      <p><strong>BULL (+1):</strong> price broke above the last Daily swing high and the last pullback held a higher low. Buyers are in control.</p>
+      <p><strong>BEAR (−1):</strong> price broke below the last Daily swing low and the last bounce made a lower high. Sellers are in control.</p>
+      <p><strong>PENDING or RANGE (0):</strong> the trend has just been challenged (a change of character) but not confirmed, or there is no trend yet. No vote either way.</p>
+      <p><strong>THE CHART:</strong> the last four Daily swings. HH / HL (green) are higher highs and higher lows; LH / LL (red) are lower highs and lower lows.</p>
+      <p>Only closed candles are used, so the vote never changes in hindsight. The 4H state underneath is the shorter-term trend, shown for context; it does not vote.</p>
+    `
+  },
+
+  pam: {
+    title: 'Price Action — How to Read It',
+    body: `
+      <p>A rule-based read of the chart on closed 4H candles (Daily candles are built from them).</p>
+      <p><strong>DAILY / 4H STATE:</strong> the trend from swing highs and lows. A <em>break (BOS)</em> continues the trend; a <em>change of character (CHOCH)</em> is the first sign it may be turning, so the state becomes <em>pending</em>.</p>
+      <p><strong>LAST DAILY SWINGS:</strong> HH higher high, HL higher low, LH lower high, LL lower low, EQH / EQL equal highs or lows.</p>
+      <p><strong>NEAREST LIVE ZONES:</strong> demand (buyers) and supply (sellers) zones where a strong move started and that price has not yet run through. Touches = how many times price has come back to it; the first touch is usually the strongest.</p>
+      <p><strong>LATEST SETUP:</strong> the most recent trigger: a 4H close back through the pullback's last swing in the direction of the Daily trend. It is a <strong>SIGNAL</strong> only when all five gates pass: Daily trend agrees, pullback at a zone / discount / your level, stop 2–5% away, and at least 3R to the nearest target. Otherwise it shows which gates failed.</p>
+      <p><strong>GRADE:</strong> A ≥ 70, B 50–69, C below 50, from location, candle strength, liquidity sweep, reward and trend quality. It ranks signals; it does not change your risk.</p>
+      <p>New SIGNALs are sent to Telegram 2 minutes after each 4H close. Always finish Playbook Step 4 (heatmap, long/short, Layer 1) and the Step 7 risk gate yourself.</p>
+      <p>The structural settings are starting values and have not yet been backtested on real data.</p>
     `
   },
 
@@ -4149,7 +4192,7 @@ function updateGridMechSummary(){
 function updateGridL3Summary(){
   const vol = document.getElementById('ms-l3-vol-dir')?.textContent || '—';
   document.getElementById('ms-grid-l3-vol').textContent = vol;
-  const struct = document.getElementById('ms-l3-structure-sub')?.textContent || '—';
+  const struct = document.getElementById('ms-l3-structure-pill')?.textContent || '—';
   document.getElementById('ms-grid-l3-struct').textContent = struct;
   const mom = document.getElementById('ms-l3-roc6')?.textContent || '—';
   document.getElementById('ms-grid-l3-mom').textContent = mom;
@@ -4254,6 +4297,7 @@ async function saveClaudeKey(){
 
 // ── Layer 3 — Entry Timing ────────────────────────────────────────────────────
 async function loadLayer3() {
+  loadPriceAction();
   try {
     const data = await api(`/api/layer3/${MS_SYMBOLS[msCoin]}`);
     if (data.error) { renderL3FallbackError(); return; }
@@ -4297,26 +4341,130 @@ function renderL3PriceStructure(d) {
   const sub  = document.getElementById('ms-l3-structure-sub');
   if (!d || d.error) {
     if (pill) { pill.textContent = 'Unavailable'; pill.className = 'ms-pill grey'; }
+    if (sub)  sub.textContent = '';
+    if (svg)  svg.innerHTML = '';
     return;
   }
   if (pill) { pill.textContent = d.label; pill.className = 'ms-pill ' + d.color; }
-  if (sub)  sub.textContent  = (d.higher_lows ? '✓ Higher Lows' : '') + (d.higher_lows && d.lower_highs ? '  ' : '') + (d.lower_highs ? '✓ Lower Highs' : '');
+  if (sub)  sub.textContent = '4H: ' + pamStateText(d.h4_state);
+  if (svg)  svg.innerHTML = pamSwingSvg(d.pivots || []);
+}
 
-  if (svg && d.highs && d.lows) {
-    const all = [...d.highs, ...d.lows];
-    const min = Math.min(...all), max = Math.max(...all);
-    const rng = (max - min) || 1;
-    const n = d.highs.length, W = 300, H = 64;
-    const xs = d.highs.map((_, i) => Math.round(i / (n - 1) * W));
-    const yH = d.highs.map(v => H - 4 - Math.round(((v - min) / rng) * (H - 10)));
-    const yL = d.lows.map(v  => H - 4 - Math.round(((v - min) / rng) * (H - 10)));
-    const hc = d.lower_highs ? '#c41f1f' : '#8e8e93';
-    const lc = d.higher_lows ? '#1d8a3b' : '#8e8e93';
-    svg.innerHTML =
-      `<polyline points="${xs.map((x,i)=>x+','+yH[i]).join(' ')}" fill="none" stroke="${hc}" stroke-width="1.5" opacity="0.8"/>` +
-      `<polyline points="${xs.map((x,i)=>x+','+yL[i]).join(' ')}" fill="none" stroke="${lc}" stroke-width="1.5" opacity="0.8"/>` +
-      xs.map((x,i)=>`<circle cx="${x}" cy="${yH[i]}" r="2.5" fill="${hc}"/><circle cx="${x}" cy="${yL[i]}" r="2.5" fill="${lc}"/>`).join('');
+// Zigzag of the last Daily swings (label, price), HH/HL green, LH/LL red.
+function pamSwingSvg(pivots) {
+  if (!pivots || pivots.length < 2) return '';
+  const W = 300, H = 64, pad = 14;
+  const ps  = pivots.map(p => p[1]);
+  const min = Math.min(...ps), max = Math.max(...ps), rng = (max - min) || 1;
+  const xs  = pivots.map((_, i) => Math.round(pad + i / (pivots.length - 1) * (W - 2 * pad)));
+  const ys  = ps.map(v => Math.round(H - 12 - ((v - min) / rng) * (H - 24)));
+  const col = l => /^(HH|HL)$/.test(l) ? '#1d8a3b' : /^(LH|LL)$/.test(l) ? '#c41f1f' : '#8e8e93';
+  return `<polyline points="${xs.map((x, i) => x + ',' + ys[i]).join(' ')}" fill="none" stroke="#8e8e93" stroke-width="1.5"/>` +
+    pivots.map((p, i) => {
+      const top = ys[i] < H / 2;
+      return `<circle cx="${xs[i]}" cy="${ys[i]}" r="3" fill="${col(p[0])}"/>` +
+        `<text x="${xs[i]}" y="${top ? ys[i] + 12 : ys[i] - 5}" font-size="9" font-weight="700" text-anchor="middle" fill="${col(p[0])}">${esc(p[0] || '')}</text>`;
+    }).join('');
+}
+
+// ── Price Action (PAM) card ─────────────────────────────────────────────────
+const PAM_STATE = {
+  BULL: ['Bull', 'green'], BULL_PENDING: ['Bull pending', 'yellow'], RANGE: ['Range', 'grey'],
+  BEAR_PENDING: ['Bear pending', 'yellow'], BEAR: ['Bear', 'red'],
+};
+const PAM_EVENT = { BOS_UP: 'break up (BOS)', BOS_DN: 'break down (BOS)', CHOCH_UP: 'change of character up', CHOCH_DN: 'change of character down' };
+function pamStateText(st) { return (PAM_STATE[st] || [st || '—'])[0]; }
+function pamPrice(v) {
+  if (v == null || !isFinite(v)) return '—';
+  const a = Math.abs(v);
+  return '$' + (a >= 1000 ? Math.round(v).toLocaleString('en-US')
+             : a >= 1 ? v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+             : Number(v.toPrecision(4)).toString());
+}
+function pamDate(iso, withTime) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  const o = { month: 'short', day: 'numeric', timeZone: 'UTC' };
+  if (withTime) Object.assign(o, { hour: '2-digit', minute: '2-digit', hour12: false });
+  return d.toLocaleString('en-GB', o) + (withTime ? ' UTC' : '');
+}
+// "daily_bias=BULL_PENDING;stop_pct=6.10;R=1.20;no_location" -> plain-English failed gates
+function pamGates(reasons, side) {
+  if (!reasons) return [];
+  const want = side === 'SHORT' ? 'Bear' : 'Bull';
+  return reasons.split(';').filter(Boolean).map(r => {
+    const [k, v] = r.split('=');
+    if (k === 'daily_bias') return `Daily trend is ${pamStateText(v)} (needs ${want})`;
+    if (k === 'no_location') return 'Pullback not at a zone, ' + (side === 'SHORT' ? 'premium' : 'discount') + ' or your level';
+    if (k === 'stop_pct')   return `Stop ${Number(v).toFixed(2)}% away (needs 2–5%)`;
+    if (k === 'R')          return `Reward ${isFinite(Number(v)) ? Number(v).toFixed(1) + 'R' : 'n/a'} (needs ≥ 3R)`;
+    return r;
+  });
+}
+
+let _pamReq = 0;
+async function loadPriceAction() {
+  const body = document.getElementById('pam-body');
+  if (!body) return;
+  const req = ++_pamReq, coin = msCoin;
+  let d;
+  try { d = await api(`/api/pam/${MS_SYMBOLS[coin]}`); }
+  catch (e) { d = { status: 'error', message: 'request failed' }; }
+  if (req !== _pamReq) return;                       // a newer coin/refresh won
+  renderPriceAction(d);
+}
+
+function renderPriceAction(d) {
+  const body = document.getElementById('pam-body');
+  const upd  = document.getElementById('pam-updated');
+  if (!d || d.status !== 'ok') {
+    if (upd) upd.textContent = '';
+    body.innerHTML = `<div class="pam-note">⚠️ Price action unavailable — ${esc((d && d.message) || 'unknown error')}</div>`;
+    return;
   }
+  if (upd) upd.textContent = 'Last 4H close ' + pamDate(d.last_candle_close, true);
+  const r = d.read;
+  const stateBox = (lbl, st, ev) => {
+    const [txt, col] = PAM_STATE[st] || [st, 'grey'];
+    return `<div class="pam-box"><span class="pam-lbl">${lbl}</span>` +
+      `<span class="ms-pill ${col}">${esc(txt)}</span>` +
+      `<span class="ms-stat-sub">${ev ? 'Last: ' + esc(PAM_EVENT[ev.event] || ev.event) + ' · ' + esc(pamDate(ev.time, lbl === '4H')) : 'No break yet'}</span></div>`;
+  };
+  const swings = (r.last_daily_pivots || []).map(([lbl, px]) => {
+    const cls = /^(HH|HL)$/.test(lbl) ? 'up' : /^(LH|LL)$/.test(lbl) ? 'down' : 'flat';
+    return `<span class="pam-swing ${cls}"><b>${esc(lbl || '?')}</b>${pamPrice(px)}</span>`;
+  }).join('') || '<span class="pam-note">No confirmed swings yet</span>';
+  const zones = (r.nearest_zones || []).map(z =>
+    `<div class="pam-zone"><span><span class="${z.kind === 'demand' ? 'd' : 's'}">${z.tf} ${z.kind}</span> ${pamPrice(z.bottom)} – ${pamPrice(z.top)}</span>` +
+    `<span class="ms-stat-sub">${z.touches} touch${z.touches === 1 ? '' : 'es'}</span></div>`).join('')
+    || '<div class="pam-note">No live zones</div>';
+
+  const s = (d.setups || []).slice(-1)[0];
+  let setup = '<div class="pam-note">No setup in the last 166 days</div>';
+  if (s) {
+    const ok = s.status === 'SIGNAL';
+    const gates = pamGates(s.reasons, s.side);
+    setup =
+      `<div class="pam-setup-top">` +
+        `<span class="ms-pill ${s.side === 'LONG' ? 'green' : 'red'}">${s.side}</span>` +
+        `<span class="ms-pill ${ok ? 'blue' : 'grey'}">${ok ? 'SIGNAL' : 'REJECTED'}</span>` +
+        `<span class="ms-pill grey">Grade ${esc(s.grade || '—')} · ${Math.round(s.score)}</span>` +
+        `<span class="ms-stat-sub">4H close ${esc(pamDate(new Date(new Date(s.time).getTime() + 4 * 3600e3).toISOString(), true))}</span>` +
+      `</div>` +
+      `<div class="pam-nums">` +
+        `<div><span>Entry</span>${pamPrice(s.entry)}</div>` +
+        `<div><span>Stop</span>${pamPrice(s.stop)} (${s.stop_pct != null ? s.stop_pct.toFixed(2) + '%' : '—'})</div>` +
+        `<div><span>Target</span>${pamPrice(s.tp)}</div>` +
+        `<div><span>Reward</span>${s.R != null ? s.R.toFixed(1) + 'R' : '—'}</div>` +
+      `</div>` +
+      (gates.length ? `<div><span class="pam-lbl">Failed gates</span><ul class="pam-gates">${gates.map(g => `<li>${esc(g)}</li>`).join('')}</ul></div>` : '');
+  }
+
+  body.innerHTML =
+    `<div class="pam-states">${stateBox('Daily', r.daily_state, r.daily_last_event)}${stateBox('4H', r.h4_state, r.h4_last_event)}</div>` +
+    `<div><div class="pam-lbl" style="margin-bottom:6px">Last Daily swings</div><div class="pam-swings">${swings}</div></div>` +
+    `<div><div class="pam-lbl">Nearest live zones</div>${zones}</div>` +
+    `<div style="display:flex;flex-direction:column;gap:8px"><div class="pam-lbl">Latest setup</div>${setup}</div>`;
 }
 
 function renderL3Momentum(d) {
