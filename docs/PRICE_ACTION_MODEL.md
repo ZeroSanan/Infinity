@@ -224,6 +224,51 @@ Tests: bear on a series = bull on the mirrored series (prices negated); ACTIVE �
 real SIGNAL on the last 2 bars; BLOCKED ⟹ Daily not in that direction; stops and
 targets on the correct side; viable ⟹ the gates pass.
 
+## 12. Automatic support and resistance
+
+`sr_levels(df4)` finds the strongest support and resistance levels around the
+last closed 4H price. It uses only the candles it is given, so for a backtest it
+must be computed from the data available at each bar.
+
+**1. Touches.** Every Daily swing (weight 2) and 4H swing (weight 1) from the
+zigzag in §1 is a touch at its price. Its **reaction** is the distance to the next
+opposite swing (for the latest swing: the move away so far), in current Daily ATR,
+capped at 3.
+
+**2. Levels = density peaks.** With bandwidth `b = 0.35 × ATR_D`:
+
+```
+density(x) = Σ wᵢ · exp(−½ ((x − pᵢ) / b)²)
+```
+
+on a price grid of step `b/5`. Local maxima are taken strongest first; each takes
+the not-yet-used touches within ±`b`. Level price = weighted mean of its touches;
+`low` and `high` = the touch range.
+
+**3. Breaks.** From the first touch on, count Daily closes that cross the level
+(closes within ±0.1 × ATR_D are ignored). One cross after the last touch =
+`flipped` (support became resistance or vice versa). Two or more = the level is
+spent and dropped.
+
+**4. Score (0–100).**
+
+| Part | Max | Formula |
+|---|---|---|
+| Touches | 35 | `min(Σw, 10) / 10 × 35` |
+| Reaction | 25 | `min(mean reaction, 3) / 3 × 25` (weighted mean, ATR_D units) |
+| Recency | 20 | `20 × exp(−days since last touch / 60)` |
+| Role flip | 10 | 10 if the touches include both swing highs and swing lows |
+| Clean | 10 | `10 − 5 × max(0, crosses − flips)`, floor 0 |
+
+**5. Selection.** Levels within ±20 % of price and with score ≥ 30. The role is
+support if below price, resistance if above. Keep the 3 highest-scoring on each
+side. **Strong** = score ≥ 60: only strong levels are used by PAM for location and
+targets. Weaker ones are shown on charts only.
+
+**Tests:** a series bouncing between 100 and 120 must produce strong levels at
+both. Roles and scores mirror exactly on the inverted series. Bounds, counts and
+window are respected.
+
 ---
 
 > PAM is decision support. It does not place trades, and nothing in it is financial advice.

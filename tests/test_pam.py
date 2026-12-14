@@ -229,4 +229,65 @@ def test_chart_data_shape(df):
     assert all(p["t"] >= t0 for p in cd["pivots"]) and all(e["t"] >= t0 for e in cd["events"])
     assert len([z for z in cd["zones"]]) <= 8 and all(z["lo"] < z["hi"] for z in cd["zones"])
     assert set(cd["scenarios"]) == {"bull", "bear", "lead"}
+    assert isinstance(cd["sr_levels"], list)
     json.dumps(cd, default=float)                               # serialisable after numpy → float
+
+
+# ── sr_levels(): automatic support / resistance ──────────────────────────────
+
+def _range_series(lo=100.0, hi=120.0, cycles=6, bars=1000, seed=0):
+    """Price bouncing between two known levels with noise: the levels must be found."""
+    rng = np.random.default_rng(seed)
+    t = np.linspace(0, cycles * 2 * np.pi, bars * 24)
+    mid, amp = (lo + hi) / 2, (hi - lo) / 2
+    p = mid + amp * np.clip(1.15 * np.sin(t), -1, 1) + rng.normal(0, 0.25, t.size)
+    m = p.reshape(bars, 24)
+    o = np.r_[m[0, 0], m[:-1, -1]]
+    idx = pd.date_range("2025-01-01", periods=bars, freq="4h", tz="UTC")
+    return pd.DataFrame({"open": o, "high": np.maximum(m.max(1), o),
+                         "low": np.minimum(m.min(1), o), "close": m[:, -1]}, index=idx)
+
+
+def test_sr_finds_known_range_levels():
+    from core.price_action import sr_levels
+    L = sr_levels(_range_series())
+    sup = [x for x in L if x["role"] == "support"]
+    res = [x for x in L if x["role"] == "resistance"]
+    assert any(abs(x["price"] - 100) < 1.5 and x["strong"] for x in sup)
+    assert any(abs(x["price"] - 120) < 1.5 and x["strong"] for x in res)
+
+
+@pytest.mark.parametrize("cut", [2000, 3500, 5000, 6500])
+def test_sr_properties(df, cut):
+    from core.price_action import sr_levels, SRConfig
+    d = df.iloc[cut - 1000:cut]
+    price, L, sr = float(d.close.iloc[-1]), sr_levels(df.iloc[cut - 1000:cut]), SRConfig()
+    assert sum(x["role"] == "support" for x in L) <= sr.per_side
+    assert sum(x["role"] == "resistance" for x in L) <= sr.per_side
+    for x in L:
+        assert 0 <= x["score"] <= 100 and x["score"] >= sr.min_score
+        assert abs(x["price"] - price) / price * 100 <= sr.window_pct
+        assert (x["price"] < price) == (x["role"] == "support")
+        assert x["strong"] == (x["score"] >= sr.strong_score)
+        assert x["low"] <= x["price"] <= x["high"]
+
+
+@pytest.mark.parametrize("cut", [2500, 4500])
+def test_sr_symmetry(df, cut):
+    from core.price_action import sr_levels
+    d = df.iloc[cut - 1000:cut]
+    a = sorted(sr_levels(d), key=lambda x: x["price"])
+    b = sorted(sr_levels(mirror(d)), key=lambda x: -x["price"])
+    assert len(a) == len(b)
+    for x, y in zip(a, b):
+        assert x["price"] == pytest.approx(-y["price"], rel=1e-9)
+        assert x["score"] == y["score"] and x["role"] != y["role"]
+
+
+def test_strong_levels_feed_detect(df):
+    """Strong auto levels plug into detect() like manual levels (no crash, same columns)."""
+    from core.price_action import sr_levels, strong_level_prices
+    d = df.iloc[3000:4000]
+    lv = strong_level_prices(sr_levels(d))
+    out = detect(d, levels=lv)
+    assert list(out.columns[:5]) == list(detect(d).columns[:5])

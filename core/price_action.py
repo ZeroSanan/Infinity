@@ -563,8 +563,10 @@ def scenarios(df4: pd.DataFrame, cfg: PAMConfig | None = None, levels=(), setups
     return dict(bull=bull, bear=bear, lead=best[0] if best[1]["status"] != "BLOCKED" else None)
 
 
-def chart_data(df4: pd.DataFrame, cfg: PAMConfig | None = None, levels=(), bars: int = 120) -> dict:
-    """Everything a chart needs, already in price space and clipped to the last `bars` candles."""
+def chart_data(df4: pd.DataFrame, cfg: PAMConfig | None = None, levels=(), bars: int = 120,
+               sr: list | None = None) -> dict:
+    """Everything a chart needs, already in price space and clipped to the last `bars` candles.
+    `sr` = output of sr_levels(); computed here when not given."""
     cfg = cfg or PAMConfig()
     E4 = structure(df4, cfg, cfg.swing_mult_ltf, cfg.range_bars_ltf)
     dD = _daily_complete(df4)
@@ -596,4 +598,133 @@ def chart_data(df4: pd.DataFrame, cfg: PAMConfig | None = None, levels=(), bars:
     setups = detect(df4, cfg, levels)
     return dict(candles=candles, pivots=piv4 + pivD, events=ev, zones=zones, levels=list(levels),
                 daily_state=STATE_NAME[int(ED.state[-1])], h4_state=STATE_NAME[int(E4.state[-1])],
-                scenarios=scenarios(df4, cfg, levels, setups))
+                scenarios=scenarios(df4, cfg, levels, setups),
+                sr_levels=sr if sr is not None else sr_levels(df4, cfg))
+
+
+# ----------------------------------------------------------------------------
+# automatic support / resistance levels
+# ----------------------------------------------------------------------------
+# A level is a cluster of swing points (Daily and 4H) at about the same price.
+# Every swing in the cluster is one "touch". The level is scored 0..100 from how
+# often, how hard and how recently price reacted there, and whether it has
+# switched role (support <-> resistance). Daily closes through the level count as
+# breaks: one break = flipped role, two or more breaks after the last touch =
+# level is spent and dropped.
+#
+# Point-in-time: sr_levels(df) uses only the candles in df. For a backtest,
+# compute it from the data available at each bar, never from the full history.
+
+@dataclass
+class SRConfig:
+    cluster_tol: float = 0.35     # level width (KDE bandwidth), x ATR_D
+    window_pct: float = 20.0      # only levels within +-20% of price
+    per_side: int = 3             # strongest N above and N below
+    min_score: float = 30.0       # weaker levels are not returned
+    strong_score: float = 60.0    # >= this: used by PAM for location and targets
+    recency_days: float = 60.0    # recency decay constant
+    w_1d: float = 2.0             # weight of a Daily swing
+    w_4h: float = 1.0             # weight of a 4H swing
+    max_reaction: float = 3.0     # reaction cap, x current ATR_D
+    touch_cap: float = 10.0       # weighted touches for the full 35 points
+    noise: float = 0.1            # Daily closes within +-0.1 ATR_D are not a cross
+
+
+def _touches(S, frame, tf, w, cap, atr_ref):
+    h, l = frame["high"].to_numpy(float), frame["low"].to_numpy(float)
+    out, piv = [], S.pivots
+    for k, p in enumerate(piv):
+        if k + 1 < len(piv):
+            react = abs(p.price - piv[k + 1].price)
+        else:                                            # last swing: move away so far
+            seg = l[p.idx + 1:] if p.kind == "H" else h[p.idx + 1:]
+            react = abs(p.price - (seg.min() if p.kind == "H" else seg.max())) if seg.size else 0.0
+        out.append(dict(price=p.price, kind=p.kind, tf=tf, w=w, time=frame.index[p.idx],
+                        react=min(react / atr_ref, cap)))
+    return out
+
+
+def sr_levels(df4: pd.DataFrame, cfg: PAMConfig | None = None, sr: SRConfig | None = None) -> list:
+    """Strongest support and resistance levels around the last closed 4H price."""
+    cfg, sr = cfg or PAMConfig(), sr or SRConfig()
+    dD = _daily_complete(df4)
+    if len(dD) < 20:
+        return []
+    ED = structure(dD, cfg, cfg.swing_mult_htf, cfg.range_bars_htf)
+    E4 = structure(df4, cfg, cfg.swing_mult_ltf, cfg.range_bars_ltf)
+    price, atrD = float(df4["close"].iloc[-1]), float(ED.atr[-1])
+    now = df4.index[-1] + pd.Timedelta(hours=4)
+    cD, tD = dD["close"].to_numpy(float), dD.index
+
+    tch = _touches(ED, dD, "1D", sr.w_1d, sr.max_reaction, atrD) + \
+        _touches(E4, df4, "4H", sr.w_4h, sr.max_reaction, atrD)
+    if not tch:
+        return []
+    # kernel density of swing prices; each local peak is a candidate level
+    bw = sr.cluster_tol * atrD
+    P = np.array([x["price"] for x in tch]); Wt = np.array([x["w"] for x in tch])
+    step = bw / 5                                        # grid anchored at 0 -> mirror-symmetric
+    grid = np.arange(np.floor((P.min() - bw) / step), np.ceil((P.max() + bw) / step) + 1) * step
+    dens = (Wt[None, :] * np.exp(-0.5 * ((grid[:, None] - P[None, :]) / bw) ** 2)).sum(1)
+    peaks = [i for i in range(1, len(grid) - 1) if dens[i] >= dens[i - 1] and dens[i] > dens[i + 1]]
+    peaks.sort(key=lambda i: -dens[i])
+    taken, clusters = np.zeros(len(tch), bool), []
+    for i in peaks:                                     # strongest peak first, members +-1 bandwidth
+        m = (~taken) & (np.abs(P - grid[i]) <= bw)
+        if not m.any():
+            continue
+        taken |= m
+        items = [tch[k] for k in np.flatnonzero(m)]
+        W = sum(x["w"] for x in items)
+        clusters.append(dict(mean=sum(x["w"] * x["price"] for x in items) / W, items=items))
+
+    levels = []
+    for cl in clusters:
+        lv, it = cl["mean"], sorted(cl["items"], key=lambda i: i["time"])
+        if abs(lv - price) / abs(price) * 100 > sr.window_pct:
+            continue
+        W = sum(i["w"] for i in it)
+        react = sum(i["w"] * i["react"] for i in it) / W
+        first, last = it[0]["time"], it[-1]["time"]
+        age = max((now - last).total_seconds() / 86400, 0.0)
+        flips = sum(1 for a, b in zip(it, it[1:]) if a["kind"] != b["kind"])
+        # Daily closes crossing the level (noise band ignored), from the first touch on
+        side, cross_all, cross_after = 0, 0, 0
+        for d, cv in zip(tD, cD):
+            if d < first.normalize():
+                continue
+            diff = cv - lv
+            if abs(diff) <= sr.noise * atrD:
+                continue
+            s = 1 if diff > 0 else -1
+            if side and s != side:
+                cross_all += 1
+                if d > last: cross_after += 1
+            side = s
+        if cross_after >= 2:
+            continue                                     # spent
+        comp = dict(touches=min(W, sr.touch_cap) / sr.touch_cap * 35,
+                    reaction=float(min(react, sr.max_reaction) / sr.max_reaction * 25),
+                    recency=20 * float(np.exp(-age / sr.recency_days)),
+                    flip=10.0 if flips else 0.0,
+                    clean=max(0.0, 10 - 5 * max(0, cross_all - flips)))
+        score = round(min(sum(comp.values()), 100.0), 1)
+        if score < sr.min_score:
+            continue
+        levels.append(dict(price=lv, role="support" if lv < price else "resistance", score=score,
+                           strong=score >= sr.strong_score,
+                           status="flipped" if cross_after == 1 else "intact",
+                           touches=len(it), touches_1d=sum(i["tf"] == "1D" for i in it),
+                           touches_4h=sum(i["tf"] == "4H" for i in it),
+                           last_touch=last.isoformat(), reaction_atr=round(react, 2), flips=flips,
+                           crosses=cross_all, distance_pct=round((lv - price) / abs(price) * 100, 2),
+                           low=min(i["price"] for i in it), high=max(i["price"] for i in it),
+                           parts={k: round(v, 1) for k, v in comp.items()}))
+    pick = lambda role: sorted(sorted((x for x in levels if x["role"] == role),
+                                      key=lambda x: -x["score"])[:sr.per_side], key=lambda x: -x["price"])
+    return pick("resistance") + pick("support")
+
+
+def strong_level_prices(levels: list) -> list:
+    """Prices of the strong levels: pass these with your manual levels into detect/scenarios."""
+    return [x["price"] for x in levels if x.get("strong")]
