@@ -30,6 +30,12 @@ Two tabs, in one self-contained page (`web/templates/index.html`, no build step)
 
 **🚀 Movers**
 - Biggest 24h movers on Binance spot and futures.
+- **Setup chips** per coin from the Price Action Model: what a long or a short
+  would need from here (*signal*, *armed*, *N% away*, *blocked*, or *new listing*).
+  A **Setups only** filter keeps the coins with a live or armed setup.
+- Tap a coin for a **4H chart** with zones, swings, BOS / CHoCH and the
+  entry, stop and target lines, the two scenarios, and what happened after
+  earlier moves of the same size (from Mover Events).
 - **Mover Events:** a recorder of ≥ 25% moves, with their later outcomes and statistics.
 
 The page can be added to an iPhone home screen and runs like an app
@@ -94,7 +100,7 @@ Price Action signals 2 minutes after every 4H close.
 ## Tests
 
 ```bash
-python3 -m pytest tests -q          # Price Action Model, /api/pam, Layer 3 vote, PAM alerts
+python3 -m pytest tests -q          # Price Action Model, /api/pam, /api/movers/pam, Layer 3 vote, PAM alerts
 python3 tests/test_level_watcher.py
 python3 tests/test_price_alerts.py
 python3 tests/test_movers.py

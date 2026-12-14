@@ -59,7 +59,7 @@ On top of those reads sit these synthesis products:
 - An **AI Analysis Panel**, at the bottom of the Signals tab, that generates an on-demand narrative from the full dashboard state in one of two voices.
 - A **Price Action Model (PAM)** (§4.6) that reads Daily and 4H market structure by rule — swings, breaks, supply/demand zones — supplies Layer 3's structure vote, shows a Price Action card per coin, and sends a Telegram alert for each setup that passes all five of its gates.
 
-**Deployment:** a single Flask application (`web/app.py`, ~3,100 lines) running under systemd on a VPS, serving a two-tab single-page UI (**📈 Signals** — the Market Signals dashboard — and **🚀 Movers**, §13A) on port 5050 — under a small header showing "Infinity", the last deploy time and a ↻ refresh button — with an embedded APScheduler background scheduler and a SQLite (WAL) persistence layer.
+**Deployment:** a single Flask application (`web/app.py`, ~3,200 lines) running under systemd on a VPS, serving a two-tab single-page UI (**📈 Signals** — the Market Signals dashboard — and **🚀 Movers**, §13A) on port 5050 — under a small header showing "Infinity", the last deploy time and a ↻ refresh button — with an embedded APScheduler background scheduler and a SQLite (WAL) persistence layer.
 
 ---
 
@@ -501,7 +501,7 @@ Evaluation order matters: the two full-alignment cases are tested first, then `D
 
 PAM turns the chart-reading steps of the trading playbook (Step 1 bias, Step 2 location, Step 3 trigger, Step 6 stop and target) into formulas, so setups are found without judgement on the chart. Playbook Step 4 (heatmap, long/short, Layer 1) and Step 7 (risk gate) stay manual and run on top of a PAM signal.
 
-**Data.** Binance spot 4H klines, `limit=1000` (≈ 166 days). The last kline is dropped while its close time is in the future: the no-repaint guarantee holds only for closed candles. Daily candles are resampled from the 4H series (UTC days). The coin's saved Level Alert levels (§12) are passed in as your own S/R. Cached per symbol for 15 min, and never past the next 4H close.
+**Data.** Binance 4H klines, `limit=1000` (≈ 166 days): spot for the five tracked coins; spot or futures for Movers (§13A.5). The last kline is dropped while its close time is in the future: the no-repaint guarantee holds only for closed candles. Daily candles are resampled from the 4H series (UTC days). The coin's saved Level Alert levels (§12) are passed in as your own S/R; coins without a Level Alert entry get none. Cached per market + symbol for 15 min, and never past the next 4H close. A coin with fewer than 60 closed 4H candles (a new listing) returns `{"status": "insufficient_history", "candles": n}` instead of an error; that answer is cached too, so Movers does not refetch it every minute.
 
 **Structure.**
 - *Swings:* an ATR zigzag (reversal ≥ 2 × ATR(14)) on Daily and 4H. Each swing is labelled against the previous one of its kind: HH / HL / LH / LL, or EQH / EQL within 0.1 × ATR (resting liquidity). A swing is usable only from the bar that confirmed it.
@@ -523,14 +523,26 @@ Entry is the trigger close. A setup is a **SIGNAL** only when all five gates pas
 
 **Outputs.** `current_read()` → Daily and 4H state, last break of each, last four Daily swings, nearest live zones (4H and 1D) with touch counts, Layer 3 vote. `detect()` → every setup with status, entry, stop, TP, stop %, R, TP source, score and failed gates. `/api/pam/<symbol>` returns the read plus the last 10 setups, each with its grade.
 
+**Scenarios — "what could happen next?"** (spec §11). `scenarios()` looks at the last closed 4H bar and returns a `bull` and a `bear` scenario plus `lead`. Each side has one status:
+
+| Status | Meaning |
+|--------|---------|
+| **ACTIVE** | A SIGNAL fired on one of the last 2 closed 4H bars (has a `score`) |
+| **ARMED** | Daily is in that direction and price is in an entry area: a 4H close past `trigger` (the latest internal 4H high for bull) would be the signal, if the stop and R gates pass |
+| **WAITING** | Daily is in that direction but price has not pulled back to any entry area yet; `distance_pct` is how far the nearest area is. Entry and stop are **estimates** (area top, area bottom − 0.5 × ATR) |
+| **BLOCKED** | Daily is not in that direction. `flip_level` is the Daily close that would change that: the latest unbroken Daily swing high (bull) or low (bear) |
+
+Entry areas are the same as gate G3: live 4H / 1D zones, the Daily discount (premium) band and saved levels. Each scenario carries the area with its source, the trigger or estimated entry, stop and stop %, target and its source, R, and `viable` (stop 2–5 % and R ≥ 3 — the SIGNAL gates). `lead` is the side with the most advanced status (ACTIVE > ARMED > WAITING, viable first), or none when both are BLOCKED. The bear side runs on the mirrored series, so it is the bull logic exactly (tested). `chart_data(bars=120)` adds what a chart needs: the last 120 candles, 4H and 1D swings with labels, BOS / CHoCH events with the broken level, and the 2 nearest live zones per timeframe and kind.
+
 **Where it is used.**
 1. **Layer 3 structure vote** (§4.4.2).
 2. **Price Action card** on the Signals tab, per coin: Daily and 4H state with the last break, the last four Daily swings, the nearest live zones with touches, and the latest setup with its status and failed gates in plain English.
 3. **Telegram** — one message per new SIGNAL, 2 min after each 4H close (§11.3).
+4. **Movers** — setup chips for every listed coin and a detail panel with a chart, the two scenarios and the Mover Events history (§13A.5). Uses `scenarios()` and `chart_data()`; never alerts.
 
 The Tiered Signal System (§5) still uses its six criteria; PAM is not one of them yet (Roadmap §17).
 
-**Validation status.** Mechanics are tested (`tests/test_pam.py`): no repaint at three cut points, LONG/SHORT symmetry, every signal inside the gates, losses never worse than −1R. That is on **simulated** prices only. There is **no evidence of edge yet**: the structural settings (swing size, discount band, imbalance size) are starting values until a real-data backtest. Expect few signals — the 2–5 % stop and 3R-to-the-nearest-level rules are strict by design.
+**Validation status.** Mechanics are tested (`tests/test_pam.py`): no repaint at three cut points, LONG/SHORT symmetry, every signal inside the gates, losses never worse than −1R; for scenarios, bear = bull on the mirrored series, ACTIVE ⟺ a real SIGNAL on the last 2 bars, BLOCKED ⟹ Daily not in that direction, stops and targets on the correct side. That is on **simulated** prices only. There is **no evidence of edge yet**: the structural settings (swing size, discount band, imbalance size) are starting values until a real-data backtest. Expect few signals — the 2–5 % stop and 3R-to-the-nearest-level rules are strict by design.
 
 ---
 
@@ -793,9 +805,9 @@ Earlier versions persisted to flat JSON (`signal_history.json`, `signal_state.js
 | Market Mechanics | 300 s (5 min) | **Deliberately matched to Layer 2** so recorded snapshots pair correctly. |
 | Layer 3 | 120 s (2 min) | Entry timing decays fastest; order book is near-real-time. |
 | Movers | 60 s, per market | The all-symbols 24hr ticker costs 80 request weight; one cached copy serves every `limit` / `min_vol` combination (§13A). |
-| PAM | 900 s (15 min), per symbol, **and** never past the next 4H close | Only closed 4H candles are used, so data changes once per close; expiring at the close lets the Layer 3 vote and the 00:02 alert job see the new candle at once. The computed result is reused until the candles or the coin's saved levels change. |
+| PAM | 900 s (15 min), per market + symbol, **and** never past the next 4H close | Only closed 4H candles are used, so data changes once per close; expiring at the close lets the Layer 3 vote and the 00:02 alert job see the new candle at once. Each computed result (full read, Movers chip, Movers chart) is reused until the candles or the coin's saved levels change. New listings are cached as `insufficient_history`. Stale entries are pruned once the cache holds 300 coins. |
 
-Caches are per-symbol dicts of `{"data": …, "ts": …}` checked against `time.time()` on every read. Errors are never cached.
+Caches are per-symbol dicts of `{"data": …, "ts": …}` checked against `time.time()` on every read (PAM keeps its candles and results under `(market, symbol)`). Errors are never cached.
 
 ### 9.2 Background jobs
 
@@ -824,6 +836,7 @@ Tier evaluation is **piggybacked on the Layer 2 job** rather than run on its own
 | Signal State | 5 min |
 | Layer 1 "last updated" label | 1 min |
 | Movers | 60 s, only while the Movers tab (Live view) is shown and the browser tab is visible |
+| Movers setup chips | Once per coin per 4H candle: a chip is kept until 2 min after the next 4H close; failed coins retry after 5 min. Each 60 s refresh only asks for coins it has not got yet (§13A.5) |
 | Return / focus | When the page becomes visible or the window gains focus, the active tab refreshes at once if its data is older than 60 s. The ↻ button in the header forces it. |
 
 Client intervals mirror server TTLs so a poll generally lands on fresh data rather than re-serving a cached response.
@@ -850,6 +863,8 @@ Client intervals mirror server TTLs so a poll generally lands on fresh data rath
 | `/api/movers` | GET | Top 24h gainers / losers on Binance; `?market=spot\|futures&limit=20&min_vol=5000000` (§13A) |
 | `/api/movers/stats` | GET | Mover-event outcome stats per horizon and bucket (§13B.5) |
 | `/api/movers/events` | GET | Latest mover events with their outcomes; same filters + `limit` (≤ 200) |
+| `/api/movers/pam` | GET | PAM setup chips: `?market=spot\|futures&symbols=AAAUSDT,BBBUSDT` (≤ 50) → `{symbol: {status, daily_state, bull, bear, lead}}`. 400 on a bad market, no symbols or > 50 (§13A.5) |
+| `/api/movers/pam/<symbol>` | GET | Movers detail panel: `chart_data()` for 120 4H bars plus a Mover Events `history` block; `?market=spot\|futures&change_pct=…` (§13A.5) |
 
 ### History, state and configuration
 | Route | Method | Description |
@@ -1325,7 +1340,7 @@ All user-entered text — coin, note — is escaped with `esc()` before insertio
 
 ## 13A. Movers — Top 24h Gainers / Losers
 
-The **Movers** tab is a market-wide scan: which liquid USDT pairs on Binance moved most in the last 24 hours. It is context only — it feeds no layer verdict, is never written to `signal_history`, has no scheduler job, and never alerts.
+The **Movers** tab is a market-wide scan: which liquid USDT pairs on Binance moved most in the last 24 hours. It is context only — it feeds no layer verdict, is never written to `signal_history`, has no scheduler job, and never alerts. Each listed coin also gets a Price Action read — setup chips and a chart panel (§13A.5).
 
 ### 13A.1 Data flow
 
@@ -1383,11 +1398,70 @@ Survivors are sorted by `priceChangePercent`. Gainers are the top `limit` with a
 
 - **One compact sticky row:** `[Live | History]` on the left; on the right, **Spot ▾** and **≥ $5M ▾** chips (native selects, so iOS shows its picker), the muted "Updated Xs ago" label and an **ⓘ** button. The explanatory text lives behind ⓘ. The market and volume chips only show in Live.
 - Each market + volume combination's last good payload is kept client-side, so switching back is instant while a fresh fetch runs.
-- **Desktop** shows Top Gainers and Top Losers side by side with #, Coin, Price, 24h %, Volume and the 24h range bar. **≤ 860 px** shows one table at a time behind a `[Gainers | Losers]` toggle. **≤ 600 px** reduces each row to Coin (volume underneath in small text), Price and the 24h % as a coloured pill, with rows at least 48 px tall.
-- Coins Infinity tracks (BTC, ETH, SOL, ZEC, XAUT) get a **TRACKED** badge and a tinted row. A row tap (or Enter) opens the pair on Binance.
-- The selected view, market, volume, Gainers/Losers side and History filters are saved in `localStorage` (`infinity.movers.v1`) inside try/catch, so private mode or a full quota only loses the memory, not the tab.
+- **Desktop** shows Top Gainers and Top Losers side by side with #, Coin, Price, 24h %, Volume, the 24h range bar and **Setup** (§13A.5). When the two tables are narrow (small laptops) each card drops columns by its own width — the range bar first, then Volume, then # — so Setup always fits without sideways scrolling. **≤ 860 px** shows one table at a time behind a `[Gainers | Losers]` toggle. **≤ 600 px** reduces each row to Coin (volume and the lead setup chip underneath), Price and the 24h % as a coloured pill, with rows at least 48 px tall.
+- Coins Infinity tracks (BTC, ETH, SOL, ZEC, XAUT) get a **TRACKED** badge and a tinted row. A row tap (or Enter) opens the Price Action panel under the row; **Open on Binance** is a button inside it.
+- The selected view, market, volume, Gainers/Losers side, **Setups only** and History filters are saved in `localStorage` (`infinity.movers.v1`) inside try/catch, so private mode or a full quota only loses the memory, not the tab.
 - First load shows a skeleton. A failed refresh with earlier data for the same market + threshold keeps that data and tags it **STALE**; with no earlier data it shows an error card with Retry.
 - The 60 s timer runs only while Live is shown and the browser tab is visible. Returning to the page or focusing the window refreshes immediately when the data is older than 60 s (§9.3).
+
+### 13A.5 Price Action "possibilities" (setup chips and detail panel)
+
+Every listed mover gets the PAM scenarios (§4.6): what a long or a short would need from here. It is decision support only — no Telegram alerts, nothing recorded.
+
+**Data.** The coin's own 4H klines from the selected market (`/api/v3/klines` for spot, `/fapi/v1/klines` for futures), through the shared PAM cache (§9.1). Coins with a Level Alert entry (§12) also get their saved levels as S/R.
+
+**Setup chips.** After each table renders, the page asks `/api/movers/pam` once for the coins it has no fresh chip for (both tables together, ≤ 50). The server computes them 4 at a time; one coin failing never fails the others. Each row then shows two chips, bull and bear:
+
+| Chip | When |
+|------|------|
+| **Bull signal** / **Bear signal** — solid | ACTIVE |
+| **Bull armed** / **Bear armed** — tinted | ARMED |
+| **Bull 6.1% away** — amber | WAITING (`distance_pct`) |
+| **Bull blocked** — gray | BLOCKED |
+| **New listing** — gray | fewer than 60 closed 4H candles |
+| — | the read failed (hover for the message) |
+
+A skeleton shows while loading. On phones only the lead side's chip is shown, or **No setup** when both sides are BLOCKED. A chip is kept until 2 min after the next 4H close (the 60 s movers refresh never refetches it); a failed coin is retried after 5 min.
+
+**Setups only** (a chip next to the Gainers/Losers toggle) hides rows where neither side is ACTIVE or ARMED. If that empties a table, the table says so and offers **Show all**.
+
+`GET /api/movers/pam?market=futures&symbols=AAAUSDT,BBBUSDT`
+
+```json
+{ "AAAUSDT": { "status": "ok", "daily_state": "BULL", "lead": "bull",
+               "bull": { "status": "ARMED", "distance_pct": null, "R": 3.9, "viable": true },
+               "bear": { "status": "BLOCKED", "distance_pct": null, "R": null, "viable": null } },
+  "BBBUSDT": { "status": "insufficient_history", "daily_state": null, "bull": null,
+               "bear": null, "lead": null, "message": "new listing: only 30 closed 4H candles (needs 60)" } }
+```
+
+Symbols are de-duplicated (case-insensitive). A bad `market`, an empty `symbols` or more than 50 symbols returns HTTP 400; per-coin problems are returned inside the map with HTTP 200.
+
+**Detail panel.** A row tap or Enter opens the panel in the page flow under the row (no overlay); opening another row closes the first; Enter on the row or Esc closes it. It survives the 60 s refresh and closes when the market changes. It calls `/api/movers/pam/<symbol>?market=…&change_pct=…` once per coin, market and move-size bucket, and shows:
+
+- **Header:** Daily and 4H state, the close time of the last closed 4H candle, a **Bull / Bear** toggle (starts on `lead`) and **Open on Binance**.
+- **Chart:** a hand-drawn SVG (no chart library) of the last 120 4H candles: 4H / 1D demand (green) and supply (red) zones, swing labels HH / HL / LH / LL (1D bolder), BOS / CHoCH as a dotted line at the broken level from the broken swing to the break bar, and the selected side's entry / trigger (dashed blue), stop (red), target (green) or flip level (amber), with prices tagged on the right axis. Levels off the chart are shown as ▲ / ▼ tags. Labels that would overlap are skipped.
+- **Two scenario cards:** status chip and a one-line note; area (low–high and source), trigger or entry (marked **estimate** for WAITING), stop with %, target with source, and R with "passes" or the failed rule (e.g. "stop 6.1% (needs 2–5%)"). BLOCKED shows the flip level and its distance from price. ACTIVE adds the grade.
+- **History strip** from Mover Events (§13B): earlier moves in the same direction, market and size bucket (25–40 %, 40–60 %, 60 %+), e.g. *"After +25–40% days (futures, n = 312): 24h later price was lower 58% of the time, median −4.1%"*, with 4h and 3d in small text and **small sample** under 10 events. Moves under 25 % have no bucket: Mover Events only records moves of 25 % or more.
+
+New listings and failed reads show a message in the panel (with **Retry** for failures) instead of the chart.
+
+`GET /api/movers/pam/<symbol>?market=spot|futures&change_pct=36.4`
+
+```json
+{ "status": "ok", "symbol": "AAAUSDT", "market": "futures", "candles": 999,
+  "last_candle_close": "2026-12-14T20:00:00+00:00", "levels": [], "updated_at": 1765700000000,
+  "chart": { "candles": [[t_ms, o, h, l, c], …], "pivots": [{ "t", "price", "label", "tf" }, …],
+             "events": [{ "t", "type", "level", "tf" }, …], "zones": [{ "tf", "kind", "lo", "hi", "t", "touches" }, …],
+             "levels": [], "daily_state": "BULL", "h4_state": "BEAR_PENDING",
+             "scenarios": { "bull": { … }, "bear": { … }, "lead": "bull" } },
+  "history": { "direction": "gain", "market": "futures", "bucket": "25–40%", "events": 312,
+               "small_sample": false,
+               "horizons": { "4h":  { "n", "reversed_pct", "median", "p25", "p75", "small_sample" },
+                             "24h": { … }, "3d": { … } } } }
+```
+
+`history` is `null` without `change_pct`. `reversed_pct` is the share of events where price moved against the original move (lower after a gain, higher after a loss). Failures come back as `{"status": "error", "message"}` with HTTP 200, like every other live fetcher.
 
 ---
 
@@ -1581,7 +1655,7 @@ The leftovers of the predecessor trading bot (an unserved template, two unrefere
 ### 16.7 Infrastructure
 
 - **Flask's development server** (`app.run`) is the production server. It is single-process and not hardened for public exposure. A WSGI server (gunicorn/uWSGI) behind nginx is the correct production setup — though note that the in-memory caches, the BTC-dominance rolling window, and the APScheduler jobs all assume **one process**, so moving to multi-worker gunicorn requires moving the scheduler out of the app process first.
-- **Tests exist but CI does not run them.** `tests/` holds a pytest suite for PAM, its route, the Layer 3 vote and the alert job (`python3 -m pytest tests`), plus script-style suites for level alerts, price alerts, Movers and Mover Events. Binance is always mocked. The older scoring functions (`_layer2_verdict`, `_layer1_verdict`, `_evaluate_direction`, `compute_position_account_divergence`) are pure but still uncovered.
+- **Tests exist but CI does not run them.** `tests/` holds a pytest suite for PAM (including scenarios and chart data), its routes (`/api/pam`, `/api/movers/pam`), the Layer 3 vote and the alert job (`python3 -m pytest tests`), plus script-style suites for level alerts, price alerts, Movers and Mover Events. Binance is always mocked. The older scoring functions (`_layer2_verdict`, `_layer1_verdict`, `_evaluate_direction`, `compute_position_account_divergence`) are pure but still uncovered.
 - **Single point of failure.** One VPS, one process, one SQLite file. `data/` is git-ignored, so **the database is not backed up by the deploy mechanism.**
 
 ### 16.8 STRONG alerts pointed to a removed tab — fixed
@@ -1615,6 +1689,7 @@ Ordered by value-to-effort as the code stands:
 | **P2** | Outcome tracking for PAM signals | For each row in `pam_signals`, record whether the stop or the TP was hit first and the result in R, reported by grade (A/B/C). The table already stores entry, stop, TP and R, so only the follow-up job and a stats view are needed |
 | **P2** | Tier criterion 7, "PAM setup" | Confirms LONG/SHORT when a PAM SIGNAL fired in that direction within the last 2 bars (spec §9.2). Deliberately not wired yet: the tier stays at six criteria until PAM has real-data evidence |
 | **P2** | Signal outcome tracking for the Tiered Signal System | Record what price did after each `STRONG` signal — the prerequisite for ever knowing whether the six criteria work |
+| **P2** | Movers setup outcomes | Record each mover's scenario status when first seen and what followed, so the chips can be judged like Mover Events. Telegram alerts for mover setups only after that |
 | **P2** | Longer candle history for PAM | Keep 4H candles in SQLite beyond the 1,000 Binance returns, for backtests and a longer Daily structure |
 | **P2** | Backtesting over `signal_history` | 90 days of snapshots already accumulate |
 | **P3** | Liquidation cluster API integration | Removes the largest manual dependency (criterion 6, Scenario 1 Target, Scenario 2 cluster check) |
