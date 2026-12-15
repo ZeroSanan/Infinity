@@ -218,6 +218,8 @@ def test_scenarios_status_rules(df):
                     assert sign * (s["tp"] - s["entry"]) > 0
             if s["viable"]:
                 assert 2.0 <= s["stop_pct"] <= 5.0 and s["R"] >= 3.0
+            if s["status"] == "ARMED" and s["trigger"] is not None:
+                assert s["viable"]                               # never "armed" with a bad trade
 
 
 def test_chart_data_shape(df):
@@ -291,3 +293,45 @@ def test_strong_levels_feed_detect(df):
     lv = strong_level_prices(sr_levels(d))
     out = detect(d, levels=lv)
     assert list(out.columns[:5]) == list(detect(d).columns[:5])
+
+
+# ── regression: wick spike into old supply (MIRA/USDT, Dec 2026) ─────────────
+# A single 4H wick spiked +60% into an old supply zone and price fell back.
+# Bugs: bear scenario showed ARMED 30% below the zone, used a trigger from before
+# the rally (stop 130%), and put the target on the wrong side of entry (-0.0R).
+
+def _spiked(df, every=400, size=0.6):
+    d = df.copy()
+    for i in range(300, len(d), every):
+        d.iloc[i, d.columns.get_loc("high")] *= 1 + size       # wick only: close unchanged
+    return d
+
+
+def test_spike_scenarios_never_show_bad_trades(df):
+    from core.price_action import scenarios, PAMConfig
+    cfg, d0 = PAMConfig(), _spiked(df)
+    seen = 0
+    for spike in range(300, len(d0) - 30, 400):
+        for k in (2, 6, 12, 24):                                # bars after each spike
+            cut = spike + k
+            if cut < 900: continue
+            d = d0.iloc[:cut]
+            sc = scenarios(d)
+            for side, sign in (("bull", 1), ("bear", -1)):
+                s = sc[side]
+                if s["tp"] is not None and s["entry"] is not None:
+                    assert sign * (s["tp"] - s["entry"]) > 0, (cut, side, s)   # target on the right side
+                if s["status"] == "ARMED" and s["trigger"] is not None:
+                    assert s["viable"], (cut, side, s)                          # armed = tradeable
+                    assert cfg.stop_min_pct <= s["stop_pct"] <= cfg.stop_max_pct
+                if s["status"] == "NO_TRADE":
+                    assert s["reason"]
+                seen += 1
+    assert seen > 0
+
+
+def test_detect_targets_on_correct_side(df):
+    out = detect(_spiked(df).iloc[:4000])
+    for r in out.itertuples():
+        if np.isfinite(r.tp):
+            assert (r.tp > r.entry) if r.side == "LONG" else (r.tp < r.entry), r

@@ -47,6 +47,7 @@ class PAMConfig:
     stop_max_pct: float = 5.0
     min_rr: float = 3.0
     tp_haircut: float = 0.1         # exit this many ATR_4H before the target
+    area_near_atr: float = 1.5      # scenarios: price counts as 'at the area' up to 1.5 ATR_4H beyond it
 
 
 # ----------------------------------------------------------------------------
@@ -327,7 +328,7 @@ def _detect_long(df4, cfg: PAMConfig, levels=()):
         tg += [z.bottom for z in ED.zones if z.kind == "supply" and z.alive(di) and z.bottom > E]
         tg += [v for v in levels if v > E]
         if tg:
-            TP, tp_src = min(tg) - cfg.tp_haircut * a[t], "nearest_level"
+            TP, tp_src = _tp_from(min(tg), E, cfg.tp_haircut * a[t]), "nearest_level"
         elif np.isfinite(A) and np.isfinite(B):
             TP, tp_src = PL + (B - A), "measured_move"
         else:
@@ -416,12 +417,15 @@ def current_read(df4: pd.DataFrame, cfg: PAMConfig | None = None) -> dict:
 # ----------------------------------------------------------------------------
 # Status ladder, per side (LONG shown; SHORT = mirror):
 #   ACTIVE   a SIGNAL fired on one of the last 2 closed 4H bars
-#   ARMED    Daily BULL, price is inside an entry area, waiting for the 4H trigger
-#   WAITING  Daily BULL, price is above every entry area, waiting for a pullback
+#   ARMED    Daily BULL, price is at an entry area (touched in the last 6 bars and still within
+#            1.5 ATR_4H of it), the trigger belongs to the current pullback, and the trade
+#            passes stop 2-5% and R >= 3 (or no trigger has formed yet)
+#   NO_TRADE price is at the area, but the trade fails stop or R (see `reason`)
+#   WAITING  Daily BULL, price is away from every entry area, waiting for a pullback
 #   BLOCKED  Daily is not BULL; `flip_level` is the Daily close that would change that
 # Every price below is computed from closed candles only.
 
-SCEN_ORDER = {"ACTIVE": 0, "ARMED": 1, "WAITING": 2, "BLOCKED": 3}
+SCEN_ORDER = {"ACTIVE": 0, "ARMED": 1, "WAITING": 2, "NO_TRADE": 3, "BLOCKED": 4}
 
 
 def _daily_complete(df4):
@@ -429,6 +433,12 @@ def _daily_complete(df4):
     if (df4.index[-1] + pd.Timedelta(hours=4)).normalize() == df4.index[-1].normalize():
         dD = dD.iloc[:-1]                      # last Daily still forming
     return dD
+
+
+def _tp_from(level, E, haircut):
+    """Exit in front of the level, but never on the wrong side of the entry."""
+    tp = level - haircut
+    return tp if tp > E else level
 
 
 def _long_targets(E, A, B, ED, E4, di, t, cD, a_t, levels):
@@ -452,7 +462,7 @@ def _scenario_long(df4, cfg, levels, setups_side):
     A, B = ED.legA[di], ED.legB[di]
     out = dict(status="BLOCKED", daily_state=STATE_NAME[bias], price=price, area=None, trigger=None,
                entry=None, stop=None, tp=None, tp_source=None, stop_pct=None, R=None, viable=None,
-               distance_pct=None, flip_level=None, note="")
+               distance_pct=None, flip_level=None, note="", reason="")
 
     # ACTIVE: a real SIGNAL on one of the last 2 closed bars
     recent = [r for r in setups_side if r["status"] == "SIGNAL" and r["bar"] >= t - 1]
@@ -490,34 +500,36 @@ def _scenario_long(df4, cfg, levels, setups_side):
         out.update(status="WAITING", note="trend agrees but there is no entry area below price")
         return out
     recent_low = l[max(0, t - 5):t + 1].min()
-    # prefer a zone / level price is touching; else the highest area (the first one price meets)
-    touching = [x for x in areas if x[2] != "discount 50–88.6%" and recent_low <= x[1]
-                and price >= x[0] - cfg.stop_buf * a]
+    near = cfg.area_near_atr * a
+
+    def at_area(x):        # touched in the last 6 bars AND price still close to it
+        return recent_low <= x[1] and x[0] - cfg.stop_buf * a <= price <= x[1] + near
+
+    # prefer a zone / level price is at; else the highest area (the first one price meets)
+    touching = [x for x in areas if x[2] != "discount 50–88.6%" and at_area(x)]
     lo, hi, src = max(touching or areas, key=lambda x: x[1])
     out["area"] = dict(lo=lo, hi=hi, source=src)
 
-    # last internal (fractal) highs known at t
-    fr = [p for p in fractals(h, l, cfg.internal_k) if p.confirmed <= t and p.kind == "H"]
-    in_area = recent_low <= hi and price >= lo - cfg.stop_buf * a
-    if in_area:
-        trig = fr[-1] if fr and fr[-1].price > price else None
-        if trig is None:
-            above = [p for p in fr if p.price > price]
-            trig = above[-1] if above else None
-        if trig is None:
-            out.update(status="ARMED", note="in area; no internal high above price yet to break")
+    if at_area((lo, hi, src)):
+        # the trigger must belong to the CURRENT pullback: an internal high formed after
+        # the last confirmed 4H swing high (where the pullback started), above price
+        sw = [p for p in E4.pivots if p.kind == "H" and p.confirmed <= t]
+        start = sw[-1].idx if sw else max(0, t - 30)
+        fr = [p for p in fractals(h, l, cfg.internal_k)
+              if p.kind == "H" and p.confirmed <= t and p.idx >= start and p.price > price]
+        if not fr:
+            out.update(status="ARMED", note="at the area; waiting for a 4H internal swing to form as the trigger")
             return out
-        PL = l[trig.idx:t + 1].min()
-        E, SL = trig.price, PL - cfg.stop_buf * a
-        out.update(status="ARMED", trigger=E,
-                   note="4H close above trigger = signal (if stop and R pass)")
+        trig = fr[-1]
+        E, SL = trig.price, l[trig.idx:t + 1].min() - cfg.stop_buf * a
+        out.update(status="ARMED", trigger=E, note="4H close beyond the trigger = signal")
     else:
         E, SL = hi, lo - cfg.stop_buf * a
         out.update(status="WAITING", distance_pct=(price - hi) / abs(price) * 100,
-                   note="needs a pullback into the area, then a 4H trigger")
+                   note="needs a pullback into the area, then a 4H trigger (levels are estimates)")
     tg = _long_targets(E, A, B, ED, E4, di, t, cD, a, levels)
     if tg:
-        p, s = min(tg, key=lambda x: x[0]); TP, TPs = p - cfg.tp_haircut * a, s
+        p, s_ = min(tg, key=lambda x: x[0]); TP, TPs = _tp_from(p, E, cfg.tp_haircut * a), s_
     elif np.isfinite(A) and np.isfinite(B):
         TP, TPs = SL + cfg.stop_buf * a + (B - A), "measured move"
     else:
@@ -525,9 +537,16 @@ def _scenario_long(df4, cfg, levels, setups_side):
     risk = E - SL
     R = (TP - E) / risk if risk > 0 and np.isfinite(TP) else np.nan
     sp = risk / abs(E) * 100
+    why = []
+    if not (cfg.stop_min_pct <= sp <= cfg.stop_max_pct):
+        why.append(f"stop {sp:.1f}% (needs {cfg.stop_min_pct:g}–{cfg.stop_max_pct:g}%)")
+    if not (np.isfinite(R) and R >= cfg.min_rr):
+        why.append(f"reward {R:.1f}R (needs {cfg.min_rr:g}R)" if np.isfinite(R) else "no target")
     out.update(entry=E, stop=SL, tp=TP if np.isfinite(TP) else None, tp_source=TPs, stop_pct=sp,
-               R=R if np.isfinite(R) else None,
-               viable=bool(cfg.stop_min_pct <= sp <= cfg.stop_max_pct and np.isfinite(R) and R >= cfg.min_rr))
+               R=R if np.isfinite(R) else None, viable=not why, reason="; ".join(why))
+    if out["status"] == "ARMED" and why:
+        # at the area, but the trade breaks the risk rules: never show it as armed
+        out.update(status="NO_TRADE", note="at the area, but the trade fails the risk rules")
     return out
 
 
@@ -560,7 +579,7 @@ def scenarios(df4: pd.DataFrame, cfg: PAMConfig | None = None, levels=(), setups
             r = dict(r); r.update(entry=-r["entry"], stop=-r["stop"], tp=-r["tp"]); bear_rows.append(r)
     bear = _flip_scenario(_scenario_long(mirror(df4), cfg, [-v for v in levels], bear_rows))
     best = min((("bull", bull), ("bear", bear)), key=lambda x: (SCEN_ORDER[x[1]["status"]], not x[1].get("viable")))
-    return dict(bull=bull, bear=bear, lead=best[0] if best[1]["status"] != "BLOCKED" else None)
+    return dict(bull=bull, bear=bear, lead=best[0] if best[1]["status"] not in ("BLOCKED", "NO_TRADE") else None)
 
 
 def chart_data(df4: pd.DataFrame, cfg: PAMConfig | None = None, levels=(), bars: int = 120,

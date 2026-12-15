@@ -124,7 +124,7 @@ Evaluated on 4H bar `t`, using Daily data up to the **last closed Daily candle**
 
 **Entry** `E = C_t` (the trigger close; a limit on the retest is fine in practice).
 
-**Take profit**: the **nearest** opposing level above `E` among: the Daily leg high `B`, unbroken Daily swing highs, live supply zones (4H and Daily, bottom edge), and your saved S/R levels; then `TP = level − 0.1 × ATR_4H`. If none exists (price discovery), use the measured move `TP = P + (B − A)`.
+**Take profit**: the **nearest** opposing level above `E` among: the Daily leg high `B`, unbroken Daily swing highs, live supply zones (4H and Daily, bottom edge), and your saved S/R levels; then `TP = level − 0.1 × ATR_4H` if that is still above `E`, else `TP = level` (R ≈ 0, so the setup fails G5: an opposing level sits right in front of it). If none exists (price discovery), use the measured move `TP = P + (B − A)`.
 
 Because the **nearest** level sets TP, "an opposing level before 3R → skip" is enforced automatically.
 
@@ -160,7 +160,8 @@ Grade: **A ≥ 70 · B 50–69 · C < 50.** The grade does **not** change risk; 
 | `stop_buf` | 0.5 | stop buffer, × ATR_4H |
 | `stop_min_pct` / `stop_max_pct` | 2 / 5 | from Risk Management §3 |
 | `min_rr` | 3.0 | from Risk Management §4 |
-| `tp_haircut` | 0.1 | exit before the level, × ATR_4H |
+| `tp_haircut` | 0.1 | exit before the level, × ATR_4H; never crosses the entry |
+| `area_near_atr` | 1.5 | scenarios: price counts as *at* an area up to this × ATR_4H beyond its far edge |
 | `range_bars_htf` / `_ltf` | off | optional range timeout |
 
 The levels from Risk Management (2–5% stop, 3R) are taken as given. The structural ones (`swing_mult`, discount band, `fvg_min`) are starting values and need a real-data backtest before they are trusted.
@@ -194,27 +195,36 @@ Not done: **any evidence of edge.** Simulated prices have no structure to exploi
 | Status | Rule |
 |---|---|
 | **ACTIVE** | a SIGNAL fired on one of the last 2 closed 4H bars |
-| **ARMED** | Daily BULL, and price is in an entry area: the lowest low of the last 6 bars ≤ area top, and close ≥ area bottom − 0.5 × ATR |
-| **WAITING** | Daily BULL, price is above every entry area; `distance_pct = (price − area top) / price` |
+| **ARMED** | Daily BULL; price is **at** an entry area: lowest low of the last 6 bars ≤ area top, and area bottom − 0.5 × ATR ≤ close ≤ area top + 1.5 × ATR; the trade passes stop 2–5 % and R ≥ 3 (or no trigger has formed yet) |
+| **NO_TRADE** | price is at the area, but the projected trade fails stop or R; `reason` says which, e.g. `stop 130.7% (needs 2–5%)` |
+| **WAITING** | Daily BULL, price is away from every entry area; entry and stop are estimates; `distance_pct = (price − area top) / price`; `viable` and `reason` are still computed |
 | **BLOCKED** | Daily is not BULL. `flip_level` = latest Daily swing high not yet broken by a close: a Daily close above it is the bullish CHoCH (or the confirmation when the Daily is BULL_PENDING) |
 
 **Entry areas** (at or below price): live 4H and 1D demand zones, the Daily
 discount band `[B − 0.886(B − A), B − 0.5(B − A)]`, and saved levels ± 0.5 × ATR.
-A zone or level that price is touching wins; otherwise the highest area (the first
+A zone or level that price is at (the ARMED test above) wins; otherwise the highest area (the first
 one price will meet).
 
 **Projected trade**
 
-- ARMED: trigger `T` = the latest 4H internal high above price (preferring the
-  last one). Entry = `T`, stop = lowest low since that high − 0.5 × ATR. This is
-  exactly what `detect()` will use if the next close crosses `T`.
+- ARMED: trigger `T` = the latest 4H internal high **formed during the current
+  pullback** (after the last confirmed 4H swing high) and above price. An older
+  internal high is never used. Entry = `T`, stop = lowest low since that high −
+  0.5 × ATR. This is exactly what `detect()` will use if the next close crosses
+  `T`. With no such high yet, the side is ARMED with no trigger.
 - WAITING (estimate): entry = area top, stop = area bottom − 0.5 × ATR.
 - Target: nearest of Daily leg high, unbroken Daily swing highs, live supply
-  zones and saved levels above entry, minus 0.1 × ATR (else the measured move).
-- `viable` ⟺ stop 2–5 % and R ≥ 3 (the same gates as a SIGNAL).
+  zones and saved levels above entry. Haircut: `TP = level − 0.1 × ATR` if that
+  is still beyond entry, else `TP = level` (R ≈ 0, so the trade fails, because an
+  opposing level sits right in front of it). Same rule in `detect()`. With no
+  level, the measured move.
+- `viable` ⟺ stop 2–5 % and R ≥ 3 (the same gates as a SIGNAL). `reason` lists
+  the failed gates (`stop 6.1% (needs 2–5%)`, `reward 1.2R (needs 3R)`, `no
+  target`), or is empty. An ARMED side with a trigger that is not viable becomes
+  **NO_TRADE**: ARMED with a trigger always means a valid trade.
 
 `lead` = the side with the most advanced status (ACTIVE > ARMED > WAITING),
-viable first; none if both are BLOCKED.
+viable first; never a NO_TRADE or BLOCKED side, so none if neither side qualifies.
 
 `chart_data()` adds what a chart needs: the last N candles, 4H and 1D swings in
 the window, BOS / CHoCH events with the broken level, and live zones limited to
@@ -222,7 +232,11 @@ the 2 nearest to price per timeframe and kind.
 
 Tests: bear on a series = bull on the mirrored series (prices negated); ACTIVE ⟺ a
 real SIGNAL on the last 2 bars; BLOCKED ⟹ Daily not in that direction; stops and
-targets on the correct side; viable ⟹ the gates pass.
+targets on the correct side; viable ⟹ the gates pass; ARMED with a trigger ⟹
+viable. Regression (wick spike into an old supply zone, the MIRA/USDT case): after
+a +60 % wick, targets stay on the correct side of entry, no side is ARMED with a
+failing trade, NO_TRADE always has a `reason`, and `detect()` never puts a target
+behind its entry.
 
 ## 12. Automatic support and resistance
 
