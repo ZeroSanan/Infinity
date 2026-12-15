@@ -1249,8 +1249,11 @@ def _pam_compact(symbol: str, market: str = "spot") -> dict:
     """Movers row read: Daily state and the bull / bear scenario status."""
     def build(df, pam, pd, levels):
         sc = pam.scenarios(df, levels=list(levels))
+        # status: ACTIVE / ARMED / WAITING / NO_TRADE / BLOCKED; `reason` says why a
+        # NO_TRADE (or a non-viable WAITING) side fails the risk rules
         side = lambda s: {"status": s["status"], "distance_pct": s.get("distance_pct"),
-                          "R": s.get("R"), "viable": s.get("viable")}
+                          "R": s.get("R"), "viable": s.get("viable"),
+                          "reason": s.get("reason") or ""}
         return {"daily_state": sc["bull"]["daily_state"],   # bull side holds the real (unmirrored) state
                 "bull": side(sc["bull"]), "bear": side(sc["bear"]), "lead": sc["lead"]}
     return _pam_run(symbol, market, "compact", build)

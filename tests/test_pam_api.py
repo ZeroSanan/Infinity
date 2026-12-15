@@ -417,8 +417,9 @@ def test_movers_pam_batch_isolates_failures(bmock, client):
     a = d["AAAUSDT"]
     assert a["status"] == "ok" and a["daily_state"] in ("BULL", "BULL_PENDING", "RANGE", "BEAR_PENDING", "BEAR")
     for side in ("bull", "bear"):
-        assert set(a[side]) == {"status", "distance_pct", "R", "viable"}
-        assert a[side]["status"] in ("ACTIVE", "ARMED", "WAITING", "BLOCKED")
+        assert set(a[side]) == {"status", "distance_pct", "R", "viable", "reason"}
+        assert a[side]["status"] in ("ACTIVE", "ARMED", "WAITING", "NO_TRADE", "BLOCKED")
+        assert isinstance(a[side]["reason"], str)
     assert a["lead"] in ("bull", "bear", None)
     assert d["BBBUSDT"]["status"] == "error" and "down" in d["BBBUSDT"]["message"]
     assert d["NEWUSDT"]["status"] == "insufficient_history"
@@ -474,6 +475,68 @@ def test_movers_pam_passes_saved_levels_only_when_watched(bmock, monkeypatch):
         level_watcher.set_coin("AAA", [])
     assert seen["x"] == [[1.5, 2.5], []]
 
+
+
+# NO_TRADE: at the area but the trade fails the risk rules (MIRA/USDT case)
+
+def _scen(status, **kw):
+    s = dict(status=status, daily_state="BEAR", price=0.0246, area=None, trigger=None, entry=None,
+             stop=None, tp=None, tp_source=None, stop_pct=None, R=None, viable=None,
+             distance_pct=None, flip_level=None, note="", reason="")
+    s.update(kw)
+    return s
+
+
+def _fake_scenarios(bull, bear, lead):
+    return lambda df, cfg=None, levels=(), setups=None: dict(bull=bull, bear=bear, lead=lead)
+
+
+def test_movers_pam_compact_no_trade_side(bmock, client, monkeypatch):
+    from core import price_action
+    bear = _scen("NO_TRADE", trigger=0.0246, entry=0.0246, stop=0.05675, tp=0.02488 - 0.001,
+                 stop_pct=130.7, R=0.0, viable=False, reason="stop 130.7% (needs 2–5%)",
+                 note="at the area, but the trade fails the risk rules")
+    monkeypatch.setattr(price_action, "scenarios", _fake_scenarios(_scen("BLOCKED"), bear, None))
+    d = client.get("/api/movers/pam?symbols=MIRAUSDT").get_json()["MIRAUSDT"]
+    assert d["status"] == "ok" and d["lead"] is None
+    assert d["bear"] == {"status": "NO_TRADE", "distance_pct": None, "R": 0.0, "viable": False,
+                         "reason": "stop 130.7% (needs 2–5%)"}
+    assert d["bull"]["status"] == "BLOCKED" and d["bull"]["reason"] == ""
+    json.dumps(d, allow_nan=False)
+
+
+def test_movers_pam_compact_reason_for_waiting_and_missing_reason(bmock, monkeypatch):
+    from core import price_action
+    bull = _scen("WAITING", distance_pct=7.5, R=1.2, viable=False, reason="reward 1.2R (needs 3R)")
+    bear = _scen("NO_TRADE", viable=False)
+    bear.pop("reason")                                   # older engine output: never None in the API
+    monkeypatch.setattr(price_action, "scenarios", _fake_scenarios(bull, bear, "bull"))
+    d = webapp._pam_compact("AAAUSDT")
+    assert d["lead"] == "bull"
+    assert d["bull"]["reason"] == "reward 1.2R (needs 3R)" and d["bull"]["distance_pct"] == 7.5
+    assert d["bear"]["status"] == "NO_TRADE" and d["bear"]["reason"] == ""
+
+
+def test_movers_pam_detail_no_trade_scenario(bmock, client, monkeypatch):
+    from core import price_action
+    bear = _scen("NO_TRADE", trigger=0.0246, entry=0.0246, stop=0.05675, tp=0.0238,
+                 stop_pct=130.7, R=0.0, viable=False, reason="stop 130.7% (needs 2–5%)")
+    monkeypatch.setattr(price_action, "scenarios", _fake_scenarios(_scen("BLOCKED"), bear, None))
+    d = client.get("/api/movers/pam/AAAUSDT?market=spot").get_json()
+    sc = d["chart"]["scenarios"]
+    assert d["status"] == "ok" and sc["lead"] is None
+    assert sc["bear"]["status"] == "NO_TRADE" and sc["bear"]["reason"].startswith("stop 130.7%")
+    json.dumps(d, allow_nan=False)
+
+
+def test_real_engine_lead_never_no_trade(bmock):
+    d = webapp._pam_compact("AAAUSDT")
+    assert d["status"] == "ok"
+    if d["lead"]:
+        assert d[d["lead"]]["status"] not in ("NO_TRADE", "BLOCKED")
+    for side in ("bull", "bear"):
+        if d[side]["status"] == "NO_TRADE":
+            assert d[side]["reason"] and d[side]["viable"] is False
 
 # history block
 

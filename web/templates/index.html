@@ -1592,6 +1592,7 @@
   .mvs-chip.mvs-armed.mvs-bear  { background:var(--red-bg); color:#c41f1f; border-color:rgba(255,59,48,.30); }
   .mvs-chip.mvs-wait   { background:var(--orange-bg); color:#a05c00; }
   .mvs-chip.mvs-blocked{ background:rgba(142,142,147,.12); color:var(--muted); }
+  .mvs-chip.mvs-notrade{ background:rgba(142,142,147,.12); color:var(--text2); border:1px dashed rgba(142,142,147,.55); }
   .mvs-na { color:var(--muted); font-size:12px; }
   .mvs-skel { display:block; width:78px; height:16px; border-radius:6px; background:linear-gradient(90deg, var(--surface2) 25%, var(--border2) 50%, var(--surface2) 75%); background-size:200% 100%; animation:mvShimmer 1.2s linear infinite; }
   .mv-table tr.mv-open { background:var(--surface2); }
@@ -1661,6 +1662,10 @@
   .mvd-kv span:nth-child(odd) { color:var(--muted); }
   .mvd-kv span:nth-child(even) { color:var(--text); }
   .mvd-kv small { color:var(--muted); }
+  .mvd-kv.mvd-dim span:nth-child(even) { color:var(--text2); }
+  .mvd-why { font-size:12px; color:var(--text2); margin:2px 0 6px; }
+  .mvd-why b { color:#d70015; font-weight:600; }
+  .mvd-why small { color:var(--muted); }
   .mvd-ok { color:#1d8a3b; font-weight:600; } .mvd-bad { color:#c41f1f; font-weight:600; }
   .mvd-hist { margin-top:10px; padding:10px 12px; background:var(--surface); border-radius:var(--radius-sm); border:1px solid var(--border); line-height:1.45; }
   .mvd-hist b { color:var(--text); }
@@ -4082,7 +4087,8 @@ function mvChipTitle(side, s, daily){
   const B = side === 'bull' ? 'Bull' : 'Bear';
   const parts = [`Daily ${daily || '—'}`];
   if (s.R != null) parts.push(`R ${fmt(s.R, 1)}${s.viable ? ' — passes' : ' — fails a gate'}`);
-  return `${B}: ${s.status.toLowerCase()} · ${parts.join(' · ')}`;
+  if (s.reason && !s.viable) parts.push(s.reason);
+  return `${B}: ${s.status.toLowerCase().replace('_', ' ')} · ${parts.join(' · ')}`;
 }
 function mvChip(side, s, daily){
   const B = side === 'bull' ? 'Bull' : 'Bear';
@@ -4091,6 +4097,7 @@ function mvChip(side, s, daily){
     case 'ACTIVE':  return `<span class="mvs-chip mvs-active mvs-${side}" title="${t}">${B} signal</span>`;
     case 'ARMED':   return `<span class="mvs-chip mvs-armed mvs-${side}" title="${t}">${B} armed</span>`;
     case 'WAITING': return `<span class="mvs-chip mvs-wait" title="${t}">${B} ${s.distance_pct != null ? fmt(s.distance_pct, 1) + '% away' : 'waiting'}</span>`;
+    case 'NO_TRADE': return `<span class="mvs-chip mvs-notrade" title="${esc(s.reason || 'fails the risk rules')}">${B}: no trade</span>`;
     default:        return `<span class="mvs-chip mvs-blocked" title="${t}">${B} blocked</span>`;
   }
 }
@@ -4107,8 +4114,10 @@ function mvSetupHtml(entry){
     return { full: c, mobile: '', setup: false };
   }
   const full = `<div class="mv-setup">${mvChip('bull', d.bull, d.daily_state)}${mvChip('bear', d.bear, d.daily_state)}</div>`;
+  const nt = ['bull', 'bear'].find(k => d[k] && d[k].status === 'NO_TRADE');
   const mobile = d.lead ? mvChip(d.lead, d[d.lead], d.daily_state)
-                        : '<span class="mvs-chip mvs-blocked" title="Both sides blocked by the Daily trend">No setup</span>';
+               : nt ? mvChip(nt, d[nt], d.daily_state)
+               : '<span class="mvs-chip mvs-blocked" title="Both sides blocked by the Daily trend">No setup</span>';
   const live = s => s && (s.status === 'ACTIVE' || s.status === 'ARMED');
   return { full, mobile, setup: live(d.bull) || live(d.bear) };
 }
@@ -4229,7 +4238,7 @@ async function mvDetailLoad(){
 
 function mvDetailActions(o, d){
   const ok = d && d.status === 'ok';
-  const side = o.side || (ok && d.chart.scenarios.lead) || 'bull';
+  const side = o.side || (ok ? mvDefaultSide(d.chart.scenarios) : 'bull');
   const seg = ok ? `<div class="mv-seg" role="group" aria-label="Scenario lines">
       <button class="${side === 'bull' ? 'active' : ''}" onclick="mvDetailSide('bull')">Bull</button>
       <button class="${side === 'bear' ? 'active' : ''}" onclick="mvDetailSide('bear')">Bear</button></div>` : '';
@@ -4251,7 +4260,7 @@ function mvDetailRender(){
       <div class="mvd-msg">${msg}</div>${mvHistoryHtml(d.history, o.change)}`;
     return;
   }
-  const c = d.chart, side = o.side || c.scenarios.lead || 'bull';
+  const c = d.chart, side = o.side || mvDefaultSide(c.scenarios);
   const close = new Date(d.last_candle_close);
   const closeTxt = close.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'UTC' }) + ' UTC';
   box.innerHTML =
@@ -4287,7 +4296,7 @@ function mvModalOpen(opener){
 }
 function mvModalRender(){
   const o = mvOpen; if (!mvModal || !o || !o.d || o.d.status !== 'ok') return;
-  const d = o.d, c = d.chart, side = o.side || c.scenarios.lead || 'bull';
+  const d = o.d, c = d.chart, side = o.side || mvDefaultSide(c.scenarios);
   const box = mvModal.wrap.querySelector('.mvm');
   const top = box.scrollTop;
   const chg = isFinite(o.change) ? ` · <span style="color:${o.change >= 0 ? 'var(--green)' : 'var(--red)'}">${o.change >= 0 ? '+' : ''}${o.change.toFixed(2)}%</span>` : '';
@@ -4318,6 +4327,10 @@ function mvModalClose(){
   if (back) back.focus();
 }
 
+// Panel opens on `lead`; with none (lead is never NO_TRADE), on a NO_TRADE side so its "why" shows
+function mvDefaultSide(sc){
+  return (sc && (sc.lead || ['bull', 'bear'].find(k => sc[k] && sc[k].status === 'NO_TRADE'))) || 'bull';
+}
 function mvPctTxt(v, d = 1){ return v == null ? '—' : fmt(v, d) + '%'; }
 function mvFailText(s){
   if (s.stop_pct != null && (s.stop_pct < 2 || s.stop_pct > 5)) return `stop ${fmt(s.stop_pct, 1)}% (needs 2–5%)`;
@@ -4336,19 +4349,26 @@ function mvScenarioCard(side, s, sel){
     }
   } else {
     if (s.area) kv.push(['Area', `${P(s.area.lo)}–${P(s.area.hi)} <small>${esc(s.area.source)}</small>`]);
-    if (s.status === 'ARMED' && s.trigger != null) kv.push(['Trigger', P(s.trigger)]);
+    if ((s.status === 'ARMED' || s.status === 'NO_TRADE') && s.trigger != null) kv.push(['Trigger', P(s.trigger)]);
     else if (s.entry != null) kv.push([s.status === 'WAITING' ? 'Entry (estimate)' : 'Entry', P(s.entry)]);
     if (s.stop != null) kv.push(['Stop', `${P(s.stop)} <small>(${mvPctTxt(s.stop_pct, 2)})</small>`]);
     if (s.tp != null) kv.push(['Target', `${P(s.tp)} <small>${esc(s.tp_source || '')}</small>`]);
     if (s.entry != null) kv.push(['Reward', s.viable
       ? `${fmt(s.R, 1)}R · <span class="mvd-ok">passes</span>`
-      : `${s.R != null ? fmt(s.R, 1) + 'R' : '—'} · <span class="mvd-bad">${esc(mvFailText(s))}</span>`]);
+      : `${s.R != null ? fmt(s.R, 1) + 'R' : '—'} · <span class="mvd-bad">${s.status === 'NO_TRADE' || s.status === 'WAITING' ? 'fails (see why)' : esc(s.reason || mvFailText(s))}</span>`]);
     if (s.status === 'ACTIVE' && s.score != null) kv.push(['Grade', `${s.score >= 70 ? 'A' : s.score >= 50 ? 'B' : 'C'} <small>(score ${Math.round(s.score)})</small>`]);
   }
+  const noTrade = s.status === 'NO_TRADE';
+  const chip = noTrade ? `<span class="mvs-chip mvs-notrade" title="${esc(s.reason || '')}">No trade</span>` : mvChip(side, s, s.daily_state);
+  const whyTxt = s.reason || (s.entry != null ? mvFailText(s) : '');
+  const why = noTrade ? `<div class="mvd-why">Why: <b>${esc(whyTxt || 'fails the risk rules')}</b></div>`
+            : s.status === 'WAITING' && s.viable === false && whyTxt
+              ? `<div class="mvd-why">Why <small>(estimate)</small>: <b>${esc(whyTxt)}</b></div>` : '';
   return `<div class="mvd-card ${side === sel ? 'sel' : ''}" onclick="mvDetailSide('${side}')">
-    <div class="mvd-card-h">${B} ${mvChip(side, s, s.daily_state)}</div>
+    <div class="mvd-card-h">${B} ${chip}</div>
     ${note ? `<div class="mvd-note">${esc(note)}</div>` : ''}
-    ${kv.length ? `<div class="mvd-kv">${kv.map(([k, v]) => `<span>${k}</span><span>${v}</span>`).join('')}</div>` : ''}
+    ${why}
+    ${kv.length ? `<div class="mvd-kv${noTrade ? ' mvd-dim' : ''}">${kv.map(([k, v]) => `<span>${k}</span><span>${v}</span>`).join('')}</div>` : ''}
   </div>`;
 }
 
@@ -4408,14 +4428,20 @@ function mvChartSvg(c, side, W, Hfix, manual){
   let lo = Math.min(...cs.map(k => k[3])), hi = Math.max(...cs.map(k => k[2]));
   const s = c.scenarios[side], lines = [];
   if (s) {
-    const ent = s.status === 'ARMED' && s.trigger != null ? s.trigger : s.entry;
-    if (ent != null) lines.push({ p: ent, col: 'var(--blue)', dash: '5 4', lbl: s.status === 'ARMED' && s.trigger != null ? 'Trigger' : s.status === 'WAITING' ? 'Entry est.' : 'Entry' });
-    if (s.stop != null) lines.push({ p: s.stop, col: '#d70015', dash: '', lbl: 'Stop' });
-    if (s.tp != null) lines.push({ p: s.tp, col: '#1f9d42', dash: '', lbl: 'Target' });
+    // NO_TRADE: the trade that fails the risk rules, drawn faint and labelled "(fails)"
+    const trig = (s.status === 'ARMED' || s.status === 'NO_TRADE') && s.trigger != null;
+    const fl = s.status === 'NO_TRADE' ? ' (fails)' : '', op = fl ? 0.4 : 1;
+    const ent = trig ? s.trigger : s.entry;
+    if (ent != null) lines.push({ p: ent, col: 'var(--blue)', dash: '5 4', op, lbl: (trig ? 'Trigger' : s.status === 'WAITING' ? 'Entry est.' : 'Entry') + fl });
+    if (s.stop != null) lines.push({ p: s.stop, col: '#d70015', dash: '', op, lbl: 'Stop' + fl, stop: true });
+    if (s.tp != null) lines.push({ p: s.tp, col: '#1f9d42', dash: '', op, lbl: 'Target' + fl });
     if (s.status === 'BLOCKED' && s.flip_level != null) lines.push({ p: s.flip_level, col: '#a05c00', dash: '6 3', lbl: 'Flip' });
   }
   const span = (hi - lo) || hi * 0.01 || 1, capLo = lo - 0.6 * span, capHi = hi + 0.6 * span;
-  for (const L of lines) if (L.p >= capLo && L.p <= capHi) { lo = Math.min(lo, L.p); hi = Math.max(hi, L.p); }
+  // A stop far outside the candles does not stretch the axis: it gets an edge arrow instead
+  const stopLo = lo - 0.25 * span, stopHi = hi + 0.25 * span;
+  for (const L of lines)
+    if (L.stop ? L.p >= stopLo && L.p <= stopHi : L.p >= capLo && L.p <= capHi) { lo = Math.min(lo, L.p); hi = Math.max(hi, L.p); }
   // Support / resistance: auto levels (sr_levels) and your manual levels. The
   // nearest one on each side widens the view if it is not too far off.
   const lastClose = cs[n - 1][4];
@@ -4492,11 +4518,11 @@ function mvChartSvg(c, side, W, Hfix, manual){
   const tags = [];
   for (const L of lines) {
     if (inY(L.p)) {
-      out.push(`<line x1="0" x2="${plotW}" y1="${f(y(L.p))}" y2="${f(y(L.p))}" stroke="${L.col}" stroke-width="1.3" ${L.dash ? `stroke-dasharray="${L.dash}"` : ''} />`);
-      tags.push({ y: y(L.p), col: L.col, txt: mvFmtPrice(L.p), lbl: L.lbl });
+      out.push(`<line x1="0" x2="${plotW}" y1="${f(y(L.p))}" y2="${f(y(L.p))}" stroke="${L.col}" stroke-width="1.3" ${L.op < 1 ? `stroke-opacity="${L.op}"` : ''} ${L.dash ? `stroke-dasharray="${L.dash}"` : ''} />`);
+      tags.push({ y: y(L.p), col: L.col, txt: mvFmtPrice(L.p), lbl: L.lbl, op: L.op });
     } else {
       const above = L.p > hi;
-      tags.push({ y: above ? padT + 6 : padT + plotH - 6, col: L.col, txt: (above ? '▲ ' : '▼ ') + mvFmtPrice(L.p), lbl: L.lbl });
+      tags.push({ y: above ? padT + 6 : padT + plotH - 6, col: L.col, txt: (above ? '▲ ' : '▼ ') + mvFmtPrice(L.p), lbl: L.lbl, op: L.op });
     }
   }
   const last = cs[n - 1][4];
@@ -4539,9 +4565,12 @@ function mvChartSvg(c, side, W, Hfix, manual){
       out.push(`<text x="${plotW - 3}" y="${f(ty - 2)}" text-anchor="end" style="fill:${t.col};font-size:9px;font-weight:600">${esc(t.lbl)}</text>`);
       continue;
     }
+    const g = t.op != null && t.op < 1;
+    if (g) out.push(`<g opacity="${t.op}">`);
     out.push(`<rect x="${plotW + 1}" y="${f(ty - 7)}" width="${padR - 2}" height="13" rx="3" fill="${t.col}" />`);
     out.push(`<text x="${plotW + 4}" y="${f(ty + 3)}" style="fill:#fff;font-weight:600;font-size:9.5px">${esc(t.txt)}</text>`);
     if (t.lbl !== 'Last') out.push(`<text x="${plotW - 3}" y="${f(ty - 2)}" text-anchor="end" style="fill:${t.col};font-size:9px;font-weight:600">${t.lbl}</text>`);
+    if (g) out.push('</g>');
   }
   // dates
   const dfmt = t => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });

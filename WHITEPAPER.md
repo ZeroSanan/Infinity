@@ -528,11 +528,12 @@ Entry is the trigger close. A setup is a **SIGNAL** only when all five gates pas
 | Status | Meaning |
 |--------|---------|
 | **ACTIVE** | A SIGNAL fired on one of the last 2 closed 4H bars (has a `score`) |
-| **ARMED** | Daily is in that direction and price is in an entry area: a 4H close past `trigger` (the latest internal 4H high for bull) would be the signal, if the stop and R gates pass |
-| **WAITING** | Daily is in that direction but price has not pulled back to any entry area yet; `distance_pct` is how far the nearest area is. Entry and stop are **estimates** (area top, area bottom − 0.5 × ATR) |
+| **ARMED** | Daily is in that direction and price is **at** an entry area (touched in the last 6 bars and still within 1.5 × ATR_4H of it): a 4H close past `trigger` (the latest internal 4H high of the **current pullback**, for bull) is the signal. ARMED with a trigger always passes the stop and R gates; with no trigger yet, the pullback has not formed one |
+| **NO_TRADE** | Price is at the area, but the projected trade fails stop 2–5 % or R ≥ 3; `reason` says which, e.g. `stop 130.7% (needs 2–5%)` |
+| **WAITING** | Daily is in that direction but price is away from every entry area; `distance_pct` is how far the nearest area is. Entry and stop are **estimates** (area top, area bottom − 0.5 × ATR) |
 | **BLOCKED** | Daily is not in that direction. `flip_level` is the Daily close that would change that: the latest unbroken Daily swing high (bull) or low (bear) |
 
-Entry areas are the same as gate G3: live 4H / 1D zones, the Daily discount (premium) band and saved levels. Each scenario carries the area with its source, the trigger or estimated entry, stop and stop %, target and its source, R, and `viable` (stop 2–5 % and R ≥ 3 — the SIGNAL gates). `lead` is the side with the most advanced status (ACTIVE > ARMED > WAITING, viable first), or none when both are BLOCKED. The bear side runs on the mirrored series, so it is the bull logic exactly (tested). `chart_data(bars=120)` adds what a chart needs: the last 120 candles, 4H and 1D swings with labels, BOS / CHoCH events with the broken level, the 2 nearest live zones per timeframe and kind, and the automatic `sr_levels`.
+Entry areas are the same as gate G3: live 4H / 1D zones, the Daily discount (premium) band and saved levels. Each scenario carries the area with its source, the trigger or estimated entry, stop and stop %, target and its source, R, and `viable` (stop 2–5 % and R ≥ 3 — the SIGNAL gates). `lead` is the side with the most advanced status (ACTIVE > ARMED > WAITING, viable first); never a NO_TRADE or BLOCKED side, so none when neither qualifies. Targets exit 0.1 × ATR before the opposing level, but never on the wrong side of the entry: if the haircut would cross it, the target is the level itself (R ≈ 0, so the trade fails) — the same rule in `detect()`. The bear side runs on the mirrored series, so it is the bull logic exactly (tested). `chart_data(bars=120)` adds what a chart needs: the last 120 candles, 4H and 1D swings with labels, BOS / CHoCH events with the broken level, the 2 nearest live zones per timeframe and kind, and the automatic `sr_levels`.
 
 **Automatic support and resistance** (spec §12). `sr_levels(df4)` finds the strongest levels around the last closed 4H price from the candles it is given (no look-ahead):
 
@@ -1480,20 +1481,22 @@ Every listed mover gets the PAM scenarios (§4.6): what a long or a short would 
 | **Bull signal** / **Bear signal** — solid | ACTIVE |
 | **Bull armed** / **Bear armed** — tinted | ARMED |
 | **Bull 6.1% away** — amber | WAITING (`distance_pct`) |
+| **Bear: no trade** — gray, dashed | NO_TRADE: at the area, but the trade fails stop 2–5 % or R ≥ 3; hover for `reason` |
 | **Bull blocked** — gray | BLOCKED |
 | **New listing** — gray | fewer than 60 closed 4H candles |
 | — | the read failed (hover for the message) |
 
-A skeleton shows while loading. On phones only the lead side's chip is shown, or **No setup** when both sides are BLOCKED. A chip is kept until 2 min after the next 4H close (the 60 s movers refresh never refetches it); a failed coin is retried after 5 min.
+A skeleton shows while loading. On phones only the lead side's chip is shown; with no lead, a NO_TRADE side's chip, else **No setup**. A chip is kept until 2 min after the next 4H close (the 60 s movers refresh never refetches it); a failed coin is retried after 5 min.
 
-**Setups only** (a chip next to the Gainers/Losers toggle) hides rows where neither side is ACTIVE or ARMED. If that empties a table, the table says so and offers **Show all**.
+**Setups only** (a chip next to the Gainers/Losers toggle) hides rows where neither side is ACTIVE or ARMED (NO_TRADE does not count). If that empties a table, the table says so and offers **Show all**.
 
 `GET /api/movers/pam?market=futures&symbols=AAAUSDT,BBBUSDT`
 
 ```json
 { "AAAUSDT": { "status": "ok", "daily_state": "BULL", "lead": "bull",
-               "bull": { "status": "ARMED", "distance_pct": null, "R": 3.9, "viable": true },
-               "bear": { "status": "BLOCKED", "distance_pct": null, "R": null, "viable": null } },
+               "bull": { "status": "ARMED", "distance_pct": null, "R": 3.9, "viable": true, "reason": "" },
+               "bear": { "status": "NO_TRADE", "distance_pct": null, "R": 0.0, "viable": false,
+                         "reason": "stop 130.7% (needs 2–5%)" } },
   "BBBUSDT": { "status": "insufficient_history", "daily_state": null, "bull": null,
                "bear": null, "lead": null, "message": "new listing: only 30 closed 4H candles (needs 60)" } }
 ```
@@ -1504,10 +1507,10 @@ Symbols are de-duplicated (case-insensitive). A bad `market`, an empty `symbols`
 
 - **Header:** Daily and 4H state, the close time of the last closed 4H candle, a **Bull / Bear** toggle (starts on `lead`) and **Open on Binance**.
 - **Chart popup:** the ⤢ button on the chart (or a tap on the chart) opens the same chart larger in a popup — full screen on phones — with the Bull / Bear toggle, legend, both scenario cards and Open on Binance. ✕, Esc or a tap outside closes it, and the toggle stays in step with the panel.
-- **Chart:** a hand-drawn SVG (no chart library) of the last 120 4H candles: 4H / 1D demand (green) and supply (red) zones, swing labels HH / HL / LH / LL (1D bolder), BOS / CHoCH as a dotted line at the broken level from the broken swing to the break bar, and the selected side's entry / trigger (dashed blue), stop (red), target (green) or flip level (amber), with prices tagged on the right axis. Levels off the chart are shown as ▲ / ▼ tags. Labels that would overlap are skipped.
+- **Chart:** a hand-drawn SVG (no chart library) of the last 120 4H candles: 4H / 1D demand (green) and supply (red) zones, swing labels HH / HL / LH / LL (1D bolder), BOS / CHoCH as a dotted line at the broken level from the broken swing to the break bar, and the selected side's entry / trigger (dashed blue), stop (red), target (green) or flip level (amber), with prices tagged on the right axis. A NO_TRADE side's trigger, stop and target are drawn at 40 % opacity and labelled "(fails)". Levels off the chart are shown as ▲ / ▼ tags; a stop more than a quarter of the candle range beyond the candles never stretches the axis and is always an edge tag. Labels that would overlap are skipped.
 - **Support and resistance on the chart:** each automatic level as a faint band (its touch range) with a line — solid when strong, dashed when weak — drawn behind the candles, green for support and red for resistance, tagged on the right axis with its score (e.g. "R 87"). Your saved levels are gray dash-dot lines tagged "your level". Hidden automatic levels are not drawn. The price range stretches to include the nearest level of each kind on each side. A tag that would sit on a scenario tag is skipped.
 - **Nearest levels** under the chart: the 3 closest above and below price, with distance % and a tag ("R 87 · strong", "your level"). The legend adds Support, Resistance and Your level.
-- **Two scenario cards:** status chip and a one-line note; area (low–high and source), trigger or entry (marked **estimate** for WAITING), stop with %, target with source, and R with "passes" or the failed rule (e.g. "stop 6.1% (needs 2–5%)"). BLOCKED shows the flip level and its distance from price. ACTIVE adds the grade.
+- **Two scenario cards:** status chip and a one-line note; area (low–high and source), trigger or entry (marked **estimate** for WAITING), stop with %, target with source, and R with "passes" or the failed rule (e.g. "stop 6.1% (needs 2–5%)"). BLOCKED shows the flip level and its distance from price. ACTIVE adds the grade. NO_TRADE shows a **No trade** chip and a **Why:** line from `reason`, with the trade's numbers in secondary text; a WAITING side that would fail gets the same line, marked *estimate*. The panel opens on `lead`, or on a NO_TRADE side when there is no lead.
 - **History strip** from Mover Events (§13B): earlier moves in the same direction, market and size bucket (25–40 %, 40–60 %, 60 %+), e.g. *"After +25–40% days (futures, n = 312): 24h later price was lower 58% of the time, median −4.1%"*, with 4h and 3d in small text and **small sample** under 10 events. Moves under 25 % have no bucket: Mover Events only records moves of 25 % or more.
 
 New listings and failed reads show a message in the panel (with **Retry** for failures) instead of the chart.
