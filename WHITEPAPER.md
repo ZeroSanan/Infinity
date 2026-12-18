@@ -58,7 +58,7 @@ On top of those reads sit these synthesis products:
 - A **Tiered Signal System** that scores six independent criteria symmetrically for LONG and SHORT and classifies the result as `NONE` / `DEVELOPING` / `STRONG`, pushing **Telegram alerts** on state changes.
 - ~~A **Pre-Trade Checklist**~~ — removed from the UI on 2026-12-14; its backend is kept but unused (§6).
 - An **AI Analysis Panel**, at the bottom of the Signals tab, that generates an on-demand narrative from the full dashboard state in one of two voices.
-- A **Price Action Model (PAM)** (§4.6) that reads Daily and 4H market structure by rule — swings, breaks, supply/demand zones — supplies Layer 3's structure vote, shows a Price Action card per coin, and sends a Telegram alert for each setup that passes all five of its gates.
+- A **Price Action Model (PAM)** (§4.6) that reads Daily and 4H market structure by rule — swings, breaks, sweeps, supply/demand zones — supplies Layer 3's structure vote, shows a Price Action card per coin, sends a Telegram alert for each 4H setup (pullback or sweep reversal) that passes its gates, and confirms entries on 15m candles when price reaches a 4H entry area.
 
 **Deployment:** a single Flask application (`web/app.py`, ~3,200 lines) running under systemd on a VPS, serving a two-tab single-page UI (**🚀 Movers**, §13A — the opening tab — and **📈 Signals**, the Market Signals dashboard) on port 5050 — under a small header showing "Infinity", the last deploy time and a ↻ refresh button — with an embedded APScheduler background scheduler and a SQLite (WAL) persistence layer.
 
@@ -890,7 +890,7 @@ Client intervals mirror server TTLs so a poll generally lands on fresh data rath
 | `/api/pam/<symbol>/ltf` | GET | 4H scenario status per side and the 15m confirmation (`ltf.bull` / `ltf.bear`, `null` when that side is not at an entry area; 15m candles fetched only then) |
 | `/api/pam/signals` | GET | PAM SIGNALs handled by the Telegram job, newest first (≤ 50); `?symbol=` filters |
 | `/api/market_mechanics/<symbol>` | GET | Taker ratio, spot/futures volume ratio |
-| `/api/movers` | GET | Top 24h gainers / losers on Binance; `?market=spot\|futures&limit=20&min_vol=5000000` (§13A) |
+| `/api/movers` | GET | Top 24h gainers / losers on Binance; `?market=spot\|futures&limit=20&min_vol=5000000&universe=crypto\|stocks` (§13A) |
 | `/api/movers/stats` | GET | Mover-event outcome stats per horizon and bucket (§13B.5) |
 | `/api/movers/events` | GET | Latest mover events with their outcomes; same filters + `limit` (≤ 200) |
 | `/api/movers/pam` | GET | PAM setup chips: `?market=spot\|futures&symbols=AAAUSDT,BBBUSDT` (≤ 50) → `{symbol: {status, daily_state, bull, bear, lead}}`. 400 on a bad market, no symbols or > 50 (§13A.5) |
@@ -1789,13 +1789,14 @@ The dashboard installs on an iPhone as a home-screen app — no App Store, no Xc
 | `ANTHROPIC_API_KEY` | For AI panel | Claude API. Settable from the UI; written to `.env` and applied to the live process without a restart. |
 | `FRED_API_KEY` | Recommended | Fed Funds, 10Y yield, CPI. Free. Without it those three cards fall back to manual entry. |
 | `TWELVE_DATA_API_KEY` | Recommended | DXY and VIX. Free tier. Without it, or when the plan does not include the symbol, both fall back to manual entry. |
-| `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` | For alerts | Alert delivery for the Tiered Signal System (§5), level alerts (§12), price alerts (§13) and PAM signals (§11.3). Chat ID accepts a comma-separated list. |
+| `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` | For alerts | Alert delivery for the Tiered Signal System (§5), level alerts (§12), price alerts (§13), PAM signals and 15m confirmations (§11.3). Chat ID accepts a comma-separated list. |
 | `LEVEL_ALERT_DEFAULT_PCT` | No | Fallback alert band for level alerts with no per-coin `alert_pct`. Default 3.0. |
 | `LEVEL_MIN_MOVE_PCT` | No | Minimum per-check move toward a level for it to count as approaching. Default 0.1. |
 | `PRICE_ALERT_DEFAULT_PCT` | No | Default band around a price-alert target. Default 1.0. |
 | `MOVER_THRESHOLD_PCT` | No | Minimum \|24h change\| for a mover event, live and backfill. Default 25. |
 | `MOVER_MIN_VOL` | No | Minimum 24h quote volume (USD) for a mover event. Default 5000000. |
 | `MOVERS_EXCLUDE_BASES` | No | Extra base assets to drop from Movers and Mover Events, e.g. newly listed bStocks: `ABCB,XYZB`. |
+| `MOVERS_STOCK_BASES` | No | Newly listed tokenized stocks to show in the Movers *Stocks & gold* view (and keep out of the crypto lists), e.g. `ABCB,XYZB` (§13A.2). |
 | `DASHBOARD_PORT` | No | Default 5050 |
 | `DEPLOY_TOKEN` | For webhook | Shared secret for `POST /deploy` |
 
@@ -1904,8 +1905,8 @@ Ordered by value-to-effort as the code stands:
 | **P1** | Tests for the remaining pure scoring functions, and run all tests in CI | PAM and the alert features are covered; Layers 1/2 and the tier evaluator are not (§16.7) |
 | **P1** | Alert cooldown / re-notify interval for `STRONG` (§16.3) | Make repetition configurable |
 | **P1** | Real-data PAM backtest | Run `detect()` on 2–3 years of real 4H data for all five coins; only then tune swing size, discount band and imbalance size — on one coin, checked on the others (§4.6) |
-| **P2** | Outcome tracking for PAM signals | For each row in `pam_signals`, record whether the stop or the TP was hit first and the result in R, reported by grade (A/B/C). The table already stores entry, stop, TP and R, so only the follow-up job and a stats view are needed |
 | **P1** | Measure the 2026-12 upgrade | Run the real-data backtest with the old rules (`imbalance_mode="impulse"`, `disp_min=0`, `require_fresh=False`, `sweep_setups=False`, `liquidity_targets=False`) and the new ones, and compare 15m vs 4H entries in paper trading, one change at a time |
+| **P2** | Outcome tracking for PAM signals | For each row in `pam_signals`, record whether the stop or the TP was hit first and the result in R, reported by grade (A/B/C). The table already stores entry, stop, TP and R, so only the follow-up job and a stats view are needed |
 | **P2** | 15m entries in the paper ticket | Prefill the ticket from a CONFIRMED 15m entry (limit, stop, target) and store the 15m status in the trade snapshot, so the Paper tab can group by it |
 | **P2** | Tier criterion 7, "PAM setup" | Confirms LONG/SHORT when a PAM SIGNAL fired in that direction within the last 2 bars (spec §9.2). Deliberately not wired yet: the tier stays at six criteria until PAM has real-data evidence |
 | **P2** | Signal outcome tracking for the Tiered Signal System | Record what price did after each `STRONG` signal — the prerequisite for ever knowing whether the six criteria work |
@@ -2010,13 +2011,17 @@ atr_multiple = |target %| / ATR %
 | Price structure | Vote | PAM Daily state: BULL +1 / BEAR −1 / other 0 |
 | PAM | Swing size (Daily and 4H) | reversal ≥ 2.0 × ATR(14) |
 | PAM | Equal highs / lows | within 0.10 × ATR |
-| PAM | Zone imbalance minimum | 0.10 × ATR |
+| PAM | Zone imbalance minimum | 0.10 × ATR, at the impulse candle after the origin |
+| PAM | Zone displacement (impulse body) | ≥ 0.8 × ATR |
+| PAM | Sweep reversal window | 6 bars after the sweep |
+| PAM | 15m swing size / stop buffer | 2.0 / 0.5 × ATR(15m) |
+| PAM | 15m stop floor / tap window | 2 % / 24 h |
 | PAM | Discount band / golden band | 0.50–0.886 / 0.618–0.786 retracement |
 | PAM | S/R level touch / stop buffer / TP haircut | 0.5 / 0.5 / 0.1 × ATR(4H) |
 | PAM | Stop distance (gate G4) | 2–5 % |
 | PAM | Reward (gate G5) | R ≥ 3 |
 | PAM | Grades | A ≥ 70 · B 50–69 · C < 50 |
-| PAM | Telegram alert maximum age | 12 h after the trigger bar closed |
+| PAM | Telegram alert maximum age | 12 h after the trigger bar closed (4H) · 2 h after the shift candle (15m) |
 | Momentum | Dead zone | \|ROC6\| < 0.5 % |
 | Order book | Imbalance | > 60 % / < 40 % bid share |
 | ATR | Volatility bands | < 1 % / 1–2 % / 2–4 % / ≥ 4 % |
