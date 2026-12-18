@@ -133,7 +133,8 @@ One Python process does everything:
 │     │  ├─ check_levels   — every 60 s (level + price alerts) │
 │     │  ├─ mover_detect   — every 15 min                      │
 │     │  ├─ mover_outcomes — every 30 min                      │
-│     │  └─ pam_signals    — cron, 2 min after each 4H close   │
+│     │  ├─ pam_signals    — cron, 2 min after each 4H close   │
+│     │  └─ pam_ltf        — cron, 1 min after each 15m close  │
 │     ├─ In-memory TTL caches (L1/L2/L3/Mechanics/Movers/PAM)  │
 │     └─ SQLite WAL (data/infinity.db), connection-per-op      │
 └──────────────────────────────────────────────────────────────┘
@@ -498,7 +499,9 @@ Evaluation order matters: the two full-alignment cases are tested first, then `D
 
 ### 4.6 Price Action Model (PAM)
 
-**Spec:** [`docs/PRICE_ACTION_MODEL.md`](docs/PRICE_ACTION_MODEL.md) — the source of truth; this section summarises it. **Code:** `core/price_action.py` (pure functions, no I/O). **Fetcher / route:** `_get_pam_data()` · `GET /api/pam/<symbol>`.
+**Spec:** [`docs/PRICE_ACTION_MODEL.md`](docs/PRICE_ACTION_MODEL.md) — the source of truth; this section summarises it. **Code:** `core/price_action.py` (pure functions, no I/O). **Fetcher / route:** `_get_pam_data()` · `GET /api/pam/<symbol>` · 15m confirmation: `_pam_ltf()` · `GET /api/pam/<symbol>/ltf`.
+
+> **2026-12 upgrade** (from the eight market-structure slide decks in the project): zones need displacement and an imbalance right at the origin, a touched (mitigated) zone is no longer an entry location, a second 4H setup type — the **sweep reversal** — sits beside the pullback trigger, unbroken **equal highs / lows** are targets, and a **15m confirmation entry** runs whenever price is at a 4H entry area. Details below and in spec §5, §6.1 and §13.
 
 PAM turns the chart-reading steps of the trading playbook (Step 1 bias, Step 2 location, Step 3 trigger, Step 6 stop and target) into formulas, so setups are found without judgement on the chart. Playbook Step 4 (heatmap, long/short, Layer 1) and Step 7 (risk gate) stay manual and run on top of a PAM signal.
 
@@ -508,7 +511,7 @@ PAM turns the chart-reading steps of the trading playbook (Step 1 bias, Step 2 l
 - *Swings:* an ATR zigzag (reversal ≥ 2 × ATR(14)) on Daily and 4H. Each swing is labelled against the previous one of its kind: HH / HL / LH / LL, or EQH / EQL within 0.1 × ATR (resting liquidity). A swing is usable only from the bar that confirmed it.
 - *Breaks:* a close beyond the last unbroken swing. A wick beyond it without a close is a *sweep* (liquidity grab), not a break.
 - *State:* BULL, BULL_PENDING, RANGE, BEAR_PENDING, BEAR. A break with the trend is a BOS; the first break against it is a CHOCH and moves the state to PENDING; the next break the new way confirms the new trend. A trend persists until an opposite break.
-- *Zones:* a demand (supply) zone is created only by a BOS, at the last opposite candle before the impulse, and only if the impulse left an imbalance ≥ 0.1 × ATR. It is touched when price returns into it and dies on a body close through it; *fresh* means no earlier touch.
+- *Zones:* a demand (supply) zone is created only by a BOS. Its **impulse candle** is the first candle after the swing with a body ≥ **0.8 × ATR** (displacement) that leaves an **open gap** ≥ 0.1 × ATR between the wicks of the candles before and after it; the zone is the base from the last opposite candle before that impulse (origin) down to its lowest low. No such candle → no zone. It is touched (mitigated) when price returns into it and dies on a body close through it; *fresh* means no touch before the current pullback, and **only fresh zones count as an entry location**.
 
 **Setup gates** (LONG shown; SHORT is the same rules on the mirrored series, which is tested):
 
@@ -516,13 +519,15 @@ PAM turns the chart-reading steps of the trading playbook (Step 1 bias, Step 2 l
 |------|------|
 | G1 Bias | Daily state = BULL |
 | G2 Trigger | first 4H close back above the pullback's last lower high (internal fractal pivots) |
-| G3 Location | pullback low inside a live demand zone, or in the Daily discount band (0.50–0.886 retracement), or within 0.5 × ATR of your saved level |
+| G3 Location | pullback low inside a live, **fresh** demand zone, or in the Daily discount band (0.50–0.886 retracement), or within 0.5 × ATR of your saved level |
 | G4 Stop | stop = pullback low − 0.5 × ATR(4H); stop distance must be **2–5 %** |
-| G5 Reward | target = the **nearest** opposing level (Daily leg high, unbroken swing high, supply zone, your level) − 0.1 × ATR, else a measured move; R must be **≥ 3** |
+| G5 Reward | target = the **nearest** opposing level (Daily leg high, unbroken swing high, supply zone, your level, unbroken **equal highs** = resting liquidity) − 0.1 × ATR, else a measured move; R must be **≥ 3** |
 
-Entry is the trigger close. A setup is a **SIGNAL** only when all five gates pass; otherwise it is **REJECTED** with the failed gates (e.g. `daily_bias=BULL_PENDING;stop_pct=6.10`). A 0–100 quality score (location, trigger-candle strength, liquidity sweep, reward, Daily trend efficiency) gives grade **A ≥ 70 · B 50–69 · C < 50**. The grade ranks signals; it never changes risk.
+Entry is the trigger close (`setup = "pullback"`, market order).
 
-**Outputs.** `current_read()` → Daily and 4H state, last break of each, last four Daily swings, nearest live zones (4H and 1D) with touch counts, Layer 3 vote. `detect()` → every setup with status, entry, stop, TP, stop %, R, TP source, score and failed gates. `/api/pam/<symbol>` returns the read plus the last 10 setups, each with its grade.
+**Sweep reversal** (`setup = "sweep"`, spec §6.1): a 4H wick below the last unbroken 4H swing low that closes back above it; within 6 bars, without a lower low, a displacement candle (body ≥ 0.8 × ATR) leaving an open gap; and a close above the last 4H internal high before the sweep. Entry is a **limit order at the gap's near edge** (market if price already closed below it), stop under the sweep low − 0.5 × ATR, same targets and the same G1, G4 and G5 gates. When both setup types fire on the same bar and side, the pullback row is kept. A setup is a **SIGNAL** only when all five gates pass; otherwise it is **REJECTED** with the failed gates (e.g. `daily_bias=BULL_PENDING;stop_pct=6.10`). A 0–100 quality score (location, trigger-candle strength, liquidity sweep, reward, Daily trend efficiency) gives grade **A ≥ 70 · B 50–69 · C < 50**. The grade ranks signals; it never changes risk.
+
+**Outputs.** `current_read()` → Daily and 4H state, last break of each, last four Daily swings, nearest live zones (4H and 1D) with touch counts, Layer 3 vote. `detect()` → every setup with type (`pullback` / `sweep`), order (`market` / `limit`), status, entry, stop, TP, stop %, R, TP source, score and failed gates. `ltf_confirm()` → the 15m confirmation per side (below). `/api/pam/<symbol>` returns the read plus the last 10 setups, each with its grade.
 
 **Scenarios — "what could happen next?"** (spec §11). `scenarios()` looks at the last closed 4H bar and returns a `bull` and a `bear` scenario plus `lead`. Each side has one status:
 
@@ -546,16 +551,18 @@ Entry areas are the same as gate G3: live 4H / 1D zones, the Daily discount (pre
 
 Only **strong** levels reach the setup logic (location, targets, scenarios); weaker ones are drawn on charts only. `chart_data()` returns all selected levels as `sr_levels` (price, role, score, strong, touches, last touch, status, distance %). The levels are point-in-time: the server refreshes them from the latest candles (§12.12), so a historic backtest must recompute them at each bar.
 
+**15m confirmation entry** (spec §13). When a 4H side is **ARMED** or **NO_TRADE** — price at a fresh entry area — `ltf_confirm()` drops to closed 15m candles: it waits for a 15m tap of the area, then for 15m to break structure in the trend direction (CHOCH / BOS on 15m swings of 2 × ATR_15m). Then entry = a limit at the top of the new 15m demand zone (else the shift candle's close), stop = the new 15m low − 0.5 × ATR_15m, **never tighter than 2 %** (widened to 2 % so Risk Management sizing holds), target = the same nearest 4H / 1D opposing level, gates stop ≤ 5 % and R ≥ 3. Statuses: `OFF`, `WAITING_TAP`, `WAITING_SHIFT` (with the 15m `shift_level` to close beyond), `CONFIRMED`, `NO_TRADE` (with `reason`), `FAILED` (a 15m close through the area first). 15m candles are fetched only for a coin with a side at an area (cache 5 min, never past the next 15m close).
+
 **Where it is used.**
 1. **Layer 3 structure vote** (§4.4.2).
-2. **Price Action card** on the Signals tab, per coin: Daily and 4H state with the last break, the last four Daily swings, the nearest live zones with touches, and the latest setup with its status and failed gates in plain English.
-3. **Telegram** — one message per new SIGNAL, 2 min after each 4H close (§11.3).
+2. **Price Action card** on the Signals tab, per coin: Daily and 4H state with the last break, the last four Daily swings, the nearest live zones with touches, the latest setup with its type, status and failed gates in plain English, and a **15m confirmation** block for any side at an entry area.
+3. **Telegram** — one message per new SIGNAL, 2 min after each 4H close, and one per new 15m confirmation, 1 min after each 15m close (§11.3).
 4. **Movers** — setup chips for every listed coin and a detail panel with a chart, the two scenarios and the Mover Events history (§13A.5). Uses `scenarios()` and `chart_data()`; never alerts.
 5. **Level Alerts** — strong automatic levels are watched like saved levels, per coin, when its auto switch is on (§12.12).
 
 The Tiered Signal System (§5) still uses its six criteria; PAM is not one of them yet (Roadmap §17).
 
-**Validation status.** Mechanics are tested (`tests/test_pam.py`): no repaint at three cut points, LONG/SHORT symmetry, every signal inside the gates, losses never worse than −1R; for scenarios, bear = bull on the mirrored series, ACTIVE ⟺ a real SIGNAL on the last 2 bars, BLOCKED ⟹ Daily not in that direction, stops and targets on the correct side; for automatic S/R, a 100–120 range yields strong levels at both ends, roles and scores mirror on the inverted series, and bounds, counts and the ±20 % window hold. That is on **simulated** prices only. There is **no evidence of edge yet**: the structural settings (swing size, discount band, imbalance size) are starting values until a real-data backtest. Expect few signals — the 2–5 % stop and 3R-to-the-nearest-level rules are strict by design.
+**Validation status.** Mechanics are tested (`tests/test_pam.py`; the 2026-12 rules in `tests/test_pam_upgrade.py` and `tests/test_pam_upgrade_api.py` — zones carry displacement and the origin gap, zone creation never looks ahead, zone signals use fresh zones only, sweep rows sit inside the gates with the stop beyond the swept level, one row per bar and side, 15m CONFIRMED trades pass the gates, do not repaint when later 15m candles arrive, mirror exactly, and never have a stop tighter than 2 %): no repaint at three cut points, LONG/SHORT symmetry, every signal inside the gates, losses never worse than −1R; for scenarios, bear = bull on the mirrored series, ACTIVE ⟺ a real SIGNAL on the last 2 bars, BLOCKED ⟹ Daily not in that direction, stops and targets on the correct side; for automatic S/R, a 100–120 range yields strong levels at both ends, roles and scores mirror on the inverted series, and bounds, counts and the ±20 % window hold. That is on **simulated** prices only. There is **no evidence of edge yet**: the structural settings (swing size, discount band, imbalance size) are starting values until a real-data backtest. Expect few signals — the 2–5 % stop and 3R-to-the-nearest-level rules are strict by design.
 
 ---
 
@@ -785,7 +792,7 @@ Responses are parsed by a hand-rolled Markdown renderer (`aiMd` / `renderAiRespo
 | `mover_events` | auto id, unique `(symbol, market, detected_at)` | Big 24h gainers/losers, live and backfilled (§13B). Timestamps are epoch ms. |
 | `mover_outcomes` | `(event_id, horizon)` | Price, return, max up/down 1h → 7d after each mover event (§13B). |
 | `mover_backfill_progress` | `(symbol, market)` | Symbols the backfill script has finished — its resume marker. |
-| `pam_signals` | `(symbol, bar_time, side)` | PAM SIGNALs handled by the Telegram job (§11.3): grade, score, entry, stop, TP, stop %, R, TP source, `sent_at` (epoch ms) and `sent` (0 = recorded while Telegram alerts were off). |
+| `pam_signals` | `(symbol, bar_time, side)` | PAM SIGNALs handled by the Telegram jobs (§11.3): grade, score, entry, stop, TP, stop %, R, TP source, `sent_at` (epoch ms), `sent` (0 = recorded while Telegram alerts were off), `setup` (`pullback` / `sweep` / `ltf`) and `order_type` (`market` / `limit`). For a 15m confirmation `bar_time` is the 15m shift candle and `grade` is `-`. The two newer columns are added to an existing database at start-up (`_add_missing_columns`). |
 | `paper_trades` | `id` | Paper trades: order, sizing, status, fill and exit, R, P&L, warnings and the system snapshot at placement (§13C.7). |
 | `paper_events` | `id` | Placed / fill / close / expire / cancel / edit history per paper trade. |
 | `paper_config` | `config_key` | Paper settings: starting equity, current run, Telegram, limit expiry. |
@@ -836,6 +843,7 @@ Caches are per-symbol dicts of `{"data": …, "ts": …}` checked against `time.
 | `mover_outcomes` | Every 30 min | Fill due 1h/4h/24h/3d/7d outcomes, ≤ 100 per run (§13B.3) |
 | `check_levels` | Every 60 s | One batched price call for the union of level-alert and price-alert coins, then both features in turn: confirmed level approaches (§12) and price-target alerts (§13) |
 | `pam_signals` | Cron, 00:02 / 04:02 / … UTC (2 min after each 4H close) | For the five coins: run PAM and send each new SIGNAL to Telegram once (§11.3) |
+| `pam_ltf` | Cron, minute 1 / 16 / 31 / 46 (1 min after each 15m close) | For the five coins: 15m confirmation of any side at a 4H entry area; send each new CONFIRMED entry once (§11.3) |
 | `sr_levels` | Cron, 00:03 / 04:03 / … UTC (3 min after each 4H close) | Recompute automatic S/R for the five dashboard coins and every Level Alert coin; merge into the file, or memory for unwatched dashboard coins (§12.12) |
 | `sr_levels_boot` | Once, 90 s after start | The same refresh, so levels exist before the first 4H close |
 | `paper` | Every minute at :05 s | Replay new closed 1m candles for pending and open paper trades: fills, exits, expiries, Telegram (§13C.5) |
@@ -879,6 +887,7 @@ Client intervals mirror server TTLs so a poll generally lands on fresh data rath
 | `/api/layer3/<symbol>` | GET | Timing: volume, structure (PAM Daily state), momentum, order book, ATR + verdict + price |
 | `/api/pam/<symbol>` | GET | Price Action Model: `current_read()` + last 10 setups (signals and rejections) with grades; the coin's saved levels are passed in. `symbol` may omit `USDT`. Errors return `{"status": "error", "message"}` with HTTP 200 (§4.6) |
 | `/api/sr/<symbol>` | GET | Automatic S/R: `{status, symbol, market, candles, …, sr_levels}`; `?market=spot\|futures`. Shares the PAM cache; new listings return `insufficient_history` (§4.6) |
+| `/api/pam/<symbol>/ltf` | GET | 4H scenario status per side and the 15m confirmation (`ltf.bull` / `ltf.bear`, `null` when that side is not at an entry area; 15m candles fetched only then) |
 | `/api/pam/signals` | GET | PAM SIGNALs handled by the Telegram job, newest first (≤ 50); `?symbol=` filters |
 | `/api/market_mechanics/<symbol>` | GET | Taker ratio, spot/futures volume ratio |
 | `/api/movers` | GET | Top 24h gainers / losers on Binance; `?market=spot\|futures&limit=20&min_vol=5000000` (§13A) |
@@ -1021,6 +1030,21 @@ Before entering:
 - The **"Telegram notifications enabled"** switch (Signal Status ⚙ Config) applies. While it is off, a signal is recorded with `sent = 0`, so it is not sent late when the switch is turned back on.
 - **Thesis checks** are the location and quality checks that did not decide the signal but describe it; a ✗ is information, not a failed gate.
 - Each coin is isolated: one failing fetch does not stop the others.
+- The second line names the setup: *Pullback trigger* or *Liquidity sweep reversal*. A sweep entry reads `Entry: $… (limit at the imbalance, valid 24h)`.
+
+**15m confirmations.** The `pam_ltf` job (§9.2) runs 1 minute after every 15m close and sends one message per new `CONFIRMED` 15m entry (spec §13):
+
+```
+🟢 *PAM 15m CONFIRMATION — BTC LONG*
+4H area tapped, 15m broke structure · 2026-12-18 14:15 UTC
+
+Entry: $90,000  (limit at the new 15m zone)
+Stop: $88,200  (−2.00%)  widened to the 2% minimum
+TP: $97,000  (daily swing high)
+R: 3.9
+```
+
+Key: symbol + 15m shift candle time + side, stored with `setup = 'ltf'`. Only confirmations from the last **2 hours** are sent; failed sends are retried and the Telegram switch applies, as for 4H signals.
 
 ---
 
@@ -1878,6 +1902,8 @@ Ordered by value-to-effort as the code stands:
 | **P1** | Alert cooldown / re-notify interval for `STRONG` (§16.3) | Make repetition configurable |
 | **P1** | Real-data PAM backtest | Run `detect()` on 2–3 years of real 4H data for all five coins; only then tune swing size, discount band and imbalance size — on one coin, checked on the others (§4.6) |
 | **P2** | Outcome tracking for PAM signals | For each row in `pam_signals`, record whether the stop or the TP was hit first and the result in R, reported by grade (A/B/C). The table already stores entry, stop, TP and R, so only the follow-up job and a stats view are needed |
+| **P1** | Measure the 2026-12 upgrade | Run the real-data backtest with the old rules (`imbalance_mode="impulse"`, `disp_min=0`, `require_fresh=False`, `sweep_setups=False`, `liquidity_targets=False`) and the new ones, and compare 15m vs 4H entries in paper trading, one change at a time |
+| **P2** | 15m entries in the paper ticket | Prefill the ticket from a CONFIRMED 15m entry (limit, stop, target) and store the 15m status in the trade snapshot, so the Paper tab can group by it |
 | **P2** | Tier criterion 7, "PAM setup" | Confirms LONG/SHORT when a PAM SIGNAL fired in that direction within the last 2 bars (spec §9.2). Deliberately not wired yet: the tier stays at six criteria until PAM has real-data evidence |
 | **P2** | Signal outcome tracking for the Tiered Signal System | Record what price did after each `STRONG` signal — the prerequisite for ever knowing whether the six criteria work |
 | **P2** | Movers setup outcomes | Record each mover's scenario status when first seen and what followed, so the chips can be judged like Mover Events. Telegram alerts for mover setups only after that |

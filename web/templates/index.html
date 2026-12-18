@@ -3854,8 +3854,9 @@ const MS_MODAL = {
       <p>A rule-based read of the chart on closed 4H candles (Daily candles are built from them).</p>
       <p><strong>DAILY / 4H STATE:</strong> the trend from swing highs and lows. A <em>break (BOS)</em> continues the trend; a <em>change of character (CHOCH)</em> is the first sign it may be turning, so the state becomes <em>pending</em>.</p>
       <p><strong>LAST DAILY SWINGS:</strong> HH higher high, HL higher low, LH lower high, LL lower low, EQH / EQL equal highs or lows.</p>
-      <p><strong>NEAREST LIVE ZONES:</strong> demand (buyers) and supply (sellers) zones where a strong move started and that price has not yet run through. Touches = how many times price has come back to it; the first touch is usually the strongest.</p>
-      <p><strong>LATEST SETUP:</strong> the most recent trigger: a 4H close back through the pullback's last swing in the direction of the Daily trend. It is a <strong>SIGNAL</strong> only when all five gates pass: Daily trend agrees, pullback at a zone / discount / your level, stop 2–5% away, and at least 3R to the nearest target. Otherwise it shows which gates failed.</p>
+      <p><strong>NEAREST LIVE ZONES:</strong> demand (buyers) and supply (sellers) zones where a strong move started and that price has not yet run through. A zone needs a strong candle (body ≥ 0.8 × ATR) leaving an open gap right after its origin candle. Touches = how many times price has come back to it: only the <em>first</em> visit counts as an entry area — once touched, the zone is used up.</p>
+      <p><strong>LATEST SETUP:</strong> the most recent trigger, of two kinds. <em>Pullback</em>: a 4H close back through the pullback's last swing in the direction of the Daily trend. <em>Sweep reversal</em>: a wick below a 4H swing low that closes back above it, then a strong candle leaving a gap and a close above the last high — entry is a limit order at the gap. It is a <strong>SIGNAL</strong> only when the gates pass: Daily trend agrees, a valid location, stop 2–5% away, and at least 3R to the nearest target (equal highs / lows count as targets). Otherwise it shows which gates failed.</p>
+      <p><strong>15M CONFIRMATION:</strong> when price reaches a 4H entry area, the model drops to 15-minute candles and waits for 15m to break structure in the trend direction. Then: entry on the pullback into the new 15m zone (limit), stop under the new 15m low (never tighter than 2%), same targets and 3R rule. Confirmations are sent to Telegram 1 minute after each 15m close.</p>
       <p><strong>GRADE:</strong> A ≥ 70, B 50–69, C below 50, from location, candle strength, liquidity sweep, reward and trend quality. It ranks signals; it does not change your risk.</p>
       <p>New SIGNALs are sent to Telegram 2 minutes after each 4H close. Always finish Playbook Step 4 (heatmap, long/short, Layer 1) and the Step 7 risk gate yourself.</p>
       <p>The structural settings are starting values and have not yet been backtested on real data.</p>
@@ -5831,11 +5832,53 @@ async function loadPriceAction() {
   const body = document.getElementById('pam-body');
   if (!body) return;
   const req = ++_pamReq, coin = msCoin;
-  let d;
-  try { d = await api(`/api/pam/${MS_SYMBOLS[coin]}`); }
-  catch (e) { d = { status: 'error', message: 'request failed' }; }
+  let d, x;
+  [d, x] = await Promise.all([
+    api(`/api/pam/${MS_SYMBOLS[coin]}`).catch(() => ({ status: 'error', message: 'request failed' })),
+    api(`/api/pam/${MS_SYMBOLS[coin]}/ltf`).catch(() => null),
+  ]);
   if (req !== _pamReq) return;                       // a newer coin/refresh won
   renderPriceAction(d);
+  renderPamLtf(x);
+}
+
+// 15m confirmation entry: shown only for a side whose 4H scenario is at an entry area
+const PAM_LTF = {
+  CONFIRMED:     ['Confirmed', 'blue'],
+  WAITING_SHIFT: ['Waiting for 15m shift', 'yellow'],
+  WAITING_TAP:   ['Waiting for 15m tap', 'grey'],
+  NO_TRADE:      ['15m shift, fails risk rules', 'grey'],
+  FAILED:        ['Zone failed on 15m', 'red'],
+};
+function renderPamLtf(x) {
+  const body = document.getElementById('pam-body');
+  if (!body || !x || x.status !== 'ok' || !x.ltf) return;
+  const sides = [['bull', 'LONG'], ['bear', 'SHORT']].filter(([k]) => x.ltf[k]);
+  let html;
+  if (!sides.length) {
+    html = '<div class="pam-note">Not at a 4H entry area — nothing to confirm on 15m yet.</div>';
+  } else {
+    html = sides.map(([k, side]) => {
+      const l = x.ltf[k], [txt, col] = PAM_LTF[l.status] || [l.status, 'grey'];
+      const a = x[k].area;
+      let rows = `<div class="pam-setup-top"><span class="ms-pill ${side === 'LONG' ? 'green' : 'red'}">${side}</span>` +
+        `<span class="ms-pill ${col}">${esc(txt)}</span>` +
+        (a ? `<span class="ms-stat-sub">Area ${pamPrice(a.lo)} – ${pamPrice(a.hi)} (${esc(a.source)})</span>` : '') + `</div>`;
+      if (l.status === 'WAITING_SHIFT' && l.shift_level != null)
+        rows += `<div class="pam-note">15m close ${side === 'LONG' ? 'above' : 'below'} ${pamPrice(l.shift_level)} = confirmation</div>`;
+      if (l.entry != null)
+        rows += `<div class="pam-nums">` +
+          `<div><span>Entry${l.order === 'limit' ? ' (limit)' : ''}</span>${pamPrice(l.entry)}</div>` +
+          `<div><span>Stop${l.stop_widened ? ' (min 2%)' : ''}</span>${pamPrice(l.stop)} (${l.stop_pct != null ? l.stop_pct.toFixed(2) + '%' : '—'})</div>` +
+          `<div><span>Target</span>${pamPrice(l.tp)}</div>` +
+          `<div><span>Reward</span>${l.R != null ? l.R.toFixed(1) + 'R' : '—'}</div></div>`;
+      if (l.reason) rows += `<div class="pam-note">${esc(l.reason)}</div>`;
+      else if (l.note) rows += `<div class="pam-note">${esc(l.note)}</div>`;
+      return `<div style="display:flex;flex-direction:column;gap:6px">${rows}</div>`;
+    }).join('');
+  }
+  body.insertAdjacentHTML('beforeend',
+    `<div style="display:flex;flex-direction:column;gap:8px"><div class="pam-lbl">15m confirmation</div>${html}</div>`);
 }
 
 function renderPriceAction(d) {
@@ -5872,11 +5915,12 @@ function renderPriceAction(d) {
       `<div class="pam-setup-top">` +
         `<span class="ms-pill ${s.side === 'LONG' ? 'green' : 'red'}">${s.side}</span>` +
         `<span class="ms-pill ${ok ? 'blue' : 'grey'}">${ok ? 'SIGNAL' : 'REJECTED'}</span>` +
+        `<span class="ms-pill grey">${s.setup === 'sweep' ? 'Sweep reversal' : 'Pullback'}</span>` +
         `<span class="ms-pill grey">Grade ${esc(s.grade || '—')} · ${Math.round(s.score)}</span>` +
         `<span class="ms-stat-sub">4H close ${esc(pamDate(new Date(new Date(s.time).getTime() + 4 * 3600e3).toISOString(), true))}</span>` +
       `</div>` +
       `<div class="pam-nums">` +
-        `<div><span>Entry</span>${pamPrice(s.entry)}</div>` +
+        `<div><span>Entry${s.order === 'limit' ? ' (limit)' : ''}</span>${pamPrice(s.entry)}</div>` +
         `<div><span>Stop</span>${pamPrice(s.stop)} (${s.stop_pct != null ? s.stop_pct.toFixed(2) + '%' : '—'})</div>` +
         `<div><span>Target</span>${pamPrice(s.tp)}</div>` +
         `<div><span>Reward</span>${s.R != null ? s.R.toFixed(1) + 'R' : '—'}</div>` +

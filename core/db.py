@@ -192,6 +192,8 @@ CREATE TABLE IF NOT EXISTS pam_signals (
     tp_source  TEXT,
     sent_at    INTEGER NOT NULL,                   -- UTC epoch ms (when handled)
     sent       INTEGER NOT NULL DEFAULT 1,         -- 0 = recorded while Telegram alerts were off
+    setup      TEXT DEFAULT 'pullback',            -- 'pullback' | 'sweep' (4H) | 'ltf' (15m confirmation)
+    order_type TEXT DEFAULT 'market',              -- 'market' | 'limit'
     PRIMARY KEY (symbol, bar_time, side)
 );
 
@@ -280,6 +282,22 @@ def init_db() -> None:
     os.makedirs(DATA_DIR, exist_ok=True)
     with _conn() as c:
         c.executescript(SCHEMA)
+        _add_missing_columns(c)
+
+
+# Columns added after a table first shipped: CREATE TABLE IF NOT EXISTS does not add
+# them to an existing database, so they are added here (idempotent).
+_ADDED_COLUMNS = {
+    "pam_signals": (("setup", "TEXT DEFAULT 'pullback'"), ("order_type", "TEXT DEFAULT 'market'")),
+}
+
+
+def _add_missing_columns(c) -> None:
+    for table, cols in _ADDED_COLUMNS.items():
+        have = {r[1] for r in c.execute(f"PRAGMA table_info({table})").fetchall()}
+        for name, decl in cols:
+            if name not in have:
+                c.execute(f"ALTER TABLE {table} ADD COLUMN {name} {decl}")
 
 
 def _now() -> str:
@@ -918,7 +936,7 @@ def mover_backfill_reset(market: Optional[str] = None) -> None:
 # ── Price Action Model signals ────────────────────────────────────────────────
 
 _PAM_SIGNAL_COLS = ("symbol", "bar_time", "side", "grade", "score", "entry", "stop",
-                    "tp", "stop_pct", "r", "tp_source", "sent_at", "sent")
+                    "tp", "stop_pct", "r", "tp_source", "sent_at", "sent", "setup", "order_type")
 
 
 def pam_signal_exists(symbol: str, bar_time: str, side: str) -> bool:
@@ -934,7 +952,7 @@ def pam_signal_insert(sig: dict) -> bool:
         cur = c.execute(
             f"INSERT OR IGNORE INTO pam_signals ({','.join(_PAM_SIGNAL_COLS)}) "
             f"VALUES ({','.join('?' * len(_PAM_SIGNAL_COLS))})",
-            tuple(sig.get(k) for k in _PAM_SIGNAL_COLS),
+            tuple(sig.get(k, {"setup": "pullback", "order_type": "market"}.get(k)) for k in _PAM_SIGNAL_COLS),
         )
         return cur.rowcount == 1
 

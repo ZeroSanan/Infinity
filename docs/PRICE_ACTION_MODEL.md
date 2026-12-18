@@ -97,16 +97,21 @@ golden band  ⟺ 0.618 ≤ r ≤ 0.786            (score bonus)
 
 ## 5. Supply and demand zones
 
-Created only on a break of structure (Market Structure §5). For a demand zone at an up break at bar `t` from origin swing low `s`:
+Created only on a break of structure (Market Structure §5). Since the 2026-12 upgrade the rules follow the *Supply and Demand Zones* and *Market Efficiency and Imbalance* slides: the imbalance must sit **at the impulse that left the origin**, the impulse candle must show **displacement**, and a zone is good for its **first visit only**. For a demand zone at an up break at bar `t` from origin swing low `s`:
 
 ```
-origin candle j = last bearish candle (C < O) in [s − 3, s]   (else j = s)
-zone            = [ min(L_j..L_s) , max(O_j, C_j) ]
-imbalance       = max over i in (s, t) of ( L_{i+1} − H_{i−1} )
-valid           ⟺ imbalance ≥ 0.10 × ATR_t        (no imbalance → no zone)
+impulse candle k = first k in (s, t] with
+                   C_k > O_k  and  C_k − O_k ≥ disp_min × ATR_k          (displacement, default 0.8)
+                   and  L_{k+1} − H_{k−1} ≥ fvg_min × ATR_k               (open gap around k, default 0.10)
+origin candle j  = last bearish candle (C < O) before k, at most 3 bars before min(s, k−1)
+zone             = [ min(L_j .. L_{k−1}) , max(O_j, C_j) ]
+imbalance        = [ H_{k−1} , L_{k+1} ]                                   (stored as gap_lo / gap_hi)
+no such k        → no zone
 ```
 
-Lifecycle: **touch** when `L ≤ top`; **dead** when `C < bottom` (a body close through it). **Fresh** = no touch before the current pullback. Supply zones mirror this.
+The gap of the break candle itself (`k = t`) is only known after the next candle closes, so that zone is created one bar later. The old rule (largest gap anywhere in the impulse, no displacement check) is still available as `imbalance_mode="impulse"`, `disp_min=0`.
+
+Lifecycle: **touch** (= mitigation) when `L ≤ top`; **dead** when `C < bottom` (a body close through it). **Fresh** = no touch before the current pullback started. With `require_fresh` (default on) a zone that was already touched is **not a location** for G3 or for the scenario entry areas: its orders are used up (Common Mistakes, trap 5). Supply zones mirror all of this.
 
 ---
 
@@ -118,17 +123,33 @@ Evaluated on 4H bar `t`, using Daily data up to the **last closed Daily candle**
 |---|---|---|
 | **G1 Bias** | 1 | Daily state = BULL |
 | **G2 Trigger** | 3 | Last internal high `I` is a lower high (`I < previous internal high`) and `C_{t−1} ≤ I < C_t`: the first close above the pullback's last LH. Each LH is evaluated once. |
-| **G3 Location** | 2 | Pullback low `P = min(L)` since `I` satisfies **any** of: inside a live demand zone (4H or Daily), Daily discount `0.50 ≤ r ≤ 0.886`, or within `0.5 × ATR` of a saved S/R level with `C_t` above it |
+| **G3 Location** | 2 | Pullback low `P = min(L)` since `I` satisfies **any** of: inside a live, **fresh** demand zone (4H or Daily), Daily discount `0.50 ≤ r ≤ 0.886`, or within `0.5 × ATR` of a saved S/R level with `C_t` above it |
 | **G4 Stop** | 6 | `SL = P − 0.5 × ATR_4H`; `stop% = (E − SL)/E` must be **2–5%** |
 | **G5 Reward** | 6 | `R = (TP − E)/(E − SL) ≥ 3` |
 
 **Entry** `E = C_t` (the trigger close; a limit on the retest is fine in practice).
 
-**Take profit**: the **nearest** opposing level above `E` among: the Daily leg high `B`, unbroken Daily swing highs, live supply zones (4H and Daily, bottom edge), and your saved S/R levels; then `TP = level − 0.1 × ATR_4H` if that is still above `E`, else `TP = level` (R ≈ 0, so the setup fails G5: an opposing level sits right in front of it). If none exists (price discovery), use the measured move `TP = P + (B − A)`.
+**Take profit**: the **nearest** opposing level above `E` among: the Daily leg high `B`, unbroken Daily swing highs, live supply zones (4H and Daily, bottom edge), your saved S/R levels, and **unbroken equal highs** (EQH, 4H and Daily — resting buy-side liquidity, at the higher of the two highs); then `TP = level − 0.1 × ATR_4H` if that is still above `E`, else `TP = level` (R ≈ 0, so the setup fails G5: an opposing level sits right in front of it). If none exists (price discovery), use the measured move `TP = P + (B − A)`.
 
 Because the **nearest** level sets TP, "an opposing level before 3R → skip" is enforced automatically.
 
-A setup is a **SIGNAL** only if G1–G5 all pass. Otherwise it is logged as REJECTED with the failing gates, e.g. `daily_bias=BULL_PENDING;stop_pct=6.10`.
+A setup is a **SIGNAL** only if G1–G5 all pass. Otherwise it is logged as REJECTED with the failing gates, e.g. `daily_bias=BULL_PENDING;stop_pct=6.10`. Rows carry `setup="pullback"` and `order="market"`.
+
+### 6.1 Sweep-reversal setup (`setup="sweep"`)
+
+From the *Liquidity and Sweeps* slides: a stop hunt below a swing low, then institutions displace price up. LONG shown; SHORT = mirror.
+
+| Step | Rule |
+|---|---|
+| **S1 Sweep** | 4H bar `s` wicks below the last unbroken 4H swing low and closes back above it (the `SWEEP_LOW` event of §3) |
+| **S2 Displacement** | within `sweep_window` (6) bars, without a lower low: a bullish candle `k > s` with body ≥ `disp_min × ATR` and an open gap `L_{k+1} − H_{k−1} ≥ fvg_min × ATR` |
+| **S3 Break** | a close above the last 4H internal high formed before the sweep |
+| Signal bar | the first closed bar `t` where S1–S3 have all happened; one per sweep |
+| Entry | **limit** at the gap's near edge `L_{k+1}`; if `C_t` is already below it, `C_t` (market) |
+| Stop | lowest low `s..t` − 0.5 × ATR_4H |
+| Gates | G1 bias, G4 stop 2–5 %, G5 R ≥ 3 with the same targets. The sweep is the location (G3) |
+
+A sweep row is dropped when a pullback row exists on the same bar and side, so there is one row per bar and side. Score: location 15 (+10 fresh zone, +5 discount, cap 30), displacement from candle `k`, sweep 15, reward and trend as below.
 
 ## 7. Quality score (0–100, grading only)
 
@@ -163,6 +184,14 @@ Grade: **A ≥ 70 · B 50–69 · C < 50.** The grade does **not** change risk; 
 | `tp_haircut` | 0.1 | exit before the level, × ATR_4H; never crosses the entry |
 | `area_near_atr` | 1.5 | scenarios: price counts as *at* an area up to this × ATR_4H beyond its far edge |
 | `range_bars_htf` / `_ltf` | off | optional range timeout |
+| `imbalance_mode` | origin | `origin` (gap at the impulse after the origin, §5) or `impulse` (old: largest gap anywhere) |
+| `disp_min` | 0.8 | impulse candle body, × ATR; 0 = off |
+| `require_fresh` | on | a touched (mitigated) zone is not a location |
+| `sweep_setups` / `sweep_window` | on / 6 | sweep-reversal setups (§6.1) |
+| `liquidity_targets` | on | unbroken equal highs / lows are targets |
+| `ltf_swing_mult` | 2.0 | 15m swing size, × ATR_15m (§13) |
+| `ltf_stop_buf` | 0.5 | 15m stop buffer, × ATR_15m |
+| `ltf_tap_hours` | 24 | how far back the 15m tap of the area may be |
 
 The levels from Risk Management (2–5% stop, 3R) are taken as given. The structural ones (`swing_mult`, discount band, `fvg_min`) are starting values and need a real-data backtest before they are trusted.
 
@@ -184,6 +213,8 @@ Done (on simulated 4H data; this workspace cannot reach Binance):
 - **Symmetry:** shorts on the series = longs on the mirrored series. PASS.
 - **Runtime:** ~0.1 s for 6,570 4H bars (3 years).
 - **Frequency:** about 1 signal per coin per year on simulated data. The 2–5% stop and 3R-to-nearest-level rules are the main filters. Expect few signals; that is your playbook's strictness, not a bug.
+
+After the 2026-12 upgrade (same simulated data, 8 seeds × 3 years): pullback SIGNALs 22 → 13 (fresh zones only), plus 3 sweep-reversal SIGNALs out of 104 sweep candidates (most fail R ≥ 3 or the Daily bias). The 15m confirmation turns many 4H `NO_TRADE` situations (stop too wide) into 2–3 % trades. All existing tests still pass; the new rules have their own (`tests/test_pam_upgrade*.py`).
 
 Not done: **any evidence of edge.** Simulated prices have no structure to exploit, so their win rate means nothing. Next step: run `detect()` on 2–3 years of real 4H data for all five coins and record R per signal by grade, as in Roadmap P2 "signal outcome tracking". Only then adjust `swing_mult`, the discount band and `fvg_min`, on one coin and checked on the others.
 
@@ -286,3 +317,38 @@ window are respected.
 ---
 
 > PAM is decision support. It does not place trades, and nothing in it is financial advice.
+
+---
+
+## 13. 15m confirmation entry
+
+From the *Timeframes and Top Down Analysis* slides ("standard confirmation entry"): once price reaches a 4H entry area, drop to a lower timeframe and wait for it to break structure in the trend direction, then enter on its pullback with a stop under the new low. `ltf_confirm(df4, df15, levels=…, sc=…)` does this for both sides at the last closed 4H bar. LONG shown; SHORT runs on the mirrored series (tested).
+
+Only a side whose 4H scenario (§11) is **ARMED** or **NO_TRADE** — price at a fresh entry area — is evaluated; every other side is `OFF`. Then, on **closed** 15m candles:
+
+| Status | Rule |
+|---|---|
+| `WAITING_TAP` | no 15m low inside the area (≤ area top) in the last `ltf_tap_hours` |
+| `FAILED` | after the tap, a 15m close below area bottom − 0.5 × ATR_4H before any shift: the zone did not hold |
+| `WAITING_SHIFT` | tapped, no 15m break up yet. `shift_level` = the last unbroken 15m swing high: a 15m close above it is the confirmation |
+| `CONFIRMED` | 15m structure (§1–3 on 15m, swings ≥ 2 × ATR_15m) printed a CHOCH_UP / BOS_UP at or after the tap, and the trade passes the gates below |
+| `NO_TRADE` | 15m shifted, but stop > 5 % or R < 3 (`reason`) |
+
+**Trade**
+
+```
+entry  = top of the 15m demand zone created by the shift (limit: "pullback into the new LTF zone")
+         else the close of the shift candle (market)
+stop   = lowest 15m low from tap to shift − 0.5 × ATR_15m
+         if that is tighter than 2 %: widened to exactly 2 %  (stop_widened = true)
+target = the same nearest opposing 4H / 1D level as §6 (incl. equal highs), measured from the entry
+gates  = stop ≤ 5 %, R ≥ 3
+```
+
+Widening to 2 % keeps Risk Management §2–3 intact (the stop stays beyond structure, the leverage table and the 10× cap still apply) while letting the much tighter 15m structure through: a 4H setup whose structural stop was 6–8 % often becomes a 2–3 % trade.
+
+**No repaint:** once `CONFIRMED`, later 15m candles do not change entry, stop, target or shift time (tested). The confirmation is computed from candles up to the shift (+1 candle for the zone's gap).
+
+**Where it is used:** `GET /api/pam/<symbol>/ltf` (fetches 15m candles only when a side is at an area), the 15m block of the Price Action card, and the `pam_ltf` job: 1 minute after every 15m close, a new `CONFIRMED` entry for one of the five coins is sent to Telegram once and stored in `pam_signals` with `setup = 'ltf'`.
+
+**Validation:** mechanics only, on simulated 15m data rolled up into 4H — gates, no-repaint, symmetry, stop floor. No evidence of edge yet; compare paper-trading results of 15m entries with 4H entries before trusting it.

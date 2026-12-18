@@ -48,6 +48,18 @@ class PAMConfig:
     min_rr: float = 3.0
     tp_haircut: float = 0.1         # exit this many ATR_4H before the target
     area_near_atr: float = 1.5      # scenarios: price counts as 'at the area' up to 1.5 ATR_4H beyond it
+    # ── 2026-12 upgrade (spec §5, §6.1, §13) ──
+    imbalance_mode: str = "origin"  # "origin": the gap must sit right at the impulse leaving the origin
+                                    # candle (wick of the candle before the impulse candle vs wick of
+                                    # the candle after it); "impulse": largest gap anywhere (old rule)
+    disp_min: float = 0.8           # impulse (displacement) candle body >= 0.8 x ATR; 0 = off
+    require_fresh: bool = True      # a zone price already returned to (mitigated) is not a location
+    sweep_setups: bool = True       # sweep-reversal setups (spec §6.1)
+    sweep_window: int = 6           # bars after the sweep in which displacement + break must happen
+    liquidity_targets: bool = True  # unbroken equal highs / lows are targets (resting liquidity)
+    ltf_swing_mult: float = 2.0     # 15m swing = reversal >= 2.0 x ATR_15m (spec §13)
+    ltf_stop_buf: float = 0.5       # 15m stop buffer, x ATR_15m
+    ltf_tap_hours: int = 24         # the area tap must be within the last 24h (= 6 x 4H, as ARMED)
 
 
 # ----------------------------------------------------------------------------
@@ -131,12 +143,19 @@ class Zone:
     origin: int
     bottom: float
     top: float
-    fvg: float         # largest imbalance in the impulse, price units
+    fvg: float         # imbalance size, price units
     dead: int | None = None
     touches: list = field(default_factory=list)
+    impulse: int | None = None   # displacement candle index (origin mode)
+    gap_lo: float | None = None  # imbalance range (origin mode)
+    gap_hi: float | None = None
 
     def alive(self, i):
         return self.created <= i and (self.dead is None or self.dead > i)
+
+    def fresh(self, since):
+        """Unmitigated before bar `since`: price has not returned into the zone before then."""
+        return all(x >= since for x in self.touches)
 
 
 @dataclass
@@ -180,7 +199,51 @@ def structure(df, cfg: PAMConfig, mult, range_bars) -> Structure:
         g = [l[i - 1] - h[i + 1] for i in range(max(s + 1, 1), t)]
         return max(g) if g else 0.0
 
+    def disp_up(k):
+        return c[k] > o[k] and (cfg.disp_min <= 0 or c[k] - o[k] >= cfg.disp_min * a[k])
+
+    def disp_dn(k):
+        return c[k] < o[k] and (cfg.disp_min <= 0 or o[k] - c[k] >= cfg.disp_min * a[k])
+
+    def demand_zone(s, t, kmax):
+        """Origin rule (Supply & Demand slides): the first displacement candle k after the swing
+        low s whose neighbours leave an open gap (low[k+1] > high[k-1]); the origin is the last
+        bearish candle before k; the zone is that base, from its lowest low to the origin body top."""
+        for k in range(max(s + 1, 1), kmax + 1):
+            if k + 1 >= n or not disp_up(k):
+                continue
+            g = l[k + 1] - h[k - 1]
+            if g < cfg.fvg_min * a[k]:
+                continue
+            lo_j = max(min(s, k - 1) - cfg.origin_lookback, 0)
+            j = next((j for j in range(k - 1, lo_j - 1, -1) if c[j] < o[j]), min(s, k - 1))
+            bot, top = l[min(j, s):k].min(), max(o[j], c[j])
+            if top > bot:
+                return Zone("demand", t, j, bot, top, g, impulse=k, gap_lo=h[k - 1], gap_hi=l[k + 1])
+        return None
+
+    def supply_zone(s, t, kmax):
+        for k in range(max(s + 1, 1), kmax + 1):
+            if k + 1 >= n or not disp_dn(k):
+                continue
+            g = l[k - 1] - h[k + 1]
+            if g < cfg.fvg_min * a[k]:
+                continue
+            lo_j = max(min(s, k - 1) - cfg.origin_lookback, 0)
+            j = next((j for j in range(k - 1, lo_j - 1, -1) if c[j] > o[j]), min(s, k - 1))
+            bot, top = min(o[j], c[j]), h[min(j, s):k].max()
+            if top > bot:
+                return Zone("supply", t, j, bot, top, g, impulse=k, gap_lo=h[k + 1], gap_hi=l[k - 1])
+        return None
+
+    pending = []    # (kind, s, t_bos): the BOS candle itself may be the displacement candle,
+                    # but its gap is only known one bar later
     for t in range(n):
+        for kind, s0, tb in pending:
+            z = (demand_zone if kind == "demand" else supply_zone)(s0, t, tb)
+            if z is not None and z.impulse == tb:
+                zones.append(z)
+        pending = []
         # zone lifecycle uses information up to bar t
         for z in zones:
             if z.dead is None and z.created < t:
@@ -208,11 +271,16 @@ def structure(df, cfg: PAMConfig, mult, range_bars) -> Structure:
             org = last_lp if (last_lp is not None and last_lp.idx < t) else None
             s = org.idx if org else sh.idx + int(np.argmin(l[sh.idx:t + 1]))
             A, B = l[s], h[t]
-            j = next((j for j in range(s, max(s - cfg.origin_lookback - 1, -1), -1) if c[j] < o[j]), s)
-            g = fvg_up(s, t)
-            bot, top = l[min(j, s):s + 1].min(), max(o[j], c[j])
-            if g >= cfg.fvg_min * a[t] and top > bot:
-                zones.append(Zone("demand", t, j, bot, top, g))
+            if cfg.imbalance_mode == "origin":
+                z = demand_zone(s, t, t - 1)
+                if z is not None: zones.append(z)
+                else: pending.append(("demand", s, t))
+            else:
+                j = next((j for j in range(s, max(s - cfg.origin_lookback - 1, -1), -1) if c[j] < o[j]), s)
+                g = fvg_up(s, t)
+                bot, top = l[min(j, s):s + 1].min(), max(o[j], c[j])
+                if g >= cfg.fvg_min * a[t] and top > bot:
+                    zones.append(Zone("demand", t, j, bot, top, g))
             ev_lvl[t] = sh.price
             sh, last_break = None, t
         elif dn:
@@ -221,11 +289,16 @@ def structure(df, cfg: PAMConfig, mult, range_bars) -> Structure:
             else: st = BEAR_P; event[t] = "CHOCH_DN"
             org = last_hp if (last_hp is not None and last_hp.idx < t) else None
             s = org.idx if org else sl.idx + int(np.argmax(h[sl.idx:t + 1]))
-            j = next((j for j in range(s, max(s - cfg.origin_lookback - 1, -1), -1) if c[j] > o[j]), s)
-            g = fvg_dn(s, t)
-            bot, top = min(o[j], c[j]), h[min(j, s):s + 1].max()
-            if g >= cfg.fvg_min * a[t] and top > bot:
-                zones.append(Zone("supply", t, j, bot, top, g))
+            if cfg.imbalance_mode == "origin":
+                z = supply_zone(s, t, t - 1)
+                if z is not None: zones.append(z)
+                else: pending.append(("supply", s, t))
+            else:
+                j = next((j for j in range(s, max(s - cfg.origin_lookback - 1, -1), -1) if c[j] > o[j]), s)
+                g = fvg_dn(s, t)
+                bot, top = min(o[j], c[j]), h[min(j, s):s + 1].max()
+                if g >= cfg.fvg_min * a[t] and top > bot:
+                    zones.append(Zone("supply", t, j, bot, top, g))
             A = B = np.nan
             ev_lvl[t] = sl.price
             sl, last_break = None, t
@@ -270,6 +343,22 @@ def _unbroken_highs(piv, c, upto, above):
     return out
 
 
+def _eq_highs(piv, c, upto, above):
+    """Unbroken equal highs (EQH) confirmed by bar `upto`: resting buy-side liquidity.
+    The pool sits at the higher of the two equal highs; a close above it uses it up."""
+    out, prev = [], None
+    for p in piv:
+        if p.kind != "H" or p.confirmed > upto:
+            continue
+        if p.label == "EQH" and prev is not None:
+            top, first = max(p.price, prev.price), min(p.idx, prev.idx)
+            seg = c[first + 1:upto + 1]
+            if top > above and (seg.size == 0 or seg.max() <= top):
+                out.append(top)
+        prev = p
+    return out
+
+
 def _detect_long(df4, cfg: PAMConfig, levels=()):
     o, h, l, c = (df4[k].to_numpy(float) for k in ("open", "high", "low", "close"))
     n = len(c)
@@ -309,10 +398,13 @@ def _detect_long(df4, cfg: PAMConfig, levels=()):
         discount = bool(np.isfinite(r) and cfg.disc_lo <= r <= cfg.disc_hi)
         z4 = [z for z in E4.zones if z.kind == "demand" and z.created <= pl_i and z.alive(t) and PL <= z.top]
         zD = [z for z in ED.zones if z.kind == "demand" and z.alive(di) and PL <= z.top]
+        # fresh = first visit: no touch before this pullback began (4H bar ifh.idx / its Daily candle)
+        d0 = day_idx[ifh.idx] + 1
+        f4, fD = [z for z in z4 if z.fresh(ifh.idx)], [z for z in zD if z.fresh(d0)]
+        fresh = bool(f4 or fD)
+        if cfg.require_fresh:          # a mitigated zone has used up its orders: not a location
+            z4, zD = f4, fD
         zones = z4 + zD
-        # fresh = first visit: no touch before this pullback began
-        fresh = any(all(x >= ifh.idx for x in z.touches) for z in z4) or \
-            any(all(x >= di for x in z.touches) for z in zD)
         lvl = [v for v in levels if PL <= v + cfg.level_tol * a[t] and c[t] > v]
         if not (zones or discount or lvl): reasons.append("no_location")
 
@@ -327,6 +419,8 @@ def _detect_long(df4, cfg: PAMConfig, levels=()):
         tg += [z.bottom for z in E4.zones if z.kind == "supply" and z.alive(t) and z.bottom > E]
         tg += [z.bottom for z in ED.zones if z.kind == "supply" and z.alive(di) and z.bottom > E]
         tg += [v for v in levels if v > E]
+        if cfg.liquidity_targets:
+            tg += _eq_highs(ED.pivots, cD, di, E) + _eq_highs(E4.pivots, c, t, E)
         if tg:
             TP, tp_src = _tp_from(min(tg), E, cfg.tp_haircut * a[t]), "nearest_level"
         elif np.isfinite(A) and np.isfinite(B):
@@ -355,9 +449,89 @@ def _detect_long(df4, cfg: PAMConfig, levels=()):
         score = sum(comp.values())
 
         rows.append(dict(time=df4.index[t], bar=t, status="SIGNAL" if not reasons else "REJECTED",
+                         setup="pullback", order="market",
                          entry=E, stop=SL, tp=TP, tp_source=tp_src, stop_pct=stop_pct, R=R,
                          score=round(score, 1), retrace=r, in_zone=bool(zones), fresh_zone=bool(fresh),
                          at_level=bool(lvl), discount=discount, sweep=comp["sweep"] > 0,
+                         reasons=";".join(reasons), **{f"q_{k}": round(v, 1) for k, v in comp.items()}))
+    if cfg.sweep_setups:
+        taken = {r["bar"] for r in rows}
+        rows += [r for r in _sweep_long(df4, cfg, levels, E4, ED, dD, cD, day_idx) if r["bar"] not in taken]
+        rows.sort(key=lambda r: r["bar"])
+    return rows
+
+
+def _sweep_long(df4, cfg, levels, E4, ED, dD, cD, day_idx):
+    """Sweep-reversal setup (Liquidity & Sweeps slides), LONG side:
+      1. Sweep  — a 4H wick below the last unbroken 4H swing low, body closes back above it;
+      2. Impulse — within `sweep_window` bars a bullish displacement candle (body >= disp_min x ATR)
+                   leaves an open gap (low of the next candle above the high of the previous one);
+      3. Break  — a close above the last 4H internal high formed before the sweep.
+    The signal bar is the first closed bar where all three have happened. Entry = a LIMIT order at
+    the near edge of the displacement gap (the low of the candle after the impulse candle), where
+    the slides enter on the pullback; if price already closed below that edge, the close (market).
+    Stop = sweep low − 0.5 x ATR, target = nearest opposing level / liquidity (as for pullbacks).
+    The sweep itself is the location; Daily bias, stop 2–5 % and R >= 3 are still required."""
+    o, h, l, c = (df4[k].to_numpy(float) for k in ("open", "high", "low", "close"))
+    n, a, rows = len(c), E4.atr, []
+    fr = [p for p in fractals(h, l, cfg.internal_k) if p.kind == "H"]
+    for s_ in [i for i in range(n) if E4.event[i] == "SWEEP_LOW"]:
+        prior = [p for p in fr if p.confirmed <= s_ and p.idx < s_ and p.price > l[s_]]
+        if not prior:
+            continue
+        trig, k_ok, t_sig = prior[-1].price, None, None
+        for t in range(s_ + 1, min(s_ + 1 + cfg.sweep_window, n)):
+            if l[t] < l[s_]:                       # a lower low: the sweep failed, it was not the low
+                break
+            k = t - 1                               # displacement candle; its gap is known at t
+            if k_ok is None and k > s_ and c[k] > o[k] and c[k] - o[k] >= max(cfg.disp_min, 1e-12) * a[k] \
+                    and l[t] - h[k - 1] >= cfg.fvg_min * a[k]:
+                k_ok = k
+            if k_ok is not None and c[s_:t + 1].max() > trig:
+                t_sig = t
+                break
+        if t_sig is None:
+            continue
+        t, di = t_sig, day_idx[t_sig]
+        if di < 1:
+            continue
+        reasons, comp = [], {}
+        bias = ED.state[di]
+        if bias != BULL: reasons.append(f"daily_bias={STATE_NAME[bias]}")
+        low = l[s_:t + 1].min()
+        gap_top = l[k_ok + 1]
+        E, otype = (gap_top, "limit") if c[t] > gap_top else (c[t], "market")
+        SL = low - cfg.stop_buf * a[t]; risk = E - SL
+        stop_pct = risk / abs(E) * 100
+        if not (cfg.stop_min_pct <= stop_pct <= cfg.stop_max_pct):
+            reasons.append(f"stop_pct={stop_pct:.2f}")
+        A, B = ED.legA[di], ED.legB[di]
+        tg = [p for p, _ in _long_targets(E, A, B, ED, E4, di, t, cD, a[t], levels, c, cfg)]
+        if tg:
+            TP, tp_src = _tp_from(min(tg), E, cfg.tp_haircut * a[t]), "nearest_level"
+        elif np.isfinite(A) and np.isfinite(B):
+            TP, tp_src = low + (B - A), "measured_move"
+        else:
+            TP, tp_src = np.nan, "none"
+        R = (TP - E) / risk if risk > 0 and np.isfinite(TP) else np.nan
+        if not (np.isfinite(R) and R >= cfg.min_rr): reasons.append(f"R={R:.2f}")
+        r = (B - low) / (B - A) if (np.isfinite(A) and np.isfinite(B) and B > A) else np.nan
+        discount = bool(np.isfinite(r) and cfg.disc_lo <= r <= cfg.disc_hi)
+        zs = [z for z in E4.zones if z.kind == "demand" and z.alive(t) and low <= z.top and z.fresh(s_)]
+        comp["location"] = min(15 + (10 if zs else 0) + (5 if discount else 0), 30)
+        comp["displacement"] = float(np.clip((c[k_ok] - o[k_ok]) / a[k_ok], 0, 1.5) / 1.5 * 20)
+        comp["sweep"] = 15.0
+        comp["reward"] = float(min(R, 6) / 6 * 20) if np.isfinite(R) and R > 0 else 0.0
+        if di >= 20:
+            dc = np.abs(np.diff(cD[di - 20:di + 1])).sum()
+            er = (cD[di] - cD[di - 20]) / dc if dc > 0 else 0
+        else:
+            er = 0
+        comp["trend"] = float(max(er, 0) * 15)
+        rows.append(dict(time=df4.index[t], bar=t, status="SIGNAL" if not reasons else "REJECTED",
+                         setup="sweep", order=otype, entry=E, stop=SL, tp=TP, tp_source=tp_src, stop_pct=stop_pct, R=R,
+                         score=round(sum(comp.values()), 1), retrace=r, in_zone=bool(zs), fresh_zone=bool(zs),
+                         at_level=False, discount=discount, sweep=True, swept_level=float(E4.event_level[s_]),
                          reasons=";".join(reasons), **{f"q_{k}": round(v, 1) for k, v in comp.items()}))
     return rows
 
@@ -370,10 +544,11 @@ def detect(df4: pd.DataFrame, cfg: PAMConfig | None = None, levels=()) -> pd.Dat
     shorts = _detect_long(mirror(df4), cfg, [-v for v in levels])
     for r in shorts:
         r["side"] = "SHORT"
-        for k in ("entry", "stop", "tp"): r[k] = -r[k]
+        for k in ("entry", "stop", "tp", "swept_level"):
+            if k in r: r[k] = -r[k]
     out = pd.DataFrame(longs + shorts)
     if out.empty: return out
-    cols = ["time", "side", "status", "score", "entry", "stop", "tp", "stop_pct", "R", "tp_source", "reasons"]
+    cols = ["time", "side", "setup", "status", "score", "entry", "stop", "tp", "stop_pct", "R", "tp_source", "reasons"]
     return out[cols + [c for c in out.columns if c not in cols]].sort_values(["bar", "side"]).reset_index(drop=True)
 
 
@@ -441,8 +616,12 @@ def _tp_from(level, E, haircut):
     return tp if tp > E else level
 
 
-def _long_targets(E, A, B, ED, E4, di, t, cD, a_t, levels):
+def _long_targets(E, A, B, ED, E4, di, t, cD, a_t, levels, c4=None, cfg=None):
     tg = []
+    if cfg is not None and cfg.liquidity_targets:
+        tg += [(p, "1D equal highs") for p in _eq_highs(ED.pivots, cD, di, E)]
+        if c4 is not None:
+            tg += [(p, "4H equal highs") for p in _eq_highs(E4.pivots, c4, t, E)]
     if np.isfinite(B) and B > E: tg.append((B, "daily leg high"))
     tg += [(p, "daily swing high") for p in _unbroken_highs(ED.pivots, cD, di, E)]
     tg += [(z.bottom, "4H supply") for z in E4.zones if z.kind == "supply" and z.alive(t) and z.bottom > E]
@@ -484,14 +663,22 @@ def _scenario_long(df4, cfg, levels, setups_side):
                            if flip else "no Daily swing high to break yet")
         return out
 
-    # entry areas below / around price
+    # entry areas below / around price. The current pullback started at the last confirmed 4H
+    # swing high; a zone already visited before that is mitigated and (by default) not an area.
+    sw = [p for p in E4.pivots if p.kind == "H" and p.confirmed <= t]
+    start = sw[-1].idx if sw else max(0, t - 30)
+    dstart = int(np.searchsorted(dD.index.values, df4.index[start].floor("D").to_datetime64(), side="left"))
     areas = []
     for z in E4.zones:
         if z.kind == "demand" and z.alive(t) and z.bottom <= price:
-            areas.append((z.bottom, z.top, "4H demand" + (" (fresh)" if not z.touches else "")))
+            f = z.fresh(start)
+            if f or not cfg.require_fresh:
+                areas.append((z.bottom, z.top, "4H demand" + (" (fresh)" if f else "")))
     for z in ED.zones:
         if z.kind == "demand" and z.alive(di) and z.bottom <= price:
-            areas.append((z.bottom, z.top, "1D demand" + (" (fresh)" if not z.touches else "")))
+            f = z.fresh(dstart)
+            if f or not cfg.require_fresh:
+                areas.append((z.bottom, z.top, "1D demand" + (" (fresh)" if f else "")))
     if np.isfinite(A) and np.isfinite(B) and B > A:
         lo, hi = B - cfg.disc_hi * (B - A), B - cfg.disc_lo * (B - A)
         if lo <= price: areas.append((lo, hi, "discount 50–88.6%"))
@@ -513,8 +700,6 @@ def _scenario_long(df4, cfg, levels, setups_side):
     if at_area((lo, hi, src)):
         # the trigger must belong to the CURRENT pullback: an internal high formed after
         # the last confirmed 4H swing high (where the pullback started), above price
-        sw = [p for p in E4.pivots if p.kind == "H" and p.confirmed <= t]
-        start = sw[-1].idx if sw else max(0, t - 30)
         fr = [p for p in fractals(h, l, cfg.internal_k)
               if p.kind == "H" and p.confirmed <= t and p.idx >= start and p.price > price]
         if not fr:
@@ -527,7 +712,7 @@ def _scenario_long(df4, cfg, levels, setups_side):
         E, SL = hi, lo - cfg.stop_buf * a
         out.update(status="WAITING", distance_pct=(price - hi) / abs(price) * 100,
                    note="needs a pullback into the area, then a 4H trigger (levels are estimates)")
-    tg = _long_targets(E, A, B, ED, E4, di, t, cD, a, levels)
+    tg = _long_targets(E, A, B, ED, E4, di, t, cD, a, levels, c, cfg)
     if tg:
         p, s_ = min(tg, key=lambda x: x[0]); TP, TPs = _tp_from(p, E, cfg.tp_haircut * a), s_
     elif np.isfinite(A) and np.isfinite(B):
@@ -580,6 +765,129 @@ def scenarios(df4: pd.DataFrame, cfg: PAMConfig | None = None, levels=(), setups
     bear = _flip_scenario(_scenario_long(mirror(df4), cfg, [-v for v in levels], bear_rows))
     best = min((("bull", bull), ("bear", bear)), key=lambda x: (SCEN_ORDER[x[1]["status"]], not x[1].get("viable")))
     return dict(bull=bull, bear=bear, lead=best[0] if best[1]["status"] not in ("BLOCKED", "NO_TRADE") else None)
+
+
+# ----------------------------------------------------------------------------
+# 15m confirmation entry (spec §13): HTF zone tap -> LTF change of character
+# ----------------------------------------------------------------------------
+# Per side, at the last closed 4H bar:
+#   OFF            the 4H side is not at an entry area (not ARMED / NO_TRADE): nothing to confirm
+#   WAITING_TAP    (not used when ARMED already proves a tap; kept for areas without a 15m touch)
+#   WAITING_SHIFT  price tapped the area on 15m; waiting for a 15m close above `shift_level`
+#                  (the last unbroken 15m swing high)
+#   CONFIRMED      15m broke structure up after the tap; the trade passes stop <= 5 % and R >= 3
+#   NO_TRADE       15m shifted, but the trade fails stop or R (`reason`)
+#   FAILED         a 15m close below the area − 0.5 x ATR_4H after the tap: the zone did not hold
+# Entry = LIMIT at the top of the 15m demand zone the shift created (the slides' "pullback into the
+# fresh LTF imbalance"); without such a zone, the close of the shift candle (market).
+# Stop  = the new 15m low (tap → shift) − 0.5 x ATR_15m. A stop tighter than 2 % is WIDENED to 2 %
+#         (Risk Management §2–3: the stop stays beyond structure and the leverage table holds).
+# Target = the same 4H/1D opposing levels as the 4H setups, measured from the 15m entry.
+
+LTF_ORDER = {"CONFIRMED": 0, "WAITING_SHIFT": 1, "NO_TRADE": 2, "WAITING_TAP": 3, "FAILED": 4, "OFF": 5}
+
+
+def _last_unbroken_high(piv, c, upto):
+    for p in reversed(piv):
+        if p.kind == "H" and p.confirmed <= upto:
+            seg = c[p.idx + 1:upto + 1]
+            if seg.size == 0 or seg.max() <= p.price:
+                return p.price
+            return None             # the latest swing high is already broken: no level to watch
+    return None
+
+
+def _ltf_long(df4, df15, cfg, levels, scen):
+    out = dict(status="OFF", tap_time=None, shift_time=None, shift_level=None, entry=None, order=None,
+               stop=None, stop_widened=False, tp=None, tp_source=None, stop_pct=None, R=None,
+               viable=None, reason="", note="")
+    if scen.get("status") not in ("ARMED", "NO_TRADE") or not scen.get("area"):
+        out["note"] = "4H is not at an entry area"
+        return out
+    lo, hi = scen["area"]["lo"], scen["area"]["hi"]
+    o4, h4, l4, c4 = (df4[k].to_numpy(float) for k in ("open", "high", "low", "close"))
+    t4 = len(c4) - 1
+    E4 = structure(df4, cfg, cfg.swing_mult_ltf, cfg.range_bars_ltf)
+    dD = _daily_complete(df4)
+    ED = structure(dD, cfg, cfg.swing_mult_htf, cfg.range_bars_htf)
+    cD, di, a4 = dD["close"].to_numpy(float), len(dD) - 1, E4.atr[t4]
+    A, B = ED.legA[di], ED.legB[di]
+
+    o, h, l, c = (df15[k].to_numpy(float) for k in ("open", "high", "low", "close"))
+    n = len(c)
+    close4 = df4.index[-1] + pd.Timedelta(hours=4)
+    w0 = int(np.searchsorted(df15.index.values, (close4 - pd.Timedelta(hours=cfg.ltf_tap_hours)).to_datetime64()))
+    taps = [i for i in range(w0, n) if l[i] <= hi]
+    if not taps:
+        out.update(status="WAITING_TAP", note="15m has not traded into the area yet")
+        return out
+    tap = taps[0]
+    out["tap_time"] = df15.index[tap]
+    E15 = structure(df15, cfg, cfg.ltf_swing_mult, None)
+    shift = next((i for i in range(tap, n) if E15.event[i] in ("CHOCH_UP", "BOS_UP")), None)
+    upto = shift if shift is not None else n
+    if any(c[i] < lo - cfg.stop_buf * a4 for i in range(tap, upto)):
+        out.update(status="FAILED", note="a 15m close went through the area before any shift: the zone did not hold")
+        return out
+    if shift is None:
+        out.update(status="WAITING_SHIFT", shift_level=_last_unbroken_high(E15.pivots, c, n - 1),
+                   note="in the area; a 15m close above the shift level = confirmation")
+        return out
+    out["shift_time"] = df15.index[shift]
+    out["shift_level"] = float(E15.event_level[shift])
+    low = l[tap:shift + 1].min()
+    zs = [z for z in E15.zones if z.kind == "demand" and z.created in (shift, shift + 1)]
+    if zs:
+        E, otype = zs[0].top, "limit"
+    else:
+        E, otype = c[shift], "market"
+    SL = low - cfg.ltf_stop_buf * E15.atr[shift]
+    if (E - SL) / abs(E) * 100 < cfg.stop_min_pct:
+        SL, out["stop_widened"] = E - abs(E) * cfg.stop_min_pct / 100, True
+    risk = E - SL
+    tg = _long_targets(E, A, B, ED, E4, di, t4, cD, a4, levels, c4, cfg)
+    if tg:
+        p, src = min(tg, key=lambda x: x[0]); TP = _tp_from(p, E, cfg.tp_haircut * a4)
+    elif np.isfinite(A) and np.isfinite(B):
+        TP, src = low + (B - A), "measured move"
+    else:
+        TP, src = np.nan, None
+    R = (TP - E) / risk if risk > 0 and np.isfinite(TP) else np.nan
+    sp = risk / abs(E) * 100
+    why = []
+    if sp > cfg.stop_max_pct:
+        why.append(f"stop {sp:.1f}% (needs ≤ {cfg.stop_max_pct:g}%)")
+    if not (np.isfinite(R) and R >= cfg.min_rr):
+        why.append(f"reward {R:.1f}R (needs {cfg.min_rr:g}R)" if np.isfinite(R) else "no target")
+    out.update(status="NO_TRADE" if why else "CONFIRMED", entry=E, order=otype, stop=SL,
+               tp=TP if np.isfinite(TP) else None, tp_source=src, stop_pct=sp,
+               R=R if np.isfinite(R) else None, viable=not why, reason="; ".join(why),
+               note="15m broke structure inside the area" + (
+                   "; enter on the pullback into the new 15m zone" if otype == "limit" else ""))
+    return out
+
+
+def _flip_ltf(x):
+    x = dict(x)
+    for k in ("entry", "stop", "tp", "shift_level"):
+        if x.get(k) is not None: x[k] = -x[k]
+    x["note"] = (x.get("note") or "").replace("close above", "close below").replace("demand", "supply")
+    if x.get("tp_source"): x["tp_source"] = x["tp_source"].replace("highs", "lows").replace("high", "low") \
+        .replace("supply", "demand")
+    return x
+
+
+def ltf_confirm(df4: pd.DataFrame, df15: pd.DataFrame, cfg: PAMConfig | None = None, levels=(),
+                sc: dict | None = None) -> dict:
+    """15m confirmation for each side of the 4H scenarios. `df15` = CLOSED 15m candles that
+    overlap the 4H series (at least the last `ltf_tap_hours`, ideally a few days for structure).
+    Pass `sc` (output of scenarios) to avoid computing it twice."""
+    cfg = cfg or PAMConfig()
+    sc = sc or scenarios(df4, cfg, levels)
+    bull = _ltf_long(df4, df15, cfg, list(levels), sc["bull"])
+    bs = _flip_scenario(sc["bear"])            # back to mirrored price space
+    bear = _flip_ltf(_ltf_long(mirror(df4), mirror(df15), cfg, [-v for v in levels], bs))
+    return dict(bull=bull, bear=bear)
 
 
 def chart_data(df4: pd.DataFrame, cfg: PAMConfig | None = None, levels=(), bars: int = 120,

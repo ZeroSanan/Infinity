@@ -1119,14 +1119,14 @@ def _pam_jsonable(v):
     return v
 
 
-def _pam_klines(symbol: str, market: str = "spot"):
-    """Closed 4H candles as the DataFrame core.price_action expects
-    (UTC DatetimeIndex, float open/high/low/close). Raises _PamShortHistory
-    for a coin with fewer than _PAM_MIN_CANDLES closed candles."""
+def _pam_klines(symbol: str, market: str = "spot", interval: str = "4h"):
+    """Closed candles (4H by default, 15m for the confirmation entry) as the DataFrame
+    core.price_action expects (UTC DatetimeIndex, float open/high/low/close). Raises
+    _PamShortHistory for a coin with fewer than _PAM_MIN_CANDLES closed candles."""
     import requests
     import pandas as pd
     resp = requests.get(_PAM_MARKETS[market],
-                        params={"symbol": symbol, "interval": "4h", "limit": _PAM_KLINES_LIMIT},
+                        params={"symbol": symbol, "interval": interval, "limit": _PAM_KLINES_LIMIT},
                         timeout=8)
     resp.raise_for_status()
     rows = resp.json()
@@ -1276,6 +1276,55 @@ def _pam_chart(symbol: str, market: str = "spot") -> dict:
 @app.route("/api/pam/<symbol>")
 def api_pam(symbol):
     return jsonify(_get_pam_data(symbol))
+
+
+# ── PAM 15m confirmation entry (spec §13) ─────────────────────────────────────
+# Only a side that is ARMED or NO_TRADE on 4H (price at an entry area) needs 15m
+# candles, so they are fetched only then: one request per coin per 15m close.
+
+_ltf_cache: dict = {}      # (market, symbol) -> {"df", "ts", "next_close"}
+_LTF_TTL = 300             # 5 min; never past the next 15m close
+
+
+def _ltf_frame(sym: str, market: str):
+    import pandas as pd
+    key, now = (market, sym), time.time()
+    e = _ltf_cache.get(key)
+    if e and now - e["ts"] < _LTF_TTL and now < e["next_close"]:
+        return e["df"]
+    df = _pam_klines(sym, market, "15m")
+    _ltf_cache[key] = {"df": df, "ts": now,
+                       "next_close": (df.index[-1] + pd.Timedelta(minutes=30)).timestamp()}
+    return df
+
+
+def _pam_ltf(symbol: str, market: str = "spot") -> dict:
+    """4H scenario status per side plus the 15m confirmation read (core.price_action.ltf_confirm).
+    `ltf` is None for a side whose 4H scenario is not at an entry area."""
+    def build(df, pam, pd, levels):
+        sc = pam.scenarios(df, levels=list(levels))
+        need = [k for k in ("bull", "bear") if sc[k]["status"] in ("ARMED", "NO_TRADE")]
+        brief = lambda s: {"status": s["status"], "area": s.get("area"), "daily_state": s.get("daily_state")}
+        out = {"bull": brief(sc["bull"]), "bear": brief(sc["bear"]), "ltf": {"bull": None, "bear": None}}
+        if need:
+            df15 = _ltf_frame(_pam_symbol(symbol), market)
+            x = pam.ltf_confirm(df, df15, levels=list(levels), sc=sc)
+            for k in need:
+                out["ltf"][k] = x[k]
+            out["ltf_last_close"] = df15.index[-1] + pd.Timedelta(minutes=15)
+        return out
+    # not cached in the 4H result cache: the 15m read changes every 15 minutes
+    sym = _pam_symbol(symbol)
+    if sym:
+        e = _pam_cache.get((market, sym))
+        if e:
+            e["results"].pop(("ltf", _pam_levels(sym)), None)
+    return _pam_run(symbol, market, "ltf", build)
+
+
+@app.route("/api/pam/<symbol>/ltf")
+def api_pam_ltf(symbol):
+    return jsonify(_pam_ltf(symbol))
 
 
 # ── Movers × PAM: setup chips and detail panel ────────────────────────────────
@@ -3277,11 +3326,13 @@ def _format_pam_signal(symbol: str, s: dict) -> str:
         f"{tick(s.get('at_level'))} your S/R level",
         f"{tick(s.get('sweep'))} liquidity sweep",
     ])
+    setup = {"sweep": "Liquidity sweep reversal", "pullback": "Pullback trigger"}.get(s.get("setup") or "pullback", "")
+    limit = (s.get("order") == "limit")
     return "\n".join([
         f"{emoji} *PAM SIGNAL — {coin} {side}*  (Grade {s['grade']}, score {s['score']:.0f})",
-        f"4H close {close.strftime('%Y-%m-%d %H:%M')} UTC",
+        f"{setup} · 4H close {close.strftime('%Y-%m-%d %H:%M')} UTC",
         "",
-        f"Entry: {_pam_fmt_price(s['entry'])}",
+        f"Entry: {_pam_fmt_price(s['entry'])}" + ("  (limit at the imbalance, valid 24h)" if limit else ""),
         f"Stop: {_pam_fmt_price(s['stop'])}  ({sign}{s['stop_pct']:.2f}%)",
         f"TP: {_pam_fmt_price(s['tp'])}" + (f"  ({src})" if src else ""),
         f"R: {s['R']:.1f}",
@@ -3325,9 +3376,70 @@ def _pam_signals_job() -> None:
                     "stop": s["stop"], "tp": s["tp"], "stop_pct": s["stop_pct"],
                     "r": s["R"], "tp_source": s.get("tp_source"),
                     "sent_at": int(time.time() * 1000), "sent": 1 if enabled else 0,
+                    "setup": s.get("setup") or "pullback", "order_type": s.get("order") or "market",
                 })
         except Exception as exc:
             print(f"⚠️  PAM signals {symbol}: {exc}")
+
+
+_LTF_ALERT_MAX_AGE_H = 2    # a 15m confirmation older than this is never sent
+
+
+def _format_pam_ltf(symbol: str, side: str, x: dict) -> str:
+    """Telegram text for one 15m confirmation (legacy Markdown: no underscores in text)."""
+    coin  = symbol[:-4] if symbol.endswith("USDT") else symbol
+    emoji = "🟢" if side == "LONG" else "🔴"
+    sign  = "−" if side == "LONG" else "+"
+    shift = datetime.fromisoformat(x["shift_time"]) + timedelta(minutes=15)
+    entry = _pam_fmt_price(x["entry"]) + ("  (limit at the new 15m zone)" if x.get("order") == "limit"
+                                          else "  (market)")
+    lines = [
+        f"{emoji} *PAM 15m CONFIRMATION — {coin} {side}*",
+        f"4H area tapped, 15m broke structure · {shift.strftime('%Y-%m-%d %H:%M')} UTC",
+        "",
+        f"Entry: {entry}",
+        f"Stop: {_pam_fmt_price(x['stop'])}  ({sign}{x['stop_pct']:.2f}%)"
+        + ("  widened to the 2% minimum" if x.get("stop_widened") else ""),
+        f"TP: {_pam_fmt_price(x['tp'])}" + (f"  ({x['tp_source']})" if x.get("tp_source") else ""),
+        f"R: {x['R']:.1f}",
+        "",
+        "Before entering:",
+        "• Playbook Step 4 — liquidation heatmap, long/short ratio, Layer 1",
+        "• Playbook Step 7 — risk gate",
+    ]
+    return "\n".join(lines).replace("_", " ")
+
+
+def _pam_ltf_job() -> None:
+    """Every 15m close + 1 min: for the five coins, send each new 15m CONFIRMED entry once.
+    Key = symbol + shift candle time + side in pam_signals (setup 'ltf'). Same retry and
+    Telegram-off rules as the 4H job. Each coin is isolated."""
+    enabled = _db.signal_config_get_all().get("telegram_enabled", True)
+    now = time.time()
+    for symbol in _SIGNAL_HISTORY_SYMBOLS:
+        try:
+            d = _pam_ltf(symbol)
+            if d.get("status") != "ok":
+                continue
+            for key, side in (("bull", "LONG"), ("bear", "SHORT")):
+                x = (d.get("ltf") or {}).get(key)
+                if not x or x.get("status") != "CONFIRMED":
+                    continue
+                if now - datetime.fromisoformat(x["shift_time"]).timestamp() > _LTF_ALERT_MAX_AGE_H * 3600:
+                    continue
+                if _db.pam_signal_exists(symbol, x["shift_time"], side):
+                    continue
+                if enabled and not send_telegram_message(_format_pam_ltf(symbol, side, x)):
+                    continue
+                _db.pam_signal_insert({
+                    "symbol": symbol, "bar_time": x["shift_time"], "side": side,
+                    "grade": "-", "score": None, "entry": x["entry"], "stop": x["stop"],
+                    "tp": x["tp"], "stop_pct": x["stop_pct"], "r": x["R"],
+                    "tp_source": x.get("tp_source"), "sent_at": int(time.time() * 1000),
+                    "sent": 1 if enabled else 0, "setup": "ltf", "order_type": x.get("order") or "market",
+                })
+        except Exception as exc:
+            print(f"⚠️  PAM 15m {symbol}: {exc}")
 
 
 @app.route("/api/pam/signals")
@@ -3987,6 +4099,8 @@ _signal_scheduler.add_job(_mover_detect_job, "interval", minutes=15, id="mover_d
 _signal_scheduler.add_job(_mover_outcomes_job, "interval", minutes=30, id="mover_outcomes",
                           next_run_time=datetime.utcnow() + timedelta(minutes=3))
 _signal_scheduler.add_job(_pam_signals_job, "cron", hour="*/4", minute=2, id="pam_signals")
+_signal_scheduler.add_job(_pam_ltf_job, "cron", minute="1,16,31,46", id="pam_ltf",
+                          max_instances=1, coalesce=True)
 _signal_scheduler.add_job(_sr_refresh_job, "cron", hour="*/4", minute=3, id="sr_levels")
 _signal_scheduler.add_job(_paper_job, "cron", second=5, id="paper", max_instances=1, coalesce=True)
 _signal_scheduler.add_job(_sr_refresh_job, "date", id="sr_levels_boot",
