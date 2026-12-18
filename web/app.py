@@ -3363,6 +3363,613 @@ def _mover_outcomes_job():
         print(f"⚠️  Mover outcomes: job failed: {exc}")
 
 
+# ── Paper trading ─────────────────────────────────────────────────────────────
+# Practice trades on live prices (no exchange, no keys). core/paper.py holds the
+# rules (sizing, fills, exits, stats); this section stores trades, takes the
+# system's snapshot at placement, adds the Risk Management warnings and replays
+# closed 1-minute candles every minute.
+
+from core import paper as _paper
+
+_PAPER_TICKER = {"spot":    f"{_BINANCE_SPOT}/api/v3/ticker/price",
+                 "futures": f"{_BINANCE_FAPI}/fapi/v1/ticker/price"}
+_PAPER_KLINES = {"spot":    f"{_BINANCE_SPOT}/api/v3/klines",
+                 "futures": f"{_BINANCE_FAPI}/fapi/v1/klines"}
+_PAPER_MAX_PAGES = 60                   # 60 × 1,000 1m candles ≈ 41 days of downtime
+_PAPER_MAJORS = ("BTCUSDT", "ETHUSDT", "SOLUSDT")
+_PAPER_PRICE_TTL = 5                    # s; the preview is called while the ticket is edited
+_paper_price_cache: dict = {}           # (market, symbol) -> (price, ts)
+_paper_lock = threading.Lock()          # the job and the routes both rewrite trades
+
+
+class _PaperError(Exception):
+    """A request the paper routes refuse: HTTP `status` with `message`."""
+    def __init__(self, message: str, status: int = 400):
+        super().__init__(message)
+        self.status = status
+
+
+def _paper_now_ms() -> int:
+    return int(time.time() * 1000)
+
+
+def _paper_price(symbol: str, market: str, max_age: float = 0) -> float:
+    """Current ticker price of `symbol` on `market`. Raises _PaperError (502) on failure."""
+    import requests
+    key, now = (market, symbol), time.time()
+    hit = _paper_price_cache.get(key)
+    if max_age and hit and now - hit[1] < max_age:
+        return hit[0]
+    try:
+        resp = requests.get(_PAPER_TICKER[market], params={"symbol": symbol}, timeout=8)
+        resp.raise_for_status()
+        price = float(resp.json()["price"])
+        if not math.isfinite(price) or price <= 0:
+            raise ValueError("bad price")
+    except Exception as exc:
+        raise _PaperError(f"no {market} price for {symbol}: {exc}", 502)
+    _paper_price_cache[key] = (price, now)
+    return price
+
+
+def _paper_klines(symbol: str, market: str, start_ms: int, now_ms: int) -> list:
+    """Closed 1m candles [[t, o, h, l, c], ...] from start_ms, oldest first. Pages
+    through gaps longer than 1,000 minutes (the server was down)."""
+    import requests
+    out, start = [], start_ms
+    for _ in range(_PAPER_MAX_PAGES):
+        resp = requests.get(_PAPER_KLINES[market], timeout=10,
+                            params={"symbol": symbol, "interval": "1m", "startTime": start, "limit": 1000})
+        resp.raise_for_status()
+        rows = resp.json()
+        if not isinstance(rows, list):
+            raise ValueError("unexpected kline response")
+        closed = [[int(k[0]), float(k[1]), float(k[2]), float(k[3]), float(k[4])]
+                  for k in rows if int(k[0]) + 60_000 <= now_ms]
+        out += closed
+        if len(rows) < 1000 or len(closed) < len(rows):
+            break
+        start = int(rows[-1][0]) + 1
+    return out
+
+
+def _paper_side(v) -> Optional[str]:
+    v = str(v or "").strip().upper()
+    return {"LONG": "LONG", "BUY": "LONG", "SHORT": "SHORT", "SELL": "SHORT"}.get(v)
+
+
+def _paper_num(body: dict, key: str, required: bool = True) -> Optional[float]:
+    v = body.get(key)
+    if v is None or v == "":
+        if required:
+            raise _PaperError(f"{key} is required")
+        return None
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        raise _PaperError(f"{key} must be a number")
+    if not math.isfinite(f) or f <= 0:
+        raise _PaperError(f"{key} must be a positive number")
+    return f
+
+
+def _paper_check_vs_price(side: str, stop: float, tp: float, price: float) -> None:
+    """Stop and target must sit on the correct side of the current price."""
+    if side == "LONG":
+        if stop >= price:
+            raise _PaperError(f"stop must be below the current price ({_pam_fmt_price(price)}) for a buy")
+        if tp <= price:
+            raise _PaperError(f"target must be above the current price ({_pam_fmt_price(price)}) for a buy")
+    else:
+        if stop <= price:
+            raise _PaperError(f"stop must be above the current price ({_pam_fmt_price(price)}) for a sell")
+        if tp >= price:
+            raise _PaperError(f"target must be below the current price ({_pam_fmt_price(price)}) for a sell")
+
+
+def _paper_parse_order(body: dict) -> dict:
+    """Validated order fields (raises _PaperError 400)."""
+    sym = _pam_symbol(str(body.get("symbol") or ""))
+    if sym is None:
+        raise _PaperError("invalid symbol")
+    market = str(body.get("market") or "spot").strip().lower()
+    if market not in _PAPER_TICKER:
+        raise _PaperError("market must be spot or futures")
+    side = _paper_side(body.get("side"))
+    if side is None:
+        raise _PaperError("side must be LONG or SHORT (or buy / sell)")
+    otype = str(body.get("order_type") or "market").strip().lower()
+    if otype not in ("market", "limit"):
+        raise _PaperError("order_type must be market or limit")
+    risk = _paper_num(body, "risk_usd")
+    if risk > 1000:
+        raise _PaperError("risk_usd must be at most 1000")
+    note = body.get("note")
+    note = str(note).strip()[:500] if note not in (None, "") else None
+    return dict(symbol=sym, market=market, side=side, order_type=otype,
+                entry=_paper_num(body, "entry", required=(otype == "limit")),
+                stop=_paper_num(body, "stop"), tp=_paper_num(body, "tp"), risk_usd=risk, note=note)
+
+
+def _paper_open_risk(t: dict) -> float:
+    """$ lost if this open / pending trade hits its stop now (0 once the stop locks in profit)."""
+    ref = t["entry"] if t["status"] == "open" else t.get("limit_price")
+    if not ref:
+        return 0.0
+    s = 1 if t["side"] == "LONG" else -1
+    return max(0.0, t["position_usd"] * s * (ref - t["stop"]) / ref)
+
+
+def _paper_gate_warnings(symbol: str, new_risk: float, run_id: int, now_ms: int) -> list:
+    """Risk Management checks (warnings only: it's practice). Exposure counts every
+    open or pending paper trade; the circuit breakers use this run's closed results."""
+    w = []
+    active = _db.paper_trades_query(statuses=["open", "pending"])
+    if len(active) + 1 > 2:
+        w.append(f"{len(active) + 1} open positions or orders (max 2)")
+    risk = sum(_paper_open_risk(t) for t in active) + new_risk
+    if risk > 40:
+        w.append(f"open risk ${risk:.2f} (max $40)")
+    majors = {t["symbol"] for t in active if t["symbol"] in _PAPER_MAJORS}
+    if symbol in _PAPER_MAJORS and (majors - {symbol} or any(t["symbol"] == symbol for t in active)):
+        names = sorted({m[:-4] for m in majors | {symbol}})
+        w.append(f"more than one of BTC / ETH / SOL open ({', '.join(names)})" if len(names) > 1
+                 else f"a second {symbol[:-4]} position")
+    closed = sorted((t for t in _db.paper_trades_query(statuses=["closed"], run_id=run_id)
+                     if t.get("closed_ms")), key=lambda t: t["closed_ms"])
+    now = datetime.fromtimestamp(now_ms / 1000, timezone.utc)
+    day0 = int(now.replace(hour=0, minute=0, second=0, microsecond=0).timestamp() * 1000)
+    week0 = day0 - now.weekday() * 86_400_000                      # Monday 00:00 UTC
+    day_pnl = sum(t["pnl_usd"] or 0 for t in closed if t["closed_ms"] >= day0)
+    week_pnl = sum(t["pnl_usd"] or 0 for t in closed if t["closed_ms"] >= week0)
+    if day_pnl <= -40:
+        w.append(f"daily circuit breaker: ${day_pnl:.2f} today (limit −$40)")
+    if week_pnl <= -100:
+        w.append(f"weekly circuit breaker: ${week_pnl:.2f} this week (limit −$100)")
+    if len(closed) >= 3 and all((t["pnl_usd"] or 0) <= 0 for t in closed[-3:]):
+        w.append("circuit breaker: 3 losses in a row")
+    if symbol == "ZECUSDT" and new_risk > 10:
+        w.append(f"ZEC risk ${new_risk:.2f} (max $10)")
+    return w
+
+
+def _paper_sr_near(sr: list, price: float, above: bool) -> Optional[dict]:
+    pick = [l for l in sr or [] if l.get("strong") and ((l["price"] > price) if above else (l["price"] < price))]
+    if not pick:
+        return None
+    l = min(pick, key=lambda l: abs(l["price"] - price))
+    return {"price": l["price"], "score": l.get("score"), "role": l.get("role"),
+            "distance_pct": (l["price"] - price) / price * 100}
+
+
+def _paper_snapshot(symbol: str, market: str, side: str, price: float) -> dict:
+    """The system's view at placement, from existing caches only: PAM (its cache
+    fetches 4H candles at most once per 4H close) and, for the dashboard coins,
+    the cached Layer 1/2/3 verdicts and the stored tier."""
+    snap = {"price": price, "scenario_status": None}
+    key = "bull" if side == "LONG" else "bear"
+    try:
+        d = _pam_chart(symbol, market)
+        if d.get("status") == "ok":
+            c = d["chart"]
+            s = c["scenarios"][key]
+            snap.update(scenario_status=s["status"], daily_state=c.get("daily_state"),
+                        h4_state=c.get("h4_state"), lead=c["scenarios"].get("lead"),
+                        scenario={k: s.get(k) for k in ("status", "viable", "reason", "R", "area")},
+                        sr_above=_paper_sr_near(c.get("sr_levels"), price, True),
+                        sr_below=_paper_sr_near(c.get("sr_levels"), price, False))
+        else:
+            snap["pam"] = d.get("status")
+            snap["pam_message"] = d.get("message")
+    except Exception as exc:
+        snap["pam"], snap["pam_message"] = "error", str(exc)
+    if symbol in _SIGNAL_HISTORY_SYMBOLS:
+        try:
+            snap["layers"] = _signal_snapshot(symbol)
+            st = _db.signal_state_get(symbol)
+            snap["tier"] = st.get("tier")
+            snap["tier_direction"] = st.get("direction")
+        except Exception as exc:
+            snap["layers_error"] = str(exc)
+    return snap
+
+
+def _paper_fmt_r(r) -> str:
+    return "—" if r is None else f"{r:+.1f}R"
+
+
+def _paper_notify(trade: dict, event: dict) -> None:
+    """One plain-text Telegram message per fill and per close (if paper_config.telegram)."""
+    try:
+        if not _db.paper_config_get().get("telegram"):
+            return
+        coin, side = trade["symbol"][:-4], trade["side"]
+        if event["type"] == "fill":
+            text = (f"🧪 PAPER {coin} {side} filled at {_pam_fmt_price(event['price'])}"
+                    f" (stop {_pam_fmt_price(trade['stop'])}, target {_pam_fmt_price(trade['tp'])})")
+        elif event["type"] == "close":
+            why = {"tp": "TP", "sl": "stop", "manual": "manual close"}.get(event.get("reason"), event.get("reason"))
+            pnl = trade.get("pnl_usd") or 0
+            text = (f"🧪 PAPER {coin} {side} closed at {why}: {_paper_fmt_r(trade.get('r_multiple'))}"
+                    f" ({'+' if pnl >= 0 else '−'}${abs(pnl):,.2f})")
+        else:
+            return
+        send_telegram_message(text, parse_mode=None)
+    except Exception as exc:
+        print(f"⚠️  Paper: Telegram failed: {exc}")
+
+
+def _paper_record(trade: dict, events: list) -> None:
+    """Save a trade the engine changed, its events, and send the notifications."""
+    _db.paper_trade_save(trade)
+    for ev in events:
+        data = {k: v for k, v in ev.items() if k not in ("type", "t")}
+        if ev["type"] == "close":
+            data.update(r=trade.get("r_multiple"), pnl_usd=trade.get("pnl_usd"),
+                        ambiguous=trade.get("ambiguous"))
+        _db.paper_event_insert(trade["id"], ev.get("t", _paper_now_ms()), ev["type"], data)
+        _paper_notify(trade, ev)
+
+
+def _paper_sync(symbol: str, market: str, now_ms: Optional[int] = None) -> int:
+    """Replay closed 1m candles for every pending / open trade of one coin.
+    Returns the number of events. Raises on a fetch failure."""
+    now_ms = now_ms or _paper_now_ms()
+    active = [t for t in _db.paper_trades_query(statuses=["pending", "open"], symbol=symbol)
+              if t["market"] == market]
+    if not active:
+        return 0
+    candles = _paper_klines(symbol, market, min(t["last_ms"] for t in active) + 1, now_ms)
+    if not candles:
+        return 0
+    n = 0
+    with _paper_lock:
+        for t in active:
+            t = _db.paper_trade_get(t["id"])            # fresh copy: a route may have changed it
+            if not t or t["status"] not in ("pending", "open"):
+                continue
+            before = t["last_ms"]
+            events = _paper.step(t, candles, now_ms)
+            if events or t["last_ms"] != before:
+                _paper_record(t, events)
+            n += len(events)
+    return n
+
+
+def _paper_job() -> None:
+    """Every minute at :05 s: replay new closed 1m candles for every pending and
+    open trade, grouped by (market, symbol). One coin failing never stops the rest."""
+    try:
+        active = _db.paper_trades_query(statuses=["pending", "open"])
+    except Exception as exc:
+        print(f"⚠️  Paper: job could not read trades: {exc}")
+        return
+    for market, symbol in sorted({(t["market"], t["symbol"]) for t in active}):
+        try:
+            _paper_sync(symbol, market)
+        except Exception as exc:
+            print(f"⚠️  Paper: {market} {symbol} update failed: {exc}")
+
+
+def _paper_live(t: dict, price: Optional[float]) -> dict:
+    """Live R and $ of an open trade at `price` (after both fees), plus distances."""
+    if price is None or t["status"] != "open" or not t.get("risk_per_unit"):
+        return {"price": price, "r": None, "pnl_usd": None}
+    s = 1 if t["side"] == "LONG" else -1
+    qty = t["position_usd"] / t["entry"]
+    fee = _paper.PaperRules().fee_rate
+    pnl = qty * s * (price - t["entry"]) - (t["position_usd"] + qty * price) * fee
+    return {"price": price, "r": s * (price - t["entry"]) / t["risk_per_unit"], "pnl_usd": pnl,
+            "to_stop_pct": (t["stop"] - price) / price * 100, "to_tp_pct": (t["tp"] - price) / price * 100}
+
+
+def _paper_prices(trades: list) -> dict:
+    """{(market, symbol): price or None} — one batched spot call, per-coin futures calls."""
+    keys = {(t["market"], t["symbol"]) for t in trades}
+    out = {}
+    spot = sorted(s for m, s in keys if m == "spot")
+    if spot:
+        got = _ticker_prices(spot)
+        out.update({("spot", s): got.get(s) for s in spot})
+    for m, s in keys:
+        if m == "futures":
+            try:
+                out[(m, s)] = _paper_price(s, m, max_age=_PAPER_PRICE_TTL)
+            except _PaperError:
+                out[(m, s)] = None
+    return out
+
+
+def _paper_run_arg(cfg: dict):
+    """?run= → an int, 'all' (None), or the current run when absent."""
+    v = (request.args.get("run") or "").strip().lower()
+    if v == "all":
+        return None
+    if not v:
+        return int(cfg["run_id"])
+    try:
+        return int(v)
+    except ValueError:
+        raise _PaperError("run must be a number or all")
+
+
+def _paper_route(fn):
+    """Turn _PaperError into its HTTP status, anything else into a 500 payload."""
+    import functools
+
+    @functools.wraps(fn)
+    def wrapper(*a, **kw):
+        try:
+            return fn(*a, **kw)
+        except _PaperError as exc:
+            return jsonify({"ok": False, "error": str(exc)}), exc.status
+        except Exception as exc:
+            print(f"⚠️  Paper: {fn.__name__} failed: {exc}")
+            return jsonify({"ok": False, "error": str(exc)}), 500
+    return wrapper
+
+
+def _paper_prepare(body: dict, now_ms: int, max_age: float = 0) -> tuple:
+    """(order, current price, sizing, warnings) for a ticket; raises _PaperError."""
+    o = _paper_parse_order(body)
+    price = _paper_price(o["symbol"], o["market"], max_age=max_age)
+    ref = price if o["order_type"] == "market" else o["entry"]
+    _paper_check_vs_price(o["side"], o["stop"], o["tp"], price)
+    errs = _paper.validate(o["side"], ref, o["stop"], o["tp"])
+    if errs:
+        raise _PaperError("; ".join(errs))
+    sz = _paper.size(o["side"], ref, o["stop"], o["tp"], o["risk_usd"])
+    cfg = _db.paper_config_get()
+    gate = _paper_gate_warnings(o["symbol"], sz["actual_risk"], int(cfg["run_id"]), now_ms)
+    return o, price, sz, gate, cfg
+
+
+@app.route("/api/paper/preview", methods=["POST"])
+@_paper_route
+def api_paper_preview():
+    """Sizing and warnings for a ticket, without saving (the ticket's live numbers)."""
+    now_ms = _paper_now_ms()
+    o, price, sz, gate, cfg = _paper_prepare(request.get_json(silent=True) or {}, now_ms,
+                                             max_age=_PAPER_PRICE_TTL)
+    fills_now = o["order_type"] == "market" or (1 if o["side"] == "LONG" else -1) * (price - o["entry"]) <= 0
+    return jsonify(_pam_jsonable({
+        "ok": True, "symbol": o["symbol"], "market": o["market"], "price": price,
+        "fills_now": fills_now, **sz, "size_warnings": sz["warnings"], "gate_warnings": gate,
+        "warnings": sz["warnings"] + gate, "rules_ok": not (sz["warnings"] + gate)}))
+
+
+@app.route("/api/paper/orders", methods=["POST"])
+@_paper_route
+def api_paper_order():
+    """Place a paper trade: {symbol, market, side, order_type, entry?, stop, tp, risk_usd, note?}."""
+    now_ms = _paper_now_ms()
+    o, price, sz, gate, cfg = _paper_prepare(request.get_json(silent=True) or {}, now_ms)
+    try:
+        t = _paper.new_trade(o["side"], o["order_type"], o["entry"], o["stop"], o["tp"], o["risk_usd"],
+                             now_ms, price, limit_expiry_hours=float(cfg["limit_expiry_hours"]))
+    except ValueError as exc:
+        raise _PaperError(str(exc))
+    t["warnings"] = list(t["warnings"]) + gate
+    t["rules_ok"] = not t["warnings"]
+    t.update(symbol=o["symbol"], market=o["market"], run_id=int(cfg["run_id"]), note=o["note"],
+             snapshot=_pam_jsonable(_paper_snapshot(o["symbol"], o["market"], o["side"], price)))
+    with _paper_lock:
+        row = _db.paper_trade_insert(t)
+        _db.paper_event_insert(row["id"], now_ms, "placed",
+                               {"order_type": o["order_type"], "requested": o["order_type"], "price": price,
+                                "limit_price": t.get("limit_price"), "stop": o["stop"], "tp": o["tp"],
+                                "risk_usd": o["risk_usd"]})
+        if row["status"] == "open":
+            ev = {"type": "fill", "t": now_ms, "price": row["entry"]}
+            _db.paper_event_insert(row["id"], now_ms, "fill", {"price": row["entry"]})
+            _paper_notify(row, ev)
+    return jsonify(_pam_jsonable({"ok": True, "trade": row})), 201
+
+
+@app.route("/api/paper/trades")
+@_paper_route
+def api_paper_trades():
+    """?status=open,pending (comma list) & run=<id>|all (default: all runs) & symbol=."""
+    st = [s.strip().lower() for s in (request.args.get("status") or "").split(",") if s.strip()]
+    bad = [s for s in st if s not in _db.PAPER_STATUSES]
+    if bad:
+        raise _PaperError(f"unknown status: {', '.join(bad)}")
+    run = request.args.get("run")
+    run_id = None
+    if run and run.lower() != "all":
+        try:
+            run_id = int(run)
+        except ValueError:
+            raise _PaperError("run must be a number or all")
+    sym = request.args.get("symbol")
+    trades = _db.paper_trades_query(statuses=st or None, run_id=run_id,
+                                    symbol=_pam_symbol(sym) if sym else None)
+    live = [t for t in trades if t["status"] == "open"]
+    prices = _paper_prices(live) if live and request.args.get("live", "1") != "0" else {}
+    for t in trades:
+        if t["status"] == "open":
+            t["live"] = _paper_live(t, prices.get((t["market"], t["symbol"])))
+    return jsonify(_pam_jsonable({"ok": True, "trades": trades}))
+
+
+@app.route("/api/paper/trades/<int:trade_id>")
+@_paper_route
+def api_paper_trade(trade_id):
+    t = _db.paper_trade_get(trade_id)
+    if not t:
+        raise _PaperError("no such trade", 404)
+    t["events"] = _db.paper_events_get(trade_id)
+    return jsonify(_pam_jsonable({"ok": True, "trade": t}))
+
+
+@app.route("/api/paper/trades/<int:trade_id>/close", methods=["POST"])
+@_paper_route
+def api_paper_close(trade_id):
+    """Manual close at the current ticker price. Candles since the last check are
+    replayed first, so a stop or target that was already hit wins."""
+    t = _db.paper_trade_get(trade_id)
+    if not t:
+        raise _PaperError("no such trade", 404)
+    try:
+        _paper_sync(t["symbol"], t["market"])
+    except Exception as exc:
+        print(f"⚠️  Paper: catch-up before close failed for {t['symbol']}: {exc}")
+    price = _paper_price(t["symbol"], t["market"])
+    now_ms = _paper_now_ms()
+    with _paper_lock:
+        t = _db.paper_trade_get(trade_id)
+        if t["status"] != "open":
+            raise _PaperError(f"only open trades can be closed (this one is {t['status']})", 409)
+        ev = _paper.close_now(t, price, now_ms)
+        _paper_record(t, [ev])
+    return jsonify(_pam_jsonable({"ok": True, "trade": t}))
+
+
+@app.route("/api/paper/trades/<int:trade_id>/cancel", methods=["POST"])
+@_paper_route
+def api_paper_cancel(trade_id):
+    now_ms = _paper_now_ms()
+    with _paper_lock:
+        t = _db.paper_trade_get(trade_id)
+        if not t:
+            raise _PaperError("no such trade", 404)
+        if t["status"] != "pending":
+            raise _PaperError(f"only pending orders can be cancelled (this one is {t['status']})", 409)
+        t.update(status="cancelled", closed_ms=now_ms)
+        _db.paper_trade_save(t)
+        _db.paper_event_insert(trade_id, now_ms, "cancel", {})
+    return jsonify(_pam_jsonable({"ok": True, "trade": t}))
+
+
+@app.route("/api/paper/trades/<int:trade_id>/edit", methods=["POST"])
+@_paper_route
+def api_paper_edit(trade_id):
+    """{stop?, tp?} on an open or pending trade. An open trade keeps initial_stop and
+    risk_per_unit (R stays measured against the original risk). A pending order has
+    taken no risk yet: it is re-sized for the new stop, which becomes its initial
+    stop, and the engine sets the R unit at the fill."""
+    body = request.get_json(silent=True) or {}
+    stop, tp = _paper_num(body, "stop", required=False), _paper_num(body, "tp", required=False)
+    if stop is None and tp is None:
+        raise _PaperError("give stop and / or tp")
+    t = _db.paper_trade_get(trade_id)
+    if not t:
+        raise _PaperError("no such trade", 404)
+    price = _paper_price(t["symbol"], t["market"])
+    now_ms = _paper_now_ms()
+    with _paper_lock:
+        t = _db.paper_trade_get(trade_id)
+        if t["status"] not in ("open", "pending"):
+            raise _PaperError(f"only open or pending trades can be edited (this one is {t['status']})", 409)
+        new_stop, new_tp = stop or t["stop"], tp or t["tp"]
+        _paper_check_vs_price(t["side"], new_stop, new_tp, price)
+        old = {"stop": t["stop"], "tp": t["tp"]}
+        if t["status"] == "pending":
+            errs = _paper.validate(t["side"], t["limit_price"], new_stop, new_tp)
+            if errs:
+                raise _PaperError("; ".join(errs))
+            sz = _paper.size(t["side"], t["limit_price"], new_stop, new_tp, t["risk_usd"])
+            gate = [w for w in t["warnings"] if w not in _paper.size(
+                t["side"], t["limit_price"], t["stop"], t["tp"], t["risk_usd"])["warnings"]]
+            t.update(initial_stop=new_stop, position_usd=sz["position_usd"], leverage=sz["leverage"],
+                     warnings=sz["warnings"] + gate)
+            t["rules_ok"] = not t["warnings"]
+        t.update(stop=new_stop, tp=new_tp)
+        _db.paper_trade_save(t)
+        _db.paper_event_insert(trade_id, now_ms, "edit",
+                               {"from": old, "to": {"stop": new_stop, "tp": new_tp}, "price": price})
+    return jsonify(_pam_jsonable({"ok": True, "trade": t}))
+
+
+def _paper_stat_groups(closed: list, start_equity: float, key) -> dict:
+    return _paper.stats(closed, start_equity, group_key=key).get("groups", {})
+
+
+@app.route("/api/paper/stats")
+@_paper_route
+def api_paper_stats():
+    """Summary of a run (default: current; ?run=<id>|all), grouped by the system's
+    scenario status at entry, coin, side and rules followed; plus open trades live."""
+    cfg = _db.paper_config_get()
+    run_id = _paper_run_arg(cfg)
+    eq0 = float(cfg["start_equity"])
+    closed = _db.paper_trades_query(statuses=["closed"], run_id=run_id)
+    status_key = lambda t: (t.get("snapshot") or {}).get("scenario_status") or "none"
+    out = _paper.stats(closed, eq0, group_key=status_key)
+    out["by_symbol"] = _paper_stat_groups(closed, eq0, lambda t: t["symbol"][:-4])
+    out["by_side"] = _paper_stat_groups(closed, eq0, lambda t: t["side"])
+    out["by_rules"] = _paper_stat_groups(closed, eq0, lambda t: "followed" if t["rules_ok"] else "broken")
+    out["by_status"] = out.pop("groups", {})
+    opn = _db.paper_trades_query(statuses=["open"], run_id=run_id)
+    prices = _paper_prices(opn) if opn else {}
+    out["open"] = [{"id": t["id"], "symbol": t["symbol"], "side": t["side"],
+                    **_paper_live(t, prices.get((t["market"], t["symbol"])))} for t in opn]
+    live = [o for o in out["open"] if o["r"] is not None]
+    out["open_r"] = sum(o["r"] for o in live)
+    out["open_pnl_usd"] = sum(o["pnl_usd"] for o in live)
+    out["pending"] = len(_db.paper_trades_query(statuses=["pending"], run_id=run_id))
+    out.update(ok=True, run=run_id if run_id is not None else "all", current_run=int(cfg["run_id"]),
+               runs=_db.paper_runs(), start_equity=eq0)
+    return jsonify(_pam_jsonable(out))
+
+
+@app.route("/api/paper/config", methods=["GET", "POST"])
+@_paper_route
+def api_paper_config():
+    """GET the paper settings; POST {telegram?, limit_expiry_hours?, start_equity?}."""
+    if request.method == "POST":
+        body = request.get_json(silent=True) or {}
+        if "telegram" in body:
+            if not isinstance(body["telegram"], bool):
+                raise _PaperError("telegram must be true or false")
+            _db.paper_config_set("telegram", body["telegram"])
+        for k, lo, hi in (("limit_expiry_hours", 1, 24 * 30), ("start_equity", 1, 10_000_000)):
+            if k in body:
+                v = _paper_num(body, k)
+                if not lo <= v <= hi:
+                    raise _PaperError(f"{k} must be between {lo} and {hi}")
+                _db.paper_config_set(k, v)
+    return jsonify({"ok": True, **_db.paper_config_get()})
+
+
+@app.route("/api/paper/reset", methods=["POST"])
+@_paper_route
+def api_paper_reset():
+    """Start a new run. Old trades are kept (and open ones are still tracked)."""
+    with _paper_lock:
+        run = int(_db.paper_config_get()["run_id"]) + 1
+        _db.paper_config_set("run_id", run)
+    return jsonify({"ok": True, "run_id": run})
+
+
+_PAPER_CSV_COLS = ("id", "run_id", "symbol", "market", "side", "order_type", "status", "limit_price",
+                   "entry", "stop", "initial_stop", "tp", "risk_usd", "position_usd", "leverage",
+                   "created", "filled", "closed", "exit_price", "exit_reason", "r_multiple", "pnl_usd",
+                   "fees_usd", "mae_r", "mfe_r", "ambiguous", "rules_ok", "scenario_status",
+                   "warnings", "note")
+
+
+@app.route("/api/paper/export.csv")
+@_paper_route
+def api_paper_export():
+    import csv
+    import io
+    cfg = _db.paper_config_get()
+    run_id = _paper_run_arg(cfg)
+    iso = lambda ms: datetime.fromtimestamp(ms / 1000, timezone.utc).strftime("%Y-%m-%d %H:%M:%S") if ms else ""
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(_PAPER_CSV_COLS)
+    for t in reversed(_db.paper_trades_query(run_id=run_id)):              # oldest first
+        row = dict(t, created=iso(t["created_ms"]), filled=iso(t.get("filled_ms")),
+                   closed=iso(t.get("closed_ms")), scenario_status=(t["snapshot"] or {}).get("scenario_status") or "",
+                   warnings="; ".join(t["warnings"]))
+        w.writerow(["" if row.get(c) is None else row.get(c) for c in _PAPER_CSV_COLS])
+    name = f"paper-run-{run_id if run_id is not None else 'all'}.csv"
+    return app.response_class(buf.getvalue(), mimetype="text/csv",
+                              headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
 # ── Bootstrap ─────────────────────────────────────────────────────────────────
 
 _signal_scheduler = BackgroundScheduler(timezone="UTC")
@@ -3377,6 +3984,7 @@ _signal_scheduler.add_job(_mover_outcomes_job, "interval", minutes=30, id="mover
                           next_run_time=datetime.utcnow() + timedelta(minutes=3))
 _signal_scheduler.add_job(_pam_signals_job, "cron", hour="*/4", minute=2, id="pam_signals")
 _signal_scheduler.add_job(_sr_refresh_job, "cron", hour="*/4", minute=3, id="sr_levels")
+_signal_scheduler.add_job(_paper_job, "cron", second=5, id="paper", max_instances=1, coalesce=True)
 _signal_scheduler.add_job(_sr_refresh_job, "date", id="sr_levels_boot",
                           run_date=datetime.now(timezone.utc) + timedelta(seconds=90))
 _signal_scheduler.start()

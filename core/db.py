@@ -194,6 +194,59 @@ CREATE TABLE IF NOT EXISTS pam_signals (
     sent       INTEGER NOT NULL DEFAULT 1,         -- 0 = recorded while Telegram alerts were off
     PRIMARY KEY (symbol, bar_time, side)
 );
+
+-- Paper trading (core/paper.py): practice trades on live prices, no exchange.
+CREATE TABLE IF NOT EXISTS paper_trades (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    run_id         INTEGER NOT NULL,
+    symbol         TEXT NOT NULL,                  -- e.g. 'BTCUSDT'
+    market         TEXT NOT NULL,                  -- 'spot' | 'futures'
+    side           TEXT NOT NULL,                  -- 'LONG' | 'SHORT'
+    order_type     TEXT NOT NULL,                  -- 'market' | 'limit'
+    status         TEXT NOT NULL,                  -- 'pending' | 'open' | 'closed' | 'cancelled' | 'expired'
+    limit_price    REAL,
+    entry          REAL,                           -- fill price (NULL while pending)
+    stop           REAL NOT NULL,                  -- current stop (may be edited)
+    initial_stop   REAL NOT NULL,
+    tp             REAL NOT NULL,
+    risk_usd       REAL NOT NULL,                  -- risk chosen on the ticket
+    position_usd   REAL NOT NULL,
+    leverage       INTEGER NOT NULL,
+    risk_per_unit  REAL,                           -- |fill - stop at fill|: the R unit
+    created_ms     INTEGER NOT NULL,               -- UTC epoch ms
+    filled_ms      INTEGER,
+    closed_ms      INTEGER,
+    expires_ms     INTEGER,
+    last_ms        INTEGER NOT NULL,               -- open time of the last 1m candle replayed
+    exit_price     REAL,
+    exit_reason    TEXT,                           -- 'tp' | 'sl' | 'manual'
+    r_multiple     REAL,
+    pnl_usd        REAL,
+    fees_usd       REAL,
+    mae_r          REAL,
+    mfe_r          REAL,
+    ambiguous      INTEGER NOT NULL DEFAULT 0,     -- stop and target in one candle (stop counted)
+    rules_ok       INTEGER NOT NULL DEFAULT 1,     -- no sizing or risk-gate warning at placement
+    warnings_json  TEXT NOT NULL DEFAULT '[]',
+    snapshot_json  TEXT NOT NULL DEFAULT '{}',     -- the system's view at placement
+    note           TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_paper_trades_status ON paper_trades (status, market, symbol);
+CREATE INDEX IF NOT EXISTS idx_paper_trades_run ON paper_trades (run_id, closed_ms);
+
+CREATE TABLE IF NOT EXISTS paper_events (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    trade_id   INTEGER NOT NULL REFERENCES paper_trades(id) ON DELETE CASCADE,
+    at         INTEGER NOT NULL,                   -- UTC epoch ms (candle open time for fill / close / expire)
+    type       TEXT NOT NULL,                      -- 'placed' | 'fill' | 'close' | 'expire' | 'cancel' | 'edit'
+    data_json  TEXT NOT NULL DEFAULT '{}'
+);
+CREATE INDEX IF NOT EXISTS idx_paper_events_trade ON paper_events (trade_id, id);
+
+CREATE TABLE IF NOT EXISTS paper_config (
+    config_key  TEXT PRIMARY KEY,
+    value_json  TEXT NOT NULL
+);
 """
 
 _DEFAULT_CONFIG = {
@@ -895,3 +948,128 @@ def pam_signals_recent(symbol: Optional[str] = None, limit: int = 50) -> list:
             rows = c.execute("SELECT * FROM pam_signals ORDER BY bar_time DESC LIMIT ?",
                              (limit,)).fetchall()
     return [dict(r) for r in rows]
+
+
+# ── Paper trading ─────────────────────────────────────────────────────────────
+# Trades are the dicts core/paper.py works on, plus symbol / market / run_id /
+# note / snapshot. Rows come back with `warnings` and `snapshot` decoded and
+# `ambiguous` / `rules_ok` as booleans; the *_json columns are not returned.
+
+PAPER_STATUSES = ("pending", "open", "closed", "cancelled", "expired")
+PAPER_EVENT_TYPES = ("placed", "fill", "close", "expire", "cancel", "edit")
+_PAPER_COLS = ("run_id", "symbol", "market", "side", "order_type", "status", "limit_price",
+               "entry", "stop", "initial_stop", "tp", "risk_usd", "position_usd", "leverage",
+               "risk_per_unit", "created_ms", "filled_ms", "closed_ms", "expires_ms", "last_ms",
+               "exit_price", "exit_reason", "r_multiple", "pnl_usd", "fees_usd", "mae_r", "mfe_r",
+               "ambiguous", "rules_ok", "warnings_json", "snapshot_json", "note")
+_PAPER_DEFAULTS = {"start_equity": 1000.0, "run_id": 1, "telegram": True, "limit_expiry_hours": 48}
+
+
+def _paper_row(row) -> dict:
+    d = dict(row)
+    d["ambiguous"] = bool(d.get("ambiguous"))
+    d["rules_ok"] = bool(d.get("rules_ok"))
+    for col, key, empty in (("warnings_json", "warnings", []), ("snapshot_json", "snapshot", {})):
+        try:
+            d[key] = json.loads(d.pop(col) or "null") or empty
+        except (json.JSONDecodeError, TypeError):
+            d[key] = empty
+    return d
+
+
+def _paper_values(trade: dict) -> dict:
+    v = {k: trade.get(k) for k in _PAPER_COLS if k not in ("warnings_json", "snapshot_json")}
+    v["ambiguous"] = 1 if trade.get("ambiguous") else 0
+    v["rules_ok"] = 1 if trade.get("rules_ok", True) else 0
+    v["warnings_json"] = json.dumps(trade.get("warnings") or [])
+    v["snapshot_json"] = json.dumps(trade.get("snapshot") or {})
+    return v
+
+
+def paper_trade_insert(trade: dict) -> dict:
+    """Store a new trade; returns the stored row with its id."""
+    v = _paper_values(trade)
+    with _conn() as c:
+        cur = c.execute(f"INSERT INTO paper_trades ({', '.join(v)}) VALUES ({', '.join('?' * len(v))})",
+                        tuple(v.values()))
+        row = c.execute("SELECT * FROM paper_trades WHERE id=?", (cur.lastrowid,)).fetchone()
+    return _paper_row(row)
+
+
+def paper_trade_save(trade: dict) -> None:
+    """Write every column of an existing trade (the engine mutates the dict in place)."""
+    v = _paper_values(trade)
+    with _conn() as c:
+        c.execute(f"UPDATE paper_trades SET {', '.join(k + '=?' for k in v)} WHERE id=?",
+                  (*v.values(), trade["id"]))
+
+
+def paper_trade_get(trade_id: int) -> Optional[dict]:
+    with _conn() as c:
+        row = c.execute("SELECT * FROM paper_trades WHERE id=?", (trade_id,)).fetchone()
+    return _paper_row(row) if row else None
+
+
+def paper_trades_query(statuses: Optional[list] = None, run_id: Optional[int] = None,
+                       symbol: Optional[str] = None) -> list:
+    """Trades, newest first. `statuses` filters to a list; `run_id` to one run."""
+    where, args = [], []
+    if statuses:
+        where.append(f"status IN ({', '.join('?' * len(statuses))})"); args += list(statuses)
+    if run_id is not None:
+        where.append("run_id=?"); args.append(run_id)
+    if symbol:
+        where.append("symbol=?"); args.append(symbol)
+    sql = "SELECT * FROM paper_trades" + (" WHERE " + " AND ".join(where) if where else "")
+    with _conn() as c:
+        rows = c.execute(sql + " ORDER BY created_ms DESC, id DESC", args).fetchall()
+    return [_paper_row(r) for r in rows]
+
+
+def paper_event_insert(trade_id: int, at: int, type_: str, data: Optional[dict] = None) -> None:
+    with _conn() as c:
+        c.execute("INSERT INTO paper_events (trade_id, at, type, data_json) VALUES (?,?,?,?)",
+                  (trade_id, int(at), type_, json.dumps(data or {})))
+
+
+def paper_events_get(trade_id: int) -> list:
+    with _conn() as c:
+        rows = c.execute("SELECT * FROM paper_events WHERE trade_id=? ORDER BY id", (trade_id,)).fetchall()
+    out = []
+    for r in rows:
+        d = dict(r)
+        try:
+            d["data"] = json.loads(d.pop("data_json") or "{}")
+        except (json.JSONDecodeError, TypeError):
+            d["data"] = {}
+        out.append(d)
+    return out
+
+
+def paper_config_get() -> dict:
+    """start_equity, run_id, telegram, limit_expiry_hours (defaults filled in)."""
+    out = dict(_PAPER_DEFAULTS)
+    with _conn() as c:
+        for r in c.execute("SELECT config_key, value_json FROM paper_config").fetchall():
+            try:
+                out[r["config_key"]] = json.loads(r["value_json"])
+            except (json.JSONDecodeError, TypeError):
+                pass
+    return out
+
+
+def paper_config_set(key: str, value: Any) -> None:
+    if key not in _PAPER_DEFAULTS:
+        raise KeyError(key)
+    with _conn() as c:
+        c.execute("INSERT INTO paper_config (config_key, value_json) VALUES (?,?) "
+                  "ON CONFLICT(config_key) DO UPDATE SET value_json=excluded.value_json",
+                  (key, json.dumps(value)))
+
+
+def paper_runs() -> list:
+    """Run ids that have trades, plus the current one, ascending."""
+    with _conn() as c:
+        ids = {r[0] for r in c.execute("SELECT DISTINCT run_id FROM paper_trades").fetchall()}
+    ids.add(int(paper_config_get()["run_id"]))
+    return sorted(ids)
