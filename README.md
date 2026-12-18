@@ -15,7 +15,7 @@ is specified in [`docs/PRICE_ACTION_MODEL.md`](docs/PRICE_ACTION_MODEL.md).
 
 ## What's on the dashboard
 
-Two tabs, in one self-contained page (`web/templates/index.html`, no build step). The page opens on **🚀 Movers**.
+Three tabs, in one self-contained page (`web/templates/index.html`, no build step). The page opens on **🚀 Movers**.
 
 **📈 Signals** (per coin)
 - **Layer 1 — Macro Environment:** Fed funds, 10-year yield, CPI, DXY, VIX, fear & greed, and more.
@@ -40,6 +40,21 @@ Two tabs, in one self-contained page (`web/templates/index.html`, no build step)
   earlier moves of the same size (from Mover Events).
 - **Mover Events:** a recorder of ≥ 25% moves, with their later outcomes and statistics.
 
+**🧪 Paper**
+- **Practice trades with live prices and no money.** *Paper long* / *Paper short* on a
+  Movers coin or the Signals Price Action card opens an order ticket: market or limit
+  entry, stop and target (tap the chart to set a price), and a risk of $20, $10 or custom.
+- Sized with the Risk Management rules ($100 margin, leverage rounded down, max 10x).
+  Rule breaks and account limits (2 positions, $40 open risk, one major, −$40 day,
+  −$100 week, 3 losses in a row, ZEC ≤ $10) are warnings, and the trade is marked.
+- Followed on closed 1-minute candles every minute; fills and exits go to Telegram.
+- The Paper tab: open trades with live R and P&L (edit, close, cancel), results per run
+  (win rate, R, profit factor, drawdown, equity curve, grouped by what the system said
+  when you placed the trade), history, CSV export, and *Reset run*.
+- Known limits: 1-minute resolution (when the stop and target are hit in the same
+  minute, the stop counts), no funding costs, no slippage beyond gaps, and fees at
+  0.05% per side. See WHITEPAPER §13C.
+
 The page can be added to an iPhone home screen and runs like an app
 (`web/static/manifest.webmanifest`).
 
@@ -59,6 +74,7 @@ core/
   level_watcher.py       # Level Alerts
   price_alerts.py        # Price Alerts
   mover_events.py        # Mover Events recorder
+  paper.py               # paper trading engine (sizing, fills, stats)
   price_action.py        # Price Action Model (PAM)
   telegram_notifier.py
 scripts/backfill_movers.py
@@ -94,16 +110,16 @@ See `.env.example` for the rest (alert bands, Movers thresholds, port).
 
 Background jobs run inside the same process (APScheduler, UTC): Layer 2
 snapshots and signal evaluation hourly, Layer 1 every 6 hours, Layer 3 daily,
-level and price alerts every minute, Mover Events every 15 / 30 minutes, and
-Price Action signals 2 minutes after every 4H close, and automatic support and
-resistance 3 minutes after it.
+level and price alerts every minute, paper trades every minute, Mover Events
+every 15 / 30 minutes, and Price Action signals 2 minutes after every 4H close,
+and automatic support and resistance 3 minutes after it.
 
 ---
 
 ## Tests
 
 ```bash
-python3 -m pytest tests -q          # Price Action Model, automatic S/R, /api/pam, /api/sr, /api/movers/pam, Layer 3 vote, PAM alerts
+python3 -m pytest tests -q          # Price Action Model, automatic S/R, /api/pam, /api/sr, /api/movers/pam, Layer 3 vote, PAM alerts, paper trading
 python3 tests/test_level_watcher.py
 python3 tests/test_price_alerts.py
 python3 tests/test_movers.py

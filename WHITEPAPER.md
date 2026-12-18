@@ -28,6 +28,7 @@
 13. [Price Alerts](#13-price-alerts)
    - [13A. Movers — Top 24h Gainers / Losers](#13a-movers--top-24h-gainers--losers)
    - [13B. Mover Events — Mean-Reversion Recorder](#13b-mover-events--mean-reversion-recorder)
+   - [13C. Paper Trading](#13c-paper-trading)
 14. [Deployment & Operations](#14-deployment--operations)
 15. [Security Considerations](#15-security-considerations)
 16. [Limitations, Known Gaps & Honest Context](#16-limitations-known-gaps--honest-context)
@@ -785,8 +786,11 @@ Responses are parsed by a hand-rolled Markdown renderer (`aiMd` / `renderAiRespo
 | `mover_outcomes` | `(event_id, horizon)` | Price, return, max up/down 1h → 7d after each mover event (§13B). |
 | `mover_backfill_progress` | `(symbol, market)` | Symbols the backfill script has finished — its resume marker. |
 | `pam_signals` | `(symbol, bar_time, side)` | PAM SIGNALs handled by the Telegram job (§11.3): grade, score, entry, stop, TP, stop %, R, TP source, `sent_at` (epoch ms) and `sent` (0 = recorded while Telegram alerts were off). |
+| `paper_trades` | `id` | Paper trades: order, sizing, status, fill and exit, R, P&L, warnings and the system snapshot at placement (§13C.7). |
+| `paper_events` | `id` | Placed / fill / close / expire / cancel / edit history per paper trade. |
+| `paper_config` | `config_key` | Paper settings: starting equity, current run, Telegram, limit expiry. |
 
-Every table except the mover tables and `pam_signals` carries `updated_at` in ISO-8601 UTC (`%Y-%m-%dT%H:%M:%SZ`). Timestamps are the basis of every staleness badge in the UI.
+Every table except the mover, paper and `pam_signals` tables carries `updated_at` in ISO-8601 UTC (`%Y-%m-%dT%H:%M:%SZ`). Timestamps are the basis of every staleness badge in the UI.
 
 ### 8.2 Concurrency and safety
 
@@ -834,6 +838,7 @@ Caches are per-symbol dicts of `{"data": …, "ts": …}` checked against `time.
 | `pam_signals` | Cron, 00:02 / 04:02 / … UTC (2 min after each 4H close) | For the five coins: run PAM and send each new SIGNAL to Telegram once (§11.3) |
 | `sr_levels` | Cron, 00:03 / 04:03 / … UTC (3 min after each 4H close) | Recompute automatic S/R for the five dashboard coins and every Level Alert coin; merge into the file, or memory for unwatched dashboard coins (§12.12) |
 | `sr_levels_boot` | Once, 90 s after start | The same refresh, so levels exist before the first 4H close |
+| `paper` | Every minute at :05 s | Replay new closed 1m candles for pending and open paper trades: fills, exits, expiries, Telegram (§13C.5) |
 
 The recording cadence is matched to the **information rate of the underlying data**, not to what the API would tolerate. Layer 3 records once daily because an order-book snapshot from six hours ago is noise in a history table — it is useful live and worthless historically.
 
@@ -851,6 +856,7 @@ Tier evaluation is **piggybacked on the Layer 2 job** rather than run on its own
 | Layer 1 "last updated" label | 1 min |
 | Movers | 60 s, only while the Movers tab (Live view) is shown and the browser tab is visible |
 | Movers setup chips | Once per coin per 4H candle: a chip is kept until 2 min after the next 4H close; failed coins retry after 5 min. Each 60 s refresh only asks for coins it has not got yet (§13A.5) |
+| Paper tab | 30 s, only while the Paper tab is shown |
 | Return / focus | When the page becomes visible or the window gains focus, the active tab refreshes at once if its data is older than 60 s. The ↻ button in the header forces it. |
 
 Client intervals mirror server TTLs so a poll generally lands on fresh data rather than re-serving a cached response.
@@ -922,6 +928,23 @@ Client intervals mirror server TTLs so a poll generally lands on fresh data rath
 | `/api/price-alerts` | GET | All alerts; `?status=` filters (§13.6) |
 | `/api/price-alerts` | POST | Create a target-price alert |
 | `/api/price-alerts/<id>` | PUT / DELETE | Edit (re-arms on a new target) / remove |
+
+### Paper trading
+| Route | Method | Description |
+|-------|--------|-------------|
+| `/api/paper/preview` | POST | Size an order and list its warnings without placing it |
+| `/api/paper/orders` | POST | Place a market or limit paper order (201) |
+| `/api/paper/trades` | GET | Trades; `?status=`, `?run=<id>\|current\|all` (default all), `?symbol=`, `?live=1` adds live R / P&L to open trades |
+| `/api/paper/trades/<id>` | GET | One trade with its events |
+| `/api/paper/trades/<id>/close` | POST | Close an open trade at the current price (after replaying candles) |
+| `/api/paper/trades/<id>/cancel` | POST | Cancel a pending order |
+| `/api/paper/trades/<id>/edit` | POST | Change stop / target (§13C.5) |
+| `/api/paper/stats` | GET | Run statistics and groups; `?run=` |
+| `/api/paper/config` | GET / POST | Telegram, limit expiry, starting equity |
+| `/api/paper/reset` | POST | Start a new run |
+| `/api/paper/export.csv` | GET | All trades of a run as CSV; `?run=` |
+
+Errors return `{"ok": false, "error"}` with 400 (bad order), 404, 409 (wrong status) or 502 (no price from Binance).
 
 ### AI, settings and operations
 | Route | Method | Description |
@@ -1595,6 +1618,103 @@ Per horizon over outcomes with a non-NULL return: `n`, `reversed_pct` (return op
 
 Movers tab → **History** (the `[Live | History]` switch in the sticky row): filter chips (direction, market, min move, min vol ratio, source), the per-horizon stats table, the three bucket tables at a selectable horizon, and the latest 50 events with each horizon's return (… = pending, *n/a* = no data, hover for max ↑/↓). The live Movers 60 s refresh pauses while History is open.
 
+## 13C. Paper Trading
+
+Practice trades with live prices and no money. You choose the side, the entry (market or limit), the stop and the target; the dashboard sizes the trade with the Risk Management rules, follows it on 1-minute candles, and keeps the result in R and in dollars. It places no orders on Binance: it reads public prices and candles only, like the rest of the system. Rules live in `core/paper.py` (pure functions, no I/O); storage, the job and the routes are in `core/db.py` and the "Paper trading" section of `web/app.py`.
+
+### 13C.1 Sizing (Risk Management)
+
+`size()` takes the risk you choose ($20, $10 or a custom amount up to $1,000) and the stop distance:
+
+```
+stop %      = |entry − stop| / entry × 100
+wanted      = risk / (stop % / 100)          notional that risks exactly `risk`
+leverage    = floor(wanted / $100), capped at 10x
+position    = leverage × $100 margin         (below 1x: position = wanted, leverage 1)
+actual risk = position × stop % / 100
+```
+
+Rounding leverage **down** means the actual risk is never above the chosen risk. The rules are **warnings, not refusals** — a practice trade is allowed to break them, and is then marked as such (`rules_ok = 0`):
+
+- stop distance outside 2–5 %;
+- reward-to-risk below 3;
+- actual risk below 90 % of the chosen risk (a tight stop hit the 10x cap, or a wide stop rounded down a lot).
+
+Hard errors refuse the order (HTTP 400): a missing or non-positive price, or a stop or target on the wrong side of the entry or of the current price. A limit on the wrong side of the current price is not an error: it would fill at once, so it becomes a market order.
+
+### 13C.2 Risk gates (warnings)
+
+At placement the ticket also checks the account, from the current run's trades (§13C.6). Each breach is a warning, and makes the trade `rules_ok = 0`:
+
+| Gate | Warns when |
+|------|-----------|
+| Positions | More than 2 open positions and pending orders after this one |
+| Open risk | Open + pending risk above $40 after this one |
+| Majors | More than one of BTC / ETH / SOL, or a second trade in the same major |
+| Daily loss | Closed P&L today (UTC) at or below −$40 |
+| Weekly loss | Closed P&L this week (from Monday 00:00 UTC) at or below −$100 |
+| Losing streak | The last 3 closed trades all lost money (P&L ≤ $0) |
+| ZEC | Chosen risk on ZEC above $10 |
+
+### 13C.3 Fill and exit rules
+
+Binance gives no ticks inside a minute, so the engine replays **closed 1-minute candles** and resolves every doubt against you:
+
+1. **Stop and target in one candle → the stop counts**, and the trade is flagged `ambiguous`.
+2. **A candle that opens beyond the stop or target fills at the open** (a gap), not at the level.
+3. **A limit fills when price trades at or through it.** If the candle opened beyond the limit, the fill is at the open (the better price). In the fill candle the stop can trigger but the target cannot — the target may have been touched before the fill. A stop in the fill candle is also flagged `ambiguous`.
+
+A market order fills at the current price (futures or spot ticker, whichever market the coin was opened from), and the minute it was placed in is skipped, so the candle that was already in progress cannot fill or close it.
+
+**R** is measured against the **initial** stop: `R = s × (exit − entry) / |entry − initial stop|`, with s = +1 long, −1 short. The unit (`risk_per_unit`) is set at the fill and does not change when you move the stop later, so moving a stop to break-even and being stopped there is 0 R, not a loss of one unit.
+
+**Dollars**: `pnl = qty × s × (exit − entry) − fees`, with `qty = position / entry` and a fee of 0.05 % on each side (entry notional and exit notional). MFE and MAE (best and worst excursion, in R) are tracked candle by candle.
+
+### 13C.4 Snapshot at placement
+
+Each trade stores what the system said when you placed it (`snapshot_json`), so results can later be grouped by it: the PAM scenario status for that side (§4.6), Daily and 4H structure, the lead timeframe, the scenario's viability, R and reason, and the nearest strong support and resistance. For the five dashboard coins it also stores the layer verdicts and the Tiered Signal tier and direction. A snapshot that cannot be computed is stored empty; the order still goes through.
+
+### 13C.5 Tracking job and edits
+
+`paper` runs every minute at :05 s (§9.2). It groups pending and open trades by market and symbol, fetches the closed 1m candles after each trade's `last_ms` (1,000 per request, up to 60 requests ≈ 41 days, so a restart or downtime is caught up rather than skipped) and runs `step()`. Each fill, close and expiry is stored as an event and, if Telegram is on, sent as plain text:
+
+```
+🧪 PAPER BTC LONG filled at $97,250 (stop $95,300, target $103,100)
+🧪 PAPER BTC LONG closed at TP: +3.0R (+$58.40)
+```
+
+One coin failing (a delisting, a timeout) is logged and skipped; the others are still updated. Limit orders expire after `limit_expiry_hours` (default 48 h): the first candle at or after the expiry time marks them `expired`.
+
+- **Close now** replays the candles up to the last closed minute first — if the stop or target was already hit, that result stands — then closes at the current price (`manual`).
+- **Cancel** applies to pending orders only.
+- **Edit** changes stop and target. An open trade keeps its initial stop and R unit (§13C.3). A pending order is re-sized from the new stop, and its initial stop moves with it, since nothing has been risked yet. Every change is an `edit` event with the old and new values.
+
+### 13C.6 Runs and statistics
+
+A **run** is a numbered practice period. *Reset run* starts the next number; old trades are kept, and trades still open keep being tracked under their own run. `stats()` over a run's closed trades gives: trades, wins, win rate, total and average R, average win and loss in R, total P&L, profit factor, ending equity from the starting equity (default $1,000), maximum drawdown in dollars and percent, average MFE and MAE, the number of ambiguous exits, and the equity curve. The same block is computed per group: by PAM scenario status at placement, by coin, by side, and by rules kept vs broken. The UI marks any figure from fewer than 20 trades as a small sample.
+
+### 13C.7 Tables
+
+| Table | Holds |
+|-------|-------|
+| `paper_trades` | One row per order: run, symbol, market, side, order type, status (`pending` / `open` / `closed` / `cancelled` / `expired`), limit, entry, stop, initial stop, target, chosen risk, position, leverage, R unit, created / filled / closed / expiry times and `last_ms` (UTC ms), exit price and reason (`tp` / `sl` / `manual`), R, P&L, fees, MAE / MFE, `ambiguous`, `rules_ok`, warnings, snapshot, note |
+| `paper_events` | The trade's history: `placed`, `fill`, `close`, `expire`, `cancel`, `edit`, each with its time and data |
+| `paper_config` | `start_equity` (1000), `run_id` (1), `telegram` (on), `limit_expiry_hours` (48) |
+
+### 13C.8 UI
+
+- **Order ticket.** *Paper long* / *Paper short* buttons on a Movers coin (panel and popup) and on the Signals Price Action card. The ticket shows the sizing, the warnings and what the system says about that side; the chart shows the draft entry, stop and target in purple, and a tap on the chart sets the selected price. Open and pending paper trades are drawn on the same charts, with a marker on the fill candle.
+- **🧪 Paper tab.** Open and pending trades with live R and P&L, edit / close / cancel; results for the selected run (tiles, equity curve, the grouped tables); the run's history; the Telegram switch, *Export CSV* and *Reset run*. It refreshes every 30 s while shown.
+
+### 13C.9 Known limits
+
+- **1-minute resolution.** Nothing inside a minute is known. When the stop and the target are both in one candle, the stop counts (rule 1), so results lean slightly pessimistic; the `ambiguous` count shows how often it happened.
+- **No funding costs.** Futures funding is not charged or paid, so a position held across many funding times can look better or worse than it would have been.
+- **No slippage beyond gaps.** Stops and targets fill exactly at their price unless the candle opened through them. Thin coins and fast moves would fill worse in reality.
+- **Fees at 0.05 % per side**, a taker rate, on entry and exit notional — no maker rebates, no VIP tiers, no BNB discount.
+- **No liquidation.** With at most 10x and a stop of at most a few percent this matters only for stops further away than the liquidation price.
+- **Candles come from the market the trade was opened on** (spot or futures); prices on the other market can differ slightly.
+
 ---
 
 ## 14. Deployment & Operations
@@ -1726,7 +1846,7 @@ The leftovers of the predecessor trading bot (an unserved template, two unrefere
 ### 16.7 Infrastructure
 
 - **Flask's development server** (`app.run`) is the production server. It is single-process and not hardened for public exposure. A WSGI server (gunicorn/uWSGI) behind nginx is the correct production setup — though note that the in-memory caches, the BTC-dominance rolling window, and the APScheduler jobs all assume **one process**, so moving to multi-worker gunicorn requires moving the scheduler out of the app process first.
-- **Tests exist but CI does not run them.** `tests/` holds a pytest suite for PAM (including scenarios and chart data), its routes (`/api/pam`, `/api/movers/pam`), the Layer 3 vote and the alert job (`python3 -m pytest tests`), automatic S/R and its Level Alert, PAM and API integration (`tests/test_auto_levels.py`), plus script-style suites for level alerts, price alerts, Movers and Mover Events. Binance is always mocked. The older scoring functions (`_layer2_verdict`, `_layer1_verdict`, `_evaluate_direction`, `compute_position_account_divergence`) are pure but still uncovered.
+- **Tests exist but CI does not run them.** `tests/` holds a pytest suite for PAM (including scenarios and chart data), its routes (`/api/pam`, `/api/movers/pam`), the Layer 3 vote and the alert job (`python3 -m pytest tests`), automatic S/R and its Level Alert, PAM and API integration (`tests/test_auto_levels.py`), the paper trading engine and its routes and job (`tests/test_paper.py`, `tests/test_paper_api.py`), plus script-style suites for level alerts, price alerts, Movers and Mover Events. Binance is always mocked. The older scoring functions (`_layer2_verdict`, `_layer1_verdict`, `_evaluate_direction`, `compute_position_account_divergence`) are pure but still uncovered.
 - **Single point of failure.** One VPS, one process, one SQLite file. `data/` is git-ignored, so **the database is not backed up by the deploy mechanism.**
 
 ### 16.8 STRONG alerts pointed to a removed tab — fixed
@@ -1741,7 +1861,7 @@ The level watcher works correctly as built: writes are atomic, the read-modify-w
 
 ### 16.10 What this system is not
 
-It does not execute trades, size positions automatically, manage open risk, track realised P&L, or backtest. It has no model of your portfolio. Every number it produces is an input to a human decision made somewhere else, and its own AI output is required to say so on every response.
+It does not execute trades, manage open risk on an exchange, or backtest. Paper trading (§13C) sizes and tracks practice trades only; it never places an order and its P&L is simulated. It has no model of your portfolio. Every number it produces is an input to a human decision made somewhere else, and its own AI output is required to say so on every response.
 
 ---
 
