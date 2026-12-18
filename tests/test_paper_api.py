@@ -207,6 +207,8 @@ def test_preview_and_risk_gate_warnings(bn, clock, client):
     assert "3 open positions or orders (max 2)" in gate
     assert any(w.startswith("open risk $") for w in gate)               # 20 + 20 + 20 > 40
     assert "ZEC risk $20.00 (max $10)" in gate
+    z = client.post("/api/paper/preview", json=dict(symbol="ZEC", side="buy", stop=97, tp=110, risk_usd=10)).get_json()
+    assert not any(w.startswith("ZEC risk") for w in z["gate_warnings"])     # exactly $10 is allowed
     assert not any("BTC / ETH / SOL" in w for w in gate)                # ZEC is not a major
     assert d["warnings"] == d["size_warnings"] + gate and d["rules_ok"] is False
     assert len(_db.paper_trades_query()) == 2                           # preview saves nothing

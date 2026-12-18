@@ -3500,7 +3500,8 @@ def _paper_open_risk(t: dict) -> float:
     return max(0.0, t["position_usd"] * s * (ref - t["stop"]) / ref)
 
 
-def _paper_gate_warnings(symbol: str, new_risk: float, run_id: int, now_ms: int) -> list:
+def _paper_gate_warnings(symbol: str, new_risk: float, run_id: int, now_ms: int,
+                         chosen_risk: Optional[float] = None) -> list:
     """Risk Management checks (warnings only: it's practice). Exposure counts every
     open or pending paper trade; the circuit breakers use this run's closed results."""
     w = []
@@ -3508,7 +3509,7 @@ def _paper_gate_warnings(symbol: str, new_risk: float, run_id: int, now_ms: int)
     if len(active) + 1 > 2:
         w.append(f"{len(active) + 1} open positions or orders (max 2)")
     risk = sum(_paper_open_risk(t) for t in active) + new_risk
-    if risk > 40:
+    if risk > 40 + 1e-6:
         w.append(f"open risk ${risk:.2f} (max $40)")
     majors = {t["symbol"] for t in active if t["symbol"] in _PAPER_MAJORS}
     if symbol in _PAPER_MAJORS and (majors - {symbol} or any(t["symbol"] == symbol for t in active)):
@@ -3528,8 +3529,9 @@ def _paper_gate_warnings(symbol: str, new_risk: float, run_id: int, now_ms: int)
         w.append(f"weekly circuit breaker: ${week_pnl:.2f} this week (limit −$100)")
     if len(closed) >= 3 and all((t["pnl_usd"] or 0) <= 0 for t in closed[-3:]):
         w.append("circuit breaker: 3 losses in a row")
-    if symbol == "ZECUSDT" and new_risk > 10:
-        w.append(f"ZEC risk ${new_risk:.2f} (max $10)")
+    zec = chosen_risk if chosen_risk is not None else new_risk
+    if symbol == "ZECUSDT" and zec > 10 + 1e-6:
+        w.append(f"ZEC risk ${zec:.2f} (max $10)")
     return w
 
 
@@ -3720,7 +3722,7 @@ def _paper_prepare(body: dict, now_ms: int, max_age: float = 0) -> tuple:
         raise _PaperError("; ".join(errs))
     sz = _paper.size(o["side"], ref, o["stop"], o["tp"], o["risk_usd"])
     cfg = _db.paper_config_get()
-    gate = _paper_gate_warnings(o["symbol"], sz["actual_risk"], int(cfg["run_id"]), now_ms)
+    gate = _paper_gate_warnings(o["symbol"], sz["actual_risk"], int(cfg["run_id"]), now_ms, o["risk_usd"])
     return o, price, sz, gate, cfg
 
 
