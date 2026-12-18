@@ -104,11 +104,45 @@ TOKENIZED_EQUITY_BASES = {
     "MSFTB", "GOOGLB", "GOOGB", "METAB", "NFLXB", "AMDB", "AVGOB", "TSMB", "INTCB",
     "COINB", "MSTRB", "HOODB", "PLTRB", "ORCLB", "UBERB", "SHOPB", "BABAB",
     "SPYB", "QQQB", "IWMB", "DIAB", "GLDB", "SLVB", "TQQQB", "SQQQB", "TSLLB", "NVDLB",
+    # newly public companies (2026): SpaceX bStock (listed 2026-06-12), Anthropic (2026-11-19)
+    "SPCXB", "ANTB",
 }
+
+# Display names for the Movers "Stocks" view; a base without a name shows its ticker.
+STOCK_NAMES = {
+    "SPCXB": "SpaceX", "ANTB": "Anthropic", "TSLAB": "Tesla", "NVDAB": "Nvidia", "MUB": "Micron",
+    "SNDKB": "SanDisk", "CRCLB": "Circle", "AAPLB": "Apple", "AMZNB": "Amazon", "MSFTB": "Microsoft",
+    "GOOGLB": "Alphabet", "GOOGB": "Alphabet", "METAB": "Meta", "NFLXB": "Netflix", "AMDB": "AMD",
+    "AVGOB": "Broadcom", "TSMB": "TSMC", "INTCB": "Intel", "COINB": "Coinbase", "MSTRB": "Strategy",
+    "HOODB": "Robinhood", "PLTRB": "Palantir", "ORCLB": "Oracle", "UBERB": "Uber", "SHOPB": "Shopify",
+    "BABAB": "Alibaba", "SPYB": "S&P 500 ETF", "QQQB": "Nasdaq-100 ETF", "IWMB": "Russell 2000 ETF",
+    "DIAB": "Dow ETF", "GLDB": "Gold ETF", "SLVB": "Silver ETF", "TQQQB": "Nasdaq 3x", "SQQQB": "Nasdaq −3x",
+    "SOXSB": "Semis −3x", "SOXLB": "Semis 3x", "TSLLB": "Tesla 2x", "NVDLB": "Nvidia 2x",
+    "XAUT": "Gold",
+}
+# Shown in the "Stocks" view next to the tokenized stocks (gold is crypto-native, so it
+# also stays in the normal crypto lists).
+GOLD_BASES = {"XAUT"}
 
 
 def _extra_excluded() -> set:
     return {b.strip().upper() for b in os.getenv("MOVERS_EXCLUDE_BASES", "").split(",") if b.strip()}
+
+
+def _extra_stocks() -> set:
+    """Tokenized stocks Binance lists after this file was written: MOVERS_STOCK_BASES=XYZB,ABCB.
+    They are shown in the Stocks view and kept out of the crypto lists."""
+    return {b.strip().upper() for b in os.getenv("MOVERS_STOCK_BASES", "").split(",") if b.strip()}
+
+
+def stock_base(symbol: str) -> Optional[str]:
+    """Base asset if `symbol` is a USDT pair of a tokenized stock/ETF or of gold, else None."""
+    if not symbol.endswith("USDT"):
+        return None
+    base = symbol[:-4]
+    if base in TOKENIZED_EQUITY_BASES or base in GOLD_BASES or base in _extra_stocks():
+        return base
+    return None
 
 
 def is_leveraged(base: str) -> bool:
@@ -124,7 +158,7 @@ def eligible_base(symbol: str) -> Optional[str]:
         return None
     base = symbol[:-4]
     if (not base or base in STABLE_BASES or base in TOKENIZED_EQUITY_BASES
-            or is_leveraged(base) or base in _extra_excluded()):
+            or is_leveraged(base) or base in _extra_excluded() or base in _extra_stocks()):
         return None
     return base
 

@@ -652,10 +652,18 @@ def _movers_fetch_tickers(market: str) -> tuple[list, float]:
         return rows, ts
 
 
-def _movers_row(t: dict, market: str) -> Optional[dict]:
-    """Normalise one ticker; None if it fails the symbol / trading filters."""
+_MOVERS_UNIVERSES = ("crypto", "stocks")
+
+
+def _movers_row(t: dict, market: str, universe: str = "crypto") -> Optional[dict]:
+    """Normalise one ticker; None if it fails the symbol / trading filters.
+    universe "crypto": every eligible coin (no stablecoins, leveraged tokens or stocks);
+    universe "stocks": tokenized stocks / ETFs (bStocks) and gold only."""
     symbol = str(t.get("symbol", ""))
-    base = mover_events.eligible_base(symbol)
+    if universe == "stocks":
+        base = mover_events.stock_base(symbol)
+    else:
+        base = mover_events.eligible_base(symbol)
     if base is None:
         return None
     try:
@@ -677,6 +685,7 @@ def _movers_row(t: dict, market: str) -> Optional[dict]:
     return {
         "symbol": symbol,
         "base": base,
+        "name": mover_events.STOCK_NAMES.get(base) if universe == "stocks" else None,
         "last_price": last,
         "change_pct": round(pct, 2),
         "quote_volume": qvol,
@@ -687,11 +696,15 @@ def _movers_row(t: dict, market: str) -> Optional[dict]:
 
 
 def _get_movers_data(market: str, limit: int = _MOVERS_DEFAULT_LIMIT,
-                     min_vol: float = _MOVERS_DEFAULT_MIN_VOL) -> dict:
-    """Top-N 24h gainers and losers among liquid USDT pairs on `market`."""
+                     min_vol: float = _MOVERS_DEFAULT_MIN_VOL, universe: str = "crypto") -> dict:
+    """Top-N 24h gainers and losers among liquid USDT pairs on `market`.
+    universe="stocks": tokenized stocks and gold instead of crypto (one shared ticker cache)."""
     market = (market or "").lower()
     if market not in _MOVERS_URLS:
         return {"status": "error", "message": "market must be 'spot' or 'futures'"}
+    universe = (universe or "crypto").lower()
+    if universe not in _MOVERS_UNIVERSES:
+        return {"status": "error", "message": "universe must be 'crypto' or 'stocks'"}
     limit = max(1, min(_MOVERS_MAX_LIMIT, int(limit)))
     min_vol = max(0.0, float(min_vol))
     try:
@@ -701,7 +714,7 @@ def _get_movers_data(market: str, limit: int = _MOVERS_DEFAULT_LIMIT,
 
     rows = []
     for t in tickers:
-        r = _movers_row(t, market)
+        r = _movers_row(t, market, universe)
         if r is not None and r["quote_volume"] >= min_vol:
             rows.append(r)
 
@@ -711,6 +724,7 @@ def _get_movers_data(market: str, limit: int = _MOVERS_DEFAULT_LIMIT,
     return {
         "status": "ok",
         "market": market,
+        "universe_kind": universe,
         "updated_at": int(ts * 1000),
         "min_vol": min_vol,
         "limit": limit,
@@ -731,6 +745,7 @@ def api_movers():
         request.args.get("market", "spot"),
         limit=_num("limit", _MOVERS_DEFAULT_LIMIT, int),
         min_vol=_num("min_vol", _MOVERS_DEFAULT_MIN_VOL, float),
+        universe=request.args.get("universe", "crypto"),
     ))
 
 

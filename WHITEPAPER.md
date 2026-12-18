@@ -1484,13 +1484,16 @@ Applied in order to each ticker:
 
 Survivors are sorted by `priceChangePercent`. Gainers are the top `limit` with a positive change (descending); losers the bottom `limit` with a negative change (ascending). A flat 0.00 % pair is in neither list.
 
+**Stocks & gold view** (`universe=stocks`, the *Crypto | Stocks & gold* switch in the Movers tools row). Steps 2–4 are replaced by the opposite filter: only tokenized stocks / ETFs (`TOKENIZED_EQUITY_BASES`, which now includes **SPCXB** = SpaceX, listed 2026-06-12, and **ANTB** = Anthropic, listed 2026-11-19) and gold (**XAUT**, `GOLD_BASES`). The browser asks for spot with `min_vol=0` (bStocks trade on spot only and the list is short), hides the market and volume chips, and shows each row by its company name (`STOCK_NAMES`, e.g. "SpaceX SPCXB"). Newly listed bStocks can be added without a code change with `MOVERS_STOCK_BASES=XYZB,ABCB` in `.env`: they then show in this view and stay out of the crypto lists and Mover Events. Gold also stays in the crypto lists. Setup chips and the detail panel work as for coins (a listing needs 60 closed 4H candles). The view uses the same cached 24hr ticker call, so it costs no extra request weight.
+
 ### 13A.3 API
 
-`GET /api/movers?market=spot|futures&limit=20&min_vol=5000000`
+`GET /api/movers?market=spot|futures&limit=20&min_vol=5000000&universe=crypto|stocks`
 
 | Param | Default | Notes |
 |-------|---------|-------|
 | `market` | `spot` | Anything else → error payload |
+| `universe` | `crypto` | `stocks` = tokenized stocks and gold (rows carry `name`, e.g. "SpaceX"); anything else → error payload. The response echoes it as `universe_kind` |
 | `limit` | 20 | Clamped to 1–50; unparseable → default |
 | `min_vol` | 5 000 000 | USD quote volume; unparseable → default |
 

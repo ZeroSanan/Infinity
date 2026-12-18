@@ -2608,6 +2608,7 @@
     </div>
     <div class="mv-pop" id="mv-info" hidden>
       <div data-for="live">Top 24h gainers and losers on Binance. USDT pairs only — stablecoins, leveraged tokens and tokenized stocks/ETFs are excluded.
+        <strong>Stocks &amp; gold</strong> switches the lists to Binance's tokenized stocks (bStocks such as SPCXB = SpaceX, ANTB = Anthropic) and gold (XAUT), spot only and without a volume floor. They trade 24/7 on Binance while the real stock market is closed at night and on weekends, so moves outside market hours can be thin.
         Range bar = where the price sits between its 24h low and high. <strong>TRACKED</strong> = a coin on the Signals tab.
         <br><strong>Setup</strong> = what the Price Action Model says could happen next, per side (4H candles, Daily trend):
         <em>signal</em> = a setup passed every gate on one of the last 2 candles · <em>armed</em> = price is in an entry area, waiting for a 4H trigger ·
@@ -2623,6 +2624,10 @@
         <div class="mv-seg mv-side-seg" id="mv-side-seg" role="group" aria-label="Show">
           <button class="active" data-side="gain" onclick="mvSetSide('gain')">Gainers</button>
           <button data-side="lose" onclick="mvSetSide('lose')">Losers</button>
+        </div>
+        <div class="mv-seg" id="mv-uni-seg" role="group" aria-label="Asset type">
+          <button class="active" data-uni="crypto" onclick="mvSetUniverse('crypto')">Crypto</button>
+          <button data-uni="stocks" onclick="mvSetUniverse('stocks')" title="Tokenized stocks (SpaceX, Anthropic, Tesla…) and gold">Stocks &amp; gold</button>
         </div>
         <button class="mv-filter" id="mv-filter" aria-pressed="false" onclick="mvSetSetupsOnly(!mvSetupsOnly)"
                 title="Show only coins with an active or armed Price Action setup">Setups only</button>
@@ -3993,6 +3998,7 @@ const MV_TRACKED  = new Set(Object.keys(MS_SYMBOLS));
 const MV_PREFS_KEY = 'infinity.movers.v1';
 let mvMarket      = 'spot';
 let mvMinVol      = 5000000;
+let mvUniverse    = 'crypto';              // 'crypto' | 'stocks' (tokenized stocks + gold, spot only)
 let mvSide        = 'gain';               // mobile: which table is shown
 let mvView        = 'live';
 let mvGood        = {};                   // "market|minVol" -> last good payload
@@ -4014,14 +4020,17 @@ const mvDetail    = {};                   // "market|symbol|bucket" -> {d, at}: 
 let mvOpen        = null;                 // open detail panel: {sym, market, row, side, url, change, base, d}
 let mvDetailSeq   = 0;
 
-const mvKey = () => `${mvMarket}|${mvMinVol}`;
+// Stocks view: bStocks trade on spot only, and the list is short, so no volume floor
+const mvReqMarket = () => mvUniverse === 'stocks' ? 'spot' : mvMarket;
+const mvReqMinVol = () => mvUniverse === 'stocks' ? 0 : mvMinVol;
+const mvKey = () => `${mvReqMarket()}|${mvReqMinVol()}|${mvUniverse}`;
 
 // ── Saved options (localStorage; private mode or a full quota must not break the tab)
 function mvSavePrefs(){
   try {
     localStorage.setItem(MV_PREFS_KEY, JSON.stringify({
       market: mvMarket, minVol: mvMinVol, side: mvSide, view: mvView, hist: mvhF, horizon: mvhHorizon,
-      setupsOnly: mvSetupsOnly }));
+      setupsOnly: mvSetupsOnly, universe: mvUniverse }));
   } catch (e) {}
 }
 function mvLoadPrefs(){
@@ -4040,6 +4049,7 @@ function mvLoadPrefs(){
   }
   if (['1h','4h','24h','3d','7d'].includes(p.horizon)) mvhHorizon = p.horizon;
   if (typeof p.setupsOnly === 'boolean') mvSetupsOnly = p.setupsOnly;
+  if (p.universe === 'crypto' || p.universe === 'stocks') mvUniverse = p.universe;
 }
 function mvSyncControls(){
   document.getElementById('mv-market-sel').value = mvMarket;
@@ -4052,8 +4062,9 @@ function mvSyncControls(){
   const live = mvView === 'live';
   document.getElementById('mv-live').hidden = !live;
   document.getElementById('mv-history').hidden = live;
-  document.getElementById('mv-market-chip').hidden = !live;
-  document.getElementById('mv-vol-chip').hidden = !live;
+  document.getElementById('mv-market-chip').hidden = !live || mvUniverse === 'stocks';
+  document.getElementById('mv-vol-chip').hidden = !live || mvUniverse === 'stocks';
+  document.querySelectorAll('#mv-uni-seg button').forEach(b => b.classList.toggle('active', b.dataset.uni === mvUniverse));
   document.querySelectorAll('#mv-info [data-for]').forEach(d => { d.hidden = d.dataset.for !== mvView; });
   const grid = document.querySelector('#mv-body .mv-grid');
   if (grid) grid.dataset.side = mvSide;
@@ -4093,7 +4104,8 @@ function mvPairUrl(base){
 }
 
 function mvRows(rows, side){
-  if (!rows.length) return `<div class="mv-empty">No ${side === 'gain' ? 'gainers' : 'losers'} above this volume threshold.</div>`;
+  const stocks = mvShownKey && mvShownKey.endsWith('|stocks');
+  if (!rows.length) return `<div class="mv-empty">No ${side === 'gain' ? 'gainers' : 'losers'} ${stocks ? 'among tokenized stocks and gold right now' : 'above this volume threshold'}.</div>`;
   const body = rows.map((r, i) => {
     const tracked = MV_TRACKED.has(r.base);
     const pos = r.range_pos;
@@ -4103,7 +4115,7 @@ function mvRows(rows, side){
               data-sym="${esc(r.symbol)}" data-base="${esc(r.base)}" data-change="${r.change_pct}" aria-expanded="false"
               title="Show the price-action chart for ${esc(r.base)}">
       <td class="mv-c-rank">${i + 1}</td>
-      <td class="mv-l"><span class="mv-coin">${esc(r.base)}</span><span class="mv-quote">/USDT</span>${tracked ? '<span class="mv-badge">TRACKED</span>' : ''}
+      <td class="mv-l"><span class="mv-coin">${esc(r.name || r.base)}</span><span class="mv-quote">${r.name ? ' ' + esc(r.base) : '/USDT'}</span>${tracked ? '<span class="mv-badge">TRACKED</span>' : ''}
         <span class="mv-vol-sub">Vol ${mvFmtVol(r.quote_volume)}</span><span class="mv-setup-m">${mvSetupSkel(true)}</span></td>
       <td>${mvFmtPrice(r.last_price)}</td>
       <td><span class="mv-pill ${r.change_pct > 0 ? 'up' : 'down'}">${mvFmtPct(r.change_pct)}</span></td>
@@ -4120,7 +4132,8 @@ function mvRows(rows, side){
 }
 
 function mvCard(side, inner){
-  const title = side === 'gain' ? 'Top Gainers' : 'Top Losers';
+  const stocks = mvUniverse === 'stocks';
+  const title = side === 'gain' ? (stocks ? 'Stocks & Gold — Up' : 'Top Gainers') : (stocks ? 'Stocks & Gold — Down' : 'Top Losers');
   return `<div class="card mv-card ${side}"><div class="mv-card-title"><span class="mv-dot"></span>${title}</div>${inner}</div>`;
 }
 
@@ -4173,7 +4186,7 @@ async function mvLoad(showSkeleton=false){
   if (showSkeleton && !mvGood[key]) mvRenderSkeleton();
   let data, err;
   try {
-    data = await api(`/api/movers?market=${mvMarket}&limit=${MV_LIMIT}&min_vol=${mvMinVol}`);
+    data = await api(`/api/movers?market=${mvReqMarket()}&limit=${MV_LIMIT}&min_vol=${mvReqMinVol()}&universe=${mvUniverse}`);
     if (!data || data.status !== 'ok') err = (data && data.message) || 'Binance returned no data';
   } catch (e) { err = e.message; }
   if (seq !== mvSeq) return;              // a newer request (e.g. toggle) took over
@@ -4197,6 +4210,11 @@ function mvSetMarket(m){
 function mvSetMinVol(v){
   if (v === mvMinVol) return;
   mvMinVol = v; mvSavePrefs(); mvSyncControls();
+  mvShowCachedThenLoad();
+}
+function mvSetUniverse(u){
+  if (u === mvUniverse) return;
+  mvUniverse = u; mvSavePrefs(); mvSyncControls();
   mvShowCachedThenLoad();
 }
 function mvSetSide(side){
