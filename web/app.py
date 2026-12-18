@@ -3771,14 +3771,16 @@ def api_paper_order():
 @app.route("/api/paper/trades")
 @_paper_route
 def api_paper_trades():
-    """?status=open,pending (comma list) & run=<id>|all (default: all runs) & symbol=."""
+    """?status=open,pending (comma list) & run=<id>|current|all (default: all runs) & symbol=."""
     st = [s.strip().lower() for s in (request.args.get("status") or "").split(",") if s.strip()]
     bad = [s for s in st if s not in _db.PAPER_STATUSES]
     if bad:
         raise _PaperError(f"unknown status: {', '.join(bad)}")
     run = request.args.get("run")
     run_id = None
-    if run and run.lower() != "all":
+    if run and run.lower() == "current":
+        run_id = int(_db.paper_config_get()["run_id"])
+    elif run and run.lower() != "all":
         try:
             run_id = int(run)
         except ValueError:

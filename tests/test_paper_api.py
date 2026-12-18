@@ -415,6 +415,8 @@ def test_reset_starts_new_run_and_keeps_trades(bn, clock, client):
     assert client.get("/api/paper/stats?run=1").get_json()["n"] == 1
     assert client.get("/api/paper/stats?run=all").get_json()["run"] == "all"
     assert len(client.get("/api/paper/trades").get_json()["trades"]) == 1
+    assert client.get("/api/paper/trades?run=current").get_json()["trades"] == []
+    assert len(client.get("/api/paper/trades?run=1").get_json()["trades"]) == 1
     bn.price[("spot", "AAAUSDT")] = 100.0
     assert order(client).get_json()["trade"]["run_id"] == 2
     assert client.get("/api/paper/stats").get_json()["runs"] == [1, 2]

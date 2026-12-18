@@ -1636,6 +1636,70 @@
   .mvd-svg .lbl-up { fill:#1d8a3b; } .mvd-svg .lbl-dn { fill:#c41f1f; }
   .mvd-svg .d1 { font-weight:800; font-size:11px; }
   .mvd-legend { margin:6px 2px 12px; font-size:11px; color:var(--muted); }
+  /* ── Paper tab ── */
+  .pp-bar { display:flex; flex-wrap:wrap; align-items:center; gap:10px 14px; margin:0 0 10px; font-size:12px; color:var(--text2); }
+  .pp-bar select { margin-left:4px; padding:5px 8px; border:1px solid var(--border2); border-radius:var(--radius-sm); background:var(--surface); color:var(--text); font-size:12px; }
+  .pp-tg { display:inline-flex; align-items:center; gap:5px; cursor:pointer; }
+  .pp-upd { color:var(--muted); }
+  .pp-bar-r { margin-left:auto; display:flex; gap:6px; }
+  .pp-bar a.mvd-btn { text-decoration:none; display:inline-block; }
+  .mvd-btn.pp-danger { color:#c41f1f; }
+  .pp-intro { font-size:12px; color:var(--muted); margin:0 2px 10px; line-height:1.5; }
+  .pp-empty { padding:16px 14px; font-size:13px; color:var(--muted); }
+  .pp-scroll { overflow-x:auto; }
+  .pp-tbl { width:100%; border-collapse:collapse; font-size:12px; font-variant-numeric:tabular-nums; }
+  .pp-tbl th { text-align:left; font-size:10px; font-weight:700; letter-spacing:.5px; text-transform:uppercase; color:var(--muted); padding:8px 10px; border-bottom:1px solid var(--border); white-space:nowrap; }
+  .pp-tbl td { padding:8px 10px; border-bottom:1px solid var(--border); white-space:nowrap; color:var(--text); }
+  .pp-tbl tr:last-child td { border-bottom:none; }
+  .pp-tbl .num { text-align:right; }
+  .pp-tbl small { color:var(--muted); }
+  .pp-coin b { font-weight:700; } .pp-coin small { margin-left:4px; }
+  .pp-side { font-weight:700; } .pp-side.long { color:#1d8a3b; } .pp-side.short { color:#c41f1f; }
+  .pp-pos { color:#1d8a3b; font-weight:600; } .pp-neg { color:#c41f1f; font-weight:600; }
+  .pp-acts { display:flex; gap:6px; justify-content:flex-end; }
+  .pp-acts .mvd-btn { padding:4px 9px; font-size:11px; }
+  .pp-note { max-width:220px; overflow:hidden; text-overflow:ellipsis; color:var(--text2); }
+  .pp-flag { display:inline-block; padding:0 5px; border-radius:4px; background:var(--orange-bg); color:#a05c00; font-size:10px; font-weight:700; }
+  .pp-edit td { background:var(--surface2); }
+  .pp-edit-f { display:flex; flex-wrap:wrap; align-items:flex-end; gap:8px; white-space:normal; }
+  .pp-edit-f label { display:flex; flex-direction:column; gap:3px; font-size:11px; color:var(--muted); font-weight:600; }
+  .pp-edit-f input { width:130px; padding:6px 8px; border:1px solid var(--border2); border-radius:var(--radius-sm); background:var(--surface); color:var(--text); font-size:13px; }
+  .pp-edit-f .pt-err { flex-basis:100%; }
+  .pp-tiles { display:grid; grid-template-columns:repeat(auto-fill, minmax(140px, 1fr)); gap:8px; padding:12px 14px 4px; }
+  .pp-tile { background:var(--surface2); border-radius:var(--radius-sm); padding:9px 11px; }
+  .pp-tile i { display:block; font-style:normal; font-size:10px; font-weight:700; letter-spacing:.5px; text-transform:uppercase; color:var(--muted); margin-bottom:3px; }
+  .pp-tile b { font-size:17px; font-weight:700; font-variant-numeric:tabular-nums; color:var(--text); }
+  .pp-tile small { display:block; font-size:11px; color:var(--muted); margin-top:1px; }
+  .pp-curve { padding:8px 14px 4px; }
+  .pp-curve svg { display:block; width:100%; height:150px; }
+  .pp-curve-cap { display:flex; justify-content:space-between; font-size:11px; color:var(--muted); margin-top:2px; }
+  .pp-groups { padding:6px 14px 14px; display:grid; grid-template-columns:1fr; gap:14px; }
+  .pp-groups h4 { font-size:12px; font-weight:700; color:var(--text); margin:0 0 4px; }
+  .pp-groups h4 small { font-weight:500; color:var(--muted); }
+  .pp-key { border:1.5px solid var(--blue-bg); border-radius:var(--radius-sm); padding:8px 10px; background:linear-gradient(var(--blue-bg), transparent 70%); }
+  .pp-sub { display:grid; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); gap:14px; }
+  .pp-sub .pp-tbl th, .pp-sub .pp-tbl td { padding:6px 6px; }
+  .pp-sub .pp-tbl td:first-child { white-space:normal; }
+  .pp-small { display:inline-block; margin-left:6px; padding:0 5px; border-radius:4px; background:rgba(142,142,147,.14); color:var(--muted); font-size:10px; font-weight:600; }
+  .pp-zero td { color:var(--muted); }
+  .pp-groups > *, .pp-sub > * { min-width:0; }
+  @media (max-width:600px){
+    .pp-bar-r { margin-left:0; }
+    .pp-cards thead { display:none; }
+    .pp-cards, .pp-cards tbody, .pp-cards tr, .pp-cards td { display:block; width:100%; }
+    .pp-cards tr { display:grid; grid-template-columns:1fr 1fr; gap:4px 12px; padding:10px 14px; border-bottom:1px solid var(--border); }
+    .pp-cards td { padding:0; border:none; white-space:normal; text-align:left !important; }
+    .pp-cards td[data-l]::before { content:attr(data-l); display:block; font-size:10px; font-weight:700; letter-spacing:.4px; text-transform:uppercase; color:var(--muted); }
+    .pp-cards td.pp-wide { grid-column:1 / -1; }
+    .pp-cards .pp-acts { justify-content:flex-start; }
+    .pp-cards tr.pp-edit { display:block; }
+    .pp-groups { padding:6px 10px 12px; }
+    .pp-groups .pp-tbl th, .pp-groups .pp-tbl td { padding:6px 4px; }
+    .pp-groups .pp-tbl td:first-child { white-space:normal; }
+    .pp-groups .pp-small { display:block; width:max-content; margin:2px 0 0; }
+    .pp-key { padding:8px 6px; }
+  }
+
   /* ── Paper trading ticket ── */
   .pt-btn { padding:6px 12px; border-radius:var(--radius-sm); border:1px solid transparent; font-size:12px; font-weight:700; cursor:pointer; white-space:nowrap; color:#fff; }
   .pt-btn.pt-buy, .pt-go.pt-buy { background:#1f9d42; }
@@ -1809,6 +1873,7 @@
   <nav class="page-tab-nav" id="page-tab-nav">
     <button class="seg-btn active" onclick="showPage('movers',this)">🚀 Movers</button>
     <button class="seg-btn" onclick="showPage('market-signals',this)">📈 Signals</button>
+    <button class="seg-btn" onclick="showPage('paper',this)">🧪 Paper</button>
   </nav>
 
   <!-- ══════════════════════════════════════════════════════════
@@ -2583,6 +2648,40 @@
       <div id="mvh-body"></div>
     </div><!-- /mv-history -->
   </div><!-- /page-movers -->
+
+  <!-- ══════════════════════════════════════════════════════════
+       PAGE — PAPER TRADING
+  ═══════════════════════════════════════════════════════════════ -->
+  <div id="page-paper" class="page">
+    <div class="pp-bar">
+      <label class="pp-runsel">Run <select id="pp-run" onchange="ppSetRun(this.value)" aria-label="Run"></select></label>
+      <label class="pp-tg"><input type="checkbox" id="pp-tg" onchange="ppSetTelegram(this.checked)"> Telegram on fill / close</label>
+      <span class="pp-upd" id="pp-upd"></span>
+      <span class="pp-bar-r">
+        <a class="mvd-btn" id="pp-csv" href="/api/paper/export.csv" download>Export CSV</a>
+        <button class="mvd-btn pp-danger" type="button" onclick="ppReset()">Reset run</button>
+      </span>
+    </div>
+    <div class="pp-intro">Practice trades on live Binance prices: no exchange, no keys. Open one with <b>Paper buy</b> / <b>Paper sell</b> on a Movers chart or the Signals Price Action card. Fills and exits use closed 1-minute candles; when the stop and target are hit in the same minute, the stop counts.</div>
+
+    <div class="ms-signal-card">
+      <div class="ms-signal-card-hdr"><span class="ms-signal-card-title">Open and pending</span>
+        <div class="ms-signal-card-actions"><span class="pam-note" id="pp-open-note"></span></div></div>
+      <div id="pp-open"><div class="pp-empty">Loading…</div></div>
+    </div>
+
+    <div class="ms-signal-card">
+      <div class="ms-signal-card-hdr"><span class="ms-signal-card-title">Results</span>
+        <div class="ms-signal-card-actions"><span class="pam-note" id="pp-stats-note"></span></div></div>
+      <div id="pp-stats"><div class="pp-empty">Loading…</div></div>
+    </div>
+
+    <div class="ms-signal-card">
+      <div class="ms-signal-card-hdr"><span class="ms-signal-card-title">History</span>
+        <div class="ms-signal-card-actions"><span class="pam-note" id="pp-hist-note"></span></div></div>
+      <div id="pp-hist"><div class="pp-empty">Loading…</div></div>
+    </div>
+  </div><!-- /page-paper -->
 
 
 
@@ -4933,6 +5032,231 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Enter' && e.target.dataset && e.target.dataset.ptIn && ptReady()) { e.preventDefault(); ptPlace(); }
 }, true);
 
+// ── Paper tab: open trades, results, history ────────────────────────────────
+let ppRun = null;              // run shown in Results / History (null = current)
+let ppTimer = null;
+let ppEditId = null;           // open trade whose stop / target is being edited
+let ppOpenRows = [];
+let ppLoadedAt = 0;
+const PP_STATUSES = ['ACTIVE', 'ARMED', 'WAITING', 'NO_TRADE', 'BLOCKED', 'none'];
+
+function ppActive(){ const p = document.getElementById('page-paper'); return p && p.classList.contains('active'); }
+function ppEnter(){ ppLoadAll(); clearInterval(ppTimer); ppTimer = setInterval(() => { if (!document.hidden && ppActive() && ppEditId == null) ppLoadOpen(); }, 30000); }
+function ppStop(){ clearInterval(ppTimer); ppTimer = null; }
+function ppLoadAll(){ ppLoadedAt = Date.now(); ppLoadOpen(); ppLoadStats(); ppLoadHist(); ppLoadCfg(); }
+
+function ppCoin(sym){ return String(sym || '').replace(/USDT$/, ''); }
+function ppUsd(v){ return v == null ? '—' : `${v < 0 ? '−' : '+'}$${Math.abs(v).toFixed(2)}`; }
+function ppR(v){ return v == null ? '—' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(2)}R`; }
+function ppCls(v){ return v == null ? '' : v > 0 ? 'pp-pos' : v < 0 ? 'pp-neg' : ''; }
+function ppAge(ms){
+  if (!ms) return '—';
+  const m = Math.max(0, Math.round((Date.now() - ms) / 60000));
+  return m < 60 ? `${m}m` : m < 1440 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${Math.floor(m / 1440)}d ${Math.floor(m % 1440 / 60)}h`;
+}
+function ppDate(ms){ return ms ? new Date(ms).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'UTC' }) : '—'; }
+function ppStatusChip(t){
+  const st = (t.snapshot || {}).scenario_status;
+  if (!st) return '<small>—</small>';
+  const side = t.side === 'LONG' ? 'bull' : 'bear';
+  const cls = { ACTIVE: `mvs-active mvs-${side}`, ARMED: `mvs-armed mvs-${side}`, WAITING: 'mvs-wait', NO_TRADE: 'mvs-notrade', BLOCKED: 'mvs-blocked' }[st] || 'mvs-blocked';
+  const sc = (t.snapshot || {}).scenario || {};
+  const tip = [`${side === 'bull' ? 'Bull' : 'Bear'} ${st.toLowerCase().replace('_', ' ')} at entry`, t.snapshot.daily_state ? `Daily ${pamStateText(t.snapshot.daily_state)}` : '', sc.reason || ''].filter(Boolean).join(' · ');
+  return `<span class="mvs-chip ${cls}" title="${esc(tip)}">${esc(st === 'NO_TRADE' ? 'No trade' : st.charAt(0) + st.slice(1).toLowerCase())}</span>`;
+}
+
+async function ppLoadCfg(){
+  const r = await ptFetch('/api/paper/config');
+  if (r.ok) document.getElementById('pp-tg').checked = !!r.d.telegram;
+}
+async function ppSetTelegram(on){
+  const r = await ptFetch('/api/paper/config', { telegram: !!on });
+  toast(r.ok ? `Paper Telegram messages ${on ? 'on' : 'off'}` : (r.d.error || 'Could not save'), r.ok ? 'ok' : 'err');
+}
+function ppSetRun(v){ ppRun = v === '' ? null : v; ppLoadStats(); ppLoadHist(); }
+function ppRunQ(){ return ppRun == null ? '' : `run=${encodeURIComponent(ppRun)}`; }
+
+// ── Open and pending ──
+async function ppLoadOpen(){
+  const r = await ptFetch('/api/paper/trades?status=open,pending');
+  const box = document.getElementById('pp-open');
+  if (!r.ok) { box.innerHTML = `<div class="pp-empty">Could not load paper trades: ${esc(r.d.error || 'HTTP ' + r.status)}</div>`; return; }
+  ppOpenRows = r.d.trades || [];
+  ppRenderOpen();
+  const u = document.getElementById('pp-upd');
+  if (u) u.textContent = `Live P&L updated ${new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' })} · refreshes every 30 s`;
+}
+function ppRenderOpen(){
+  const box = document.getElementById('pp-open');
+  const rows = ppOpenRows;
+  const n = document.getElementById('pp-open-note');
+  if (n) n.textContent = rows.length ? `${rows.filter(t => t.status === 'open').length} open · ${rows.filter(t => t.status === 'pending').length} pending` : '';
+  if (!rows.length) { box.innerHTML = '<div class="pp-empty">No open paper trades. Use Paper buy / Paper sell on a chart.</div>'; return; }
+  const P = mvFmtPrice;
+  const body = rows.map(t => {
+    const lv = t.live || {}, pend = t.status === 'pending';
+    const s = t.side === 'LONG' ? 1 : -1, ref = pend ? null : lv.price;
+    const toStop = ref ? (t.stop - ref) / ref * 100 : null, toTp = ref ? (t.tp - ref) / ref * 100 : null;
+    const main = `<tr>
+      <td class="pp-coin pp-wide" data-l="Coin"><b>${esc(ppCoin(t.symbol))}</b><small>${esc(t.market)}${t.status === 'pending' ? ' · pending' : ''}</small></td>
+      <td data-l="Side"><span class="pp-side ${s > 0 ? 'long' : 'short'}">${s > 0 ? 'LONG' : 'SHORT'}</span> <small>$${fmt(t.risk_usd, 0)} risk</small></td>
+      <td class="num" data-l="${pend ? 'Limit' : 'Entry'}">${pend ? `${P(t.limit_price)} <small>limit</small>` : P(t.entry)}</td>
+      <td class="num" data-l="Stop">${P(t.stop)}${t.stop !== t.initial_stop ? ` <small title="initial ${esc(P(t.initial_stop))}">moved</small>` : ''}</td>
+      <td class="num" data-l="Target">${P(t.tp)}</td>
+      <td class="num" data-l="Live P&amp;L">${pend ? '<small>not filled</small>' : `<span class="${ppCls(lv.r)}">${ppR(lv.r)}</span> <small class="${ppCls(lv.pnl_usd)}">${ppUsd(lv.pnl_usd)}</small>`}</td>
+      <td class="num" data-l="To stop / target">${toStop == null ? '—' : `${fmtPct(toStop, 1)} / ${fmtPct(toTp, 1)}`}</td>
+      <td data-l="${pend ? 'Waiting' : 'Open for'}">${ppAge(pend ? t.created_ms : t.filled_ms)}</td>
+      <td data-l="System at entry">${ppStatusChip(t)}</td>
+      <td class="pp-wide"><div class="pp-acts">
+        ${pend ? '' : `<button class="mvd-btn" type="button" onclick="ppClose(${t.id})">Close</button>`}
+        <button class="mvd-btn" type="button" onclick="ppEdit(${t.id})">Edit</button>
+        ${pend ? `<button class="mvd-btn pp-danger" type="button" onclick="ppCancel(${t.id})">Cancel</button>` : ''}</div></td></tr>`;
+    const edit = ppEditId === t.id ? `<tr class="pp-edit"><td colspan="10"><div class="pp-edit-f">
+        <label>Stop<input type="text" inputmode="decimal" id="pp-e-stop" value="${esc(ptVal(t.stop))}"></label>
+        <label>Target<input type="text" inputmode="decimal" id="pp-e-tp" value="${esc(ptVal(t.tp))}"></label>
+        <button class="pt-go ${s > 0 ? 'pt-buy' : 'pt-sell'}" type="button" onclick="ppEditSave(${t.id})">Save</button>
+        <button class="mvd-btn" type="button" onclick="ppEdit(null)">Cancel</button>
+        <small class="pt-muted">${pend ? 'A pending order is re-sized for the new stop.' : 'R stays measured against the original stop.'}</small>
+        <div class="pt-err" id="pp-e-err" hidden></div></div></td></tr>` : '';
+    return main + edit;
+  }).join('');
+  box.innerHTML = `<div class="pp-scroll"><table class="pp-tbl pp-cards"><thead><tr><th>Coin</th><th>Side</th><th class="num">Entry</th><th class="num">Stop</th><th class="num">Target</th><th class="num">Live P&amp;L</th><th class="num">To stop / target</th><th>Time</th><th>System at entry</th><th></th></tr></thead><tbody>${body}</tbody></table></div>`;
+}
+function ppEdit(id){ ppEditId = id; ppRenderOpen(); const i = document.getElementById('pp-e-stop'); if (i) i.focus(); }
+async function ppEditSave(id){
+  const stop = ptNum(document.getElementById('pp-e-stop').value), tp = ptNum(document.getElementById('pp-e-tp').value);
+  const r = await ptFetch(`/api/paper/trades/${id}/edit`, { stop, tp });
+  if (!r.ok) { const e = document.getElementById('pp-e-err'); if (e) { e.hidden = false; e.textContent = r.d.error || `HTTP ${r.status}`; } return; }
+  ppEditId = null; toast('Stop / target saved'); ppLoadOpen();
+}
+async function ppClose(id){
+  const t = ppOpenRows.find(x => x.id === id); if (!t) return;
+  if (!confirm(`Close the paper ${t.side === 'LONG' ? 'buy' : 'sell'} on ${ppCoin(t.symbol)} at the current price?`)) return;
+  const r = await ptFetch(`/api/paper/trades/${id}/close`, {});
+  if (r.ok) toast(`${ppCoin(t.symbol)} closed: ${ppR(r.d.trade.r_multiple)} (${ppUsd(r.d.trade.pnl_usd)})`);
+  else toast(r.d.error || `Close failed (HTTP ${r.status})`, 'err');
+  ppLoadAll();
+}
+async function ppCancel(id){
+  const t = ppOpenRows.find(x => x.id === id); if (!t) return;
+  if (!confirm(`Cancel the pending ${ppCoin(t.symbol)} limit order?`)) return;
+  const r = await ptFetch(`/api/paper/trades/${id}/cancel`, {});
+  toast(r.ok ? 'Order cancelled' : (r.d.error || `Cancel failed (HTTP ${r.status})`), r.ok ? 'ok' : 'err');
+  ppLoadAll();
+}
+
+// ── Results ──
+async function ppLoadStats(){
+  const r = await ptFetch('/api/paper/stats' + (ppRunQ() ? '?' + ppRunQ() : ''));
+  const box = document.getElementById('pp-stats');
+  if (!r.ok) { box.innerHTML = `<div class="pp-empty">Could not load results: ${esc(r.d.error || 'HTTP ' + r.status)}</div>`; return; }
+  const d = r.d;
+  ppRenderRuns(d);
+  const note = document.getElementById('pp-stats-note');
+  if (note) note.textContent = d.run === 'all' ? 'all runs' : `run ${d.run}${d.run === d.current_run ? ' (current)' : ''}`;
+  const csv = document.getElementById('pp-csv'); if (csv) csv.href = '/api/paper/export.csv' + (ppRunQ() ? '?' + ppRunQ() : '');
+  const eq0 = d.start_equity || 1000;
+  const openTile = `<div class="pp-tile"><i>Open P&amp;L</i><b class="${ppCls(d.open_r)}">${d.open && d.open.length ? ppR(d.open_r) : '—'}</b><small>${d.open && d.open.length ? `${ppUsd(d.open_pnl_usd)} · ${d.open.length} open` : 'no open trades'}${d.pending ? ` · ${d.pending} pending` : ''}</small></div>`;
+  if (!d.n) {
+    box.innerHTML = `<div class="pp-tiles"><div class="pp-tile"><i>Equity</i><b>$${fmt(eq0, 2)}</b><small>start $${fmt(eq0, 0)}</small></div>${openTile}</div>
+      <div class="pp-empty">No closed paper trades in this run yet. Results by system status appear here once trades close.</div>`;
+    return;
+  }
+  const tile = (k, v, sub, cls) => `<div class="pp-tile"><i>${k}</i><b class="${cls || ''}">${v}</b>${sub ? `<small>${sub}</small>` : ''}</div>`;
+  const tiles = [
+    tile('Equity', `$${fmt(d.equity, 2)}`, `start $${fmt(eq0, 0)} · ${fmtPct((d.equity - eq0) / eq0 * 100, 1)}`, ppCls(d.equity - eq0)),
+    tile('Total R', ppR(d.total_r), `${ppUsd(d.total_pnl)} after fees`, ppCls(d.total_r)),
+    tile('Win rate', `${fmt(d.win_rate, 0)}%`, `${d.wins} won · ${d.losses} lost`),
+    tile('Average R', ppR(d.avg_r), `win ${ppR(d.avg_win_r)} · loss ${ppR(d.avg_loss_r)}`, ppCls(d.avg_r)),
+    tile('Profit factor', d.profit_factor == null ? '—' : fmt(d.profit_factor, 2), d.profit_factor == null ? 'no losing trade yet' : 'gross won / gross lost'),
+    tile('Max drawdown', `$${fmt(d.max_drawdown_usd, 2)}`, `${fmt(d.max_drawdown_pct, 1)}% from peak`, d.max_drawdown_usd > 0 ? 'pp-neg' : ''),
+    tile('Avg MFE / MAE', `${ppR(d.avg_mfe_r)} / ${ppR(d.avg_mae_r)}`, 'best / worst move while open'),
+    openTile,
+  ].join('');
+  const amb = d.ambiguous ? `<div class="pt-muted" style="padding:0 14px">${d.ambiguous} trade${d.ambiguous > 1 ? 's' : ''} hit stop and target in the same minute (counted as stop).</div>` : '';
+  const grp = (g, order, label) => {
+    const keys = order || Object.keys(g || {});
+    const rows = keys.map(k => {
+      const x = (g || {})[k];
+      if (!x || !x.n) return `<tr class="pp-zero"><td>${esc(label(k))}</td><td class="num">0</td><td class="num">—</td><td class="num">—</td><td class="num">—</td></tr>`;
+      return `<tr><td>${esc(label(k))}${x.n < 20 ? '<span class="pp-small">small sample</span>' : ''}</td><td class="num">${x.n}</td><td class="num">${fmt(x.win_rate, 0)}%</td>
+        <td class="num ${ppCls(x.avg_r)}">${ppR(x.avg_r)}</td><td class="num ${ppCls(x.total_r)}">${ppR(x.total_r)}</td></tr>`;
+    }).join('');
+    return `<div class="pp-scroll"><table class="pp-tbl"><thead><tr><th></th><th class="num">n</th><th class="num">Win %</th><th class="num">Avg R</th><th class="num">Total R</th></tr></thead><tbody>${rows || '<tr><td colspan="5" class="pt-muted">—</td></tr>'}</tbody></table></div>`;
+  };
+  const stLabel = k => ({ ACTIVE: 'Active (signal)', ARMED: 'Armed', WAITING: 'Waiting', NO_TRADE: 'No trade', BLOCKED: 'Blocked', none: 'No reading' })[k] || k;
+  box.innerHTML = `<div class="pp-tiles">${tiles}</div>${amb}
+    <div class="pp-curve">${ppCurveSvg(d.curve, eq0)}</div>
+    <div class="pp-groups">
+      <div class="pp-key"><h4>By system status at entry <small>— did trades that agreed with the system do better?</small></h4>${grp(d.by_status, PP_STATUSES, stLabel)}</div>
+      <div class="pp-sub">
+        <div><h4>By coin</h4>${grp(d.by_symbol, null, k => k)}</div>
+        <div><h4>By side</h4>${grp(d.by_side, ['LONG', 'SHORT'], k => k === 'LONG' ? 'Buy (long)' : 'Sell (short)')}</div>
+        <div><h4>Risk rules at entry</h4>${grp(d.by_rules, ['followed', 'broken'], k => k === 'followed' ? 'Followed (no warning)' : 'Broken (any warning)')}</div>
+      </div>
+    </div>`;
+}
+function ppRenderRuns(d){
+  const sel = document.getElementById('pp-run'); if (!sel) return;
+  const cur = d.current_run, val = ppRun == null ? '' : String(ppRun);
+  sel.innerHTML = `<option value="">Run ${cur} (current)</option>` +
+    (d.runs || []).filter(r => r !== cur).slice().reverse().map(r => `<option value="${r}">Run ${r}</option>`).join('') +
+    '<option value="all">All runs</option>';
+  sel.value = val;
+}
+// Hand-rolled equity curve: one point per closed trade, dashed line at the start equity.
+function ppCurveSvg(curve, eq0){
+  if (!curve || curve.length < 2) return '';
+  const W = 600, H = 150, pl = 4, pr = 4, pt = 10, pb = 10;
+  const ys = curve.map(p => p[1]).concat([eq0]);
+  let lo = Math.min(...ys), hi = Math.max(...ys);
+  if (hi - lo < 1e-9) { lo -= 1; hi += 1; }
+  const pad = (hi - lo) * 0.08; lo -= pad; hi += pad;
+  const x = i => pl + i / (curve.length - 1) * (W - pl - pr), y = v => pt + (hi - v) / (hi - lo) * (H - pt - pb);
+  const pts = curve.map((p, i) => `${x(i).toFixed(1)},${y(p[1]).toFixed(1)}`).join(' ');
+  const last = curve[curve.length - 1][1], up = last >= eq0, col = up ? '#1f9d42' : '#d70015';
+  const area = `M${x(0).toFixed(1)},${y(eq0).toFixed(1)} L${pts.split(' ').join(' L')} L${x(curve.length - 1).toFixed(1)},${y(eq0).toFixed(1)} Z`;
+  const dots = curve.length <= 60 ? curve.slice(1).map((p, i) => `<circle cx="${x(i + 1).toFixed(1)}" cy="${y(p[1]).toFixed(1)}" r="2.4" fill="${p[1] >= curve[i][1] ? '#1f9d42' : '#d70015'}"/>`).join('') : '';
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Equity curve">
+      <path d="${area}" fill="${up ? 'rgba(52,199,89,.10)' : 'rgba(255,59,48,.08)'}"/>
+      <line x1="0" x2="${W}" y1="${y(eq0).toFixed(1)}" y2="${y(eq0).toFixed(1)}" stroke="var(--muted)" stroke-dasharray="4 4" stroke-width="1" vector-effect="non-scaling-stroke"/>
+      <polyline points="${pts}" fill="none" stroke="${col}" stroke-width="2" vector-effect="non-scaling-stroke"/>${dots}</svg>
+    <div class="pp-curve-cap"><span>Start $${fmt(eq0, 0)} · ${ppDate(curve[0][0])}</span><span>${curve.length - 1} closed · now $${fmt(last, 2)}</span></div>`;
+}
+
+// ── History ──
+async function ppLoadHist(){
+  const r = await ptFetch(`/api/paper/trades?status=closed,cancelled,expired&live=0&${ppRun == null ? 'run=current' : ppRunQ()}`);
+  const box = document.getElementById('pp-hist');
+  if (!r.ok) { box.innerHTML = `<div class="pp-empty">Could not load history: ${esc(r.d.error || 'HTTP ' + r.status)}</div>`; return; }
+  const all = r.d.trades || [];
+  const closed = all.filter(t => t.status === 'closed').sort((a, b) => (b.closed_ms || 0) - (a.closed_ms || 0));
+  const other = all.length - closed.length;
+  const note = document.getElementById('pp-hist-note');
+  if (note) note.textContent = `${closed.length} closed${other ? ` · ${other} cancelled / expired` : ''}`;
+  if (!closed.length) { box.innerHTML = '<div class="pp-empty">No closed paper trades in this run yet.</div>'; return; }
+  const P = mvFmtPrice, why = { tp: 'Target', sl: 'Stop', manual: 'Manual' };
+  box.innerHTML = `<div class="pp-scroll"><table class="pp-tbl pp-cards"><thead><tr><th>Closed (UTC)</th><th>Coin</th><th>Side</th><th class="num">Entry</th><th class="num">Exit</th><th>Reason</th><th class="num">R</th><th class="num">$</th><th>System at entry</th><th>Note</th></tr></thead><tbody>${
+    closed.map(t => `<tr>
+      <td data-l="Closed">${ppDate(t.closed_ms)}</td>
+      <td class="pp-coin" data-l="Coin"><b>${esc(ppCoin(t.symbol))}</b><small>${esc(t.market)}</small></td>
+      <td data-l="Side"><span class="pp-side ${t.side === 'LONG' ? 'long' : 'short'}">${t.side}</span></td>
+      <td class="num" data-l="Entry">${P(t.entry)}</td>
+      <td class="num" data-l="Exit">${P(t.exit_price)}</td>
+      <td data-l="Reason">${esc(why[t.exit_reason] || t.exit_reason || '—')}${t.ambiguous ? ' <span class="pp-flag" title="Stop and target were both hit in the same minute; the stop was counted">ambiguous</span>' : ''}</td>
+      <td class="num ${ppCls(t.r_multiple)}" data-l="R">${ppR(t.r_multiple)}</td>
+      <td class="num ${ppCls(t.pnl_usd)}" data-l="$">${ppUsd(t.pnl_usd)}</td>
+      <td data-l="System at entry">${ppStatusChip(t)}</td>
+      <td class="pp-note pp-wide" data-l="Note" title="${esc(t.note || '')}">${esc(t.note || '—')}</td></tr>`).join('')
+  }</tbody></table></div>`;
+}
+async function ppReset(){
+  if (!confirm('Start a new paper run? Your current results are kept under their run number; the new run starts at $1,000. Open trades keep being tracked.')) return;
+  const r = await ptFetch('/api/paper/reset', {});
+  if (!r.ok) { toast(r.d.error || 'Reset failed', 'err'); return; }
+  ppRun = null; toast(`Run ${r.d.run_id} started`); ppLoadAll();
+}
+
 // ── Click / keyboard: a row opens or closes its detail panel; Esc closes ──
 document.addEventListener('click', e => {
   if (!e.target.closest) return;
@@ -5113,6 +5437,10 @@ function refreshActivePage(force=false){
     }
     return;
   }
+  if (ppActive()) {
+    if (force || now - ppLoadedAt > REFRESH_STALE_MS) ppLoadAll();
+    return;
+  }
   if (force || now - _sigRefreshedAt > REFRESH_STALE_MS) {
     _sigRefreshedAt = now;
     loadLayer1(); loadLayer2(); loadLayer3();
@@ -5147,6 +5475,7 @@ function showPage(id, btn){
   document.getElementById('page-'+id).classList.add('active');
   btn.classList.add('active');
   if(id === 'movers') mvEnterView(); else mvStop();
+  if(id === 'paper') ppEnter(); else ppStop();
   if(id === 'market-signals')  { _sigRefreshedAt = Date.now(); loadLayer2(); loadLayer1(); loadLayer3(); renderMsChart(msCoin); liqRestoreValues(); liq24hRestore(msCoin); efRestore(msCoin); whaleRestoreWatchlist(msCoin); }
 }
 
