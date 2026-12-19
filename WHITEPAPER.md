@@ -129,7 +129,7 @@ One Python process does everything:
 │     │  ├─ record_l1      — every 6 hours                     │
 │     │  ├─ record_l2      — every 1 hour ──► evaluate + notify │
 │     │  ├─ record_l3      — cron, 00:00 UTC daily             │
-│     │  ├─ check_levels   — every 60 s (price alerts)     │
+│     │  ├─ check_levels   — every 60 s (price alerts)         │
 │     │  ├─ mover_detect   — every 15 min                      │
 │     │  ├─ mover_outcomes — every 30 min                      │
 │     │  ├─ pam_signals    — cron, 2 min after each 4H close   │
@@ -840,7 +840,7 @@ Caches are per-symbol dicts of `{"data": …, "ts": …}` checked against `time.
 | `record_l3` | Cron, 00:00 UTC | Per symbol: snapshot Layer 3 — one daily structural datapoint |
 | `mover_detect` | Every 15 min | Record new ≥ threshold 24h movers on spot + futures (§13B.2) |
 | `mover_outcomes` | Every 30 min | Fill due 1h/4h/24h/3d/7d outcomes, ≤ 100 per run (§13B.3) |
-| `check_levels` | Every 60 s | One batched price call for the union of level-alert and price-alert coins, then both features in turn: confirmed level approaches (§12) and price-target alerts (§13) |
+| `check_levels` | Every 60 s | Price alerts (§13): one batched price call per market in use (spot / futures), 1m windows for wick detection, then the check. Nothing active → no requests |
 | `pam_signals` | Cron, 00:02 / 04:02 / … UTC (2 min after each 4H close) | For the five coins: run PAM and send each new SIGNAL to Telegram once (§11.3) |
 | `pam_ltf` | Cron, minute 1 / 16 / 31 / 46 (1 min after each 15m close) | For the five coins: 15m confirmation of any side at a 4H entry area; send each new CONFIRMED entry once (§11.3) |
 | `sr_levels` | Cron, 00:03 / 04:03 / … UTC (3 min after each 4H close) | Recompute automatic S/R (in memory) for the five dashboard coins and every coin with an active price alert (§12) |
@@ -893,7 +893,7 @@ Client intervals mirror server TTLs so a poll generally lands on fresh data rath
 | `/api/movers/stats` | GET | Mover-event outcome stats per horizon and bucket (§13B.5) |
 | `/api/movers/events` | GET | Latest mover events with their outcomes; same filters + `limit` (≤ 200) |
 | `/api/movers/pam` | GET | PAM setup chips: `?market=spot\|futures&symbols=AAAUSDT,BBBUSDT` (≤ 50) → `{symbol: {status, daily_state, bull, bear, lead}}`. 400 on a bad market, no symbols or > 50 (§13A.5) |
-| `/api/movers/pam/<symbol>` | GET | Movers detail panel: `chart_data()` for 120 4H bars (hidden auto levels removed), the coin's `manual_levels` and a Mover Events `history` block; `?market=spot\|futures&change_pct=…` (§13A.5) |
+| `/api/movers/pam/<symbol>` | GET | Movers detail panel: `chart_data()` for 120 4H bars, the coin's `manual_levels` (its active alert targets) and a Mover Events `history` block; `?market=spot\|futures&change_pct=…` (§13A.5) |
 
 ### History, state and configuration
 | Route | Method | Description |
@@ -1281,7 +1281,7 @@ Symbols are de-duplicated (case-insensitive). A bad `market`, an empty `symbols`
 - **Header:** Daily and 4H state, the close time of the last closed 4H candle, a **Bull / Bear** toggle (starts on `lead`) and **Open on Binance**.
 - **Chart popup:** the ⤢ button on the chart (or a tap on the chart) opens the same chart larger in a popup — full screen on phones — with the Bull / Bear toggle, legend, both scenario cards and Open on Binance. ✕, Esc or a tap outside closes it, and the toggle stays in step with the panel.
 - **Chart:** a hand-drawn SVG (no chart library) of the last 120 4H candles: 4H / 1D demand (green) and supply (red) zones, swing labels HH / HL / LH / LL (1D bolder), BOS / CHoCH as a dotted line at the broken level from the broken swing to the break bar, and the selected side's entry / trigger (dashed blue), stop (red), target (green) or flip level (amber), with prices tagged on the right axis. A NO_TRADE side's trigger, stop and target are drawn at 40 % opacity and labelled "(fails)". Levels off the chart are shown as ▲ / ▼ tags; a stop more than a quarter of the candle range beyond the candles never stretches the axis and is always an edge tag. Labels that would overlap are skipped.
-- **Support and resistance on the chart:** each automatic level as a faint band (its touch range) with a line — solid when strong, dashed when weak — drawn behind the candles, green for support and red for resistance, tagged on the right axis with its score (e.g. "R 87"). Your saved levels are gray dash-dot lines tagged "your level". Hidden automatic levels are not drawn. The price range stretches to include the nearest level of each kind on each side. A tag that would sit on a scenario tag is skipped.
+- **Support and resistance on the chart:** each automatic level as a faint band (its touch range) with a line — solid when strong, dashed when weak — drawn behind the candles, green for support and red for resistance, tagged on the right axis with its score (e.g. "R 87"). Your price alerts are orange **🔔 Alert** lines (§13.7); any other level of yours is a gray dash-dot line tagged "your level". The price range stretches to include the nearest level of each kind on each side. A tag that would sit on a scenario tag is skipped.
 - **Nearest levels** under the chart: the 3 closest above and below price, with distance % and a tag ("R 87 · strong", "your level"). The legend adds Support, Resistance and Your level.
 - **Two scenario cards:** status chip and a one-line note; area (low–high and source), trigger or entry (marked **estimate** for WAITING), stop with %, target with source, and R with "passes" or the failed rule (e.g. "stop 6.1% (needs 2–5%)"). BLOCKED shows the flip level and its distance from price. ACTIVE adds the grade. NO_TRADE shows a **No trade** chip and a **Why:** line from `reason`, with the trade's numbers in secondary text; a WAITING side that would fail gets the same line, marked *estimate*. The panel opens on `lead`, or on a NO_TRADE side when there is no lead.
 - **History strip** from Mover Events (§13B): earlier moves in the same direction, market and size bucket (25–40 %, 40–60 %, 60 %+), e.g. *"After +25–40% days (futures, n = 312): 24h later price was lower 58% of the time, median −4.1%"*, with 4h and 3d in small text and **small sample** under 10 events. Moves under 25 % have no bucket: Mover Events only records moves of 25 % or more.
