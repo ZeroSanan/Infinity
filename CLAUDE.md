@@ -8,8 +8,8 @@ whitepaper and the code disagree, the code is right.
 
 - `web/app.py`: every fetcher, route and scheduler job.
 - `web/templates/index.html`: the whole UI (inline CSS/JS, no build step).
-- `core/`: storage (`db.py`) and the logic modules (signal evaluator, level and
-  price alerts, Mover Events, Price Action Model, Telegram).
+- `core/`: storage (`db.py`) and the logic modules (signal evaluator, price
+  alerts, Mover Events, Price Action Model, Telegram).
 
 ## Conventions
 
@@ -25,5 +25,5 @@ whitepaper and the code disagree, the code is right.
 ## Tests
 
 `python3 -m pytest tests -q` runs the pytest suites. The older suites are
-scripts: `python3 tests/test_level_watcher.py`, `test_price_alerts.py`,
+scripts: `python3 tests/test_price_alerts.py`,
 `test_movers.py`, `test_mover_events.py`. Binance is always mocked.

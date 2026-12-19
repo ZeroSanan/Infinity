@@ -25,7 +25,7 @@ Three tabs, in one self-contained page (`web/templates/index.html`, no build ste
 - **Price Action:** a rule-based read of Daily and 4H structure (trend, swings, supply/demand zones) and the latest buy/sell setup, with the gates it passed or failed. New signals go to Telegram.
 - **Master Summary Bar:** the three layers in one read.
 - **Tiered Signal System:** six criteria scored for LONG and SHORT (`NONE` / `DEVELOPING` / `STRONG`), with Telegram alerts.
-- **Level Alerts** and **Price Alerts:** Telegram alerts when price approaches your saved levels or targets.
+- **Price Alerts:** pick a price on any coin's Movers chart (spot or futures, tokenized stocks and gold too); Telegram tells you when price reaches it. Active alert prices double as your S/R levels for the Price Action Model.
   **Automatic levels:** support and resistance found from each coin's price history,
   refreshed every 4H; strong ones can be watched too. Pin one as your own, or hide it.
 - Chart, signal history, and **AI Market Analysis** (an on-demand narrative from Claude).
@@ -71,7 +71,6 @@ core/
   db.py                  # SQLite (WAL) storage
   signal_evaluator.py    # Tiered Signal System
   signal_recorder.py     # layer snapshots for signal history
-  level_watcher.py       # Level Alerts
   price_alerts.py        # Price Alerts
   mover_events.py        # Mover Events recorder
   paper.py               # paper trading engine (sizing, fills, stats)
@@ -120,7 +119,6 @@ and automatic support and resistance 3 minutes after it.
 
 ```bash
 python3 -m pytest tests -q          # Price Action Model, automatic S/R, /api/pam, /api/sr, /api/movers/pam, Layer 3 vote, PAM alerts, paper trading
-python3 tests/test_level_watcher.py
 python3 tests/test_price_alerts.py
 python3 tests/test_movers.py
 python3 tests/test_mover_events.py

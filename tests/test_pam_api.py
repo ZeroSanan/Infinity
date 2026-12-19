@@ -21,7 +21,6 @@ if not getattr(_db, "_TEST_DIR", None):
     _db.DATA_DIR = _db._TEST_DIR
     _db.DB_PATH = os.path.join(_db._TEST_DIR, "infinity.db")
 
-from core import level_watcher  # noqa: E402
 from web import app as webapp  # noqa: E402
 from tests.test_pam import synth  # noqa: E402
 
@@ -137,6 +136,14 @@ def test_cache_is_per_symbol(binance):
     assert [c[1]["symbol"] for c in binance["calls"]] == ["ETHUSDT", "SOLUSDT"]
 
 
+def _set_alert_levels(coin, prices):
+    """Your levels = active price-alert targets (set from the Movers chart)."""
+    with _db._conn() as c:
+        c.execute("DELETE FROM price_alerts WHERE coin=?", (coin,))
+    for p in prices:
+        _db.price_alerts_insert(coin, p, 0.1)
+
+
 def test_saved_levels_passed_to_detect(binance, monkeypatch):
     seen = []
     from core.price_action import detect as real_detect
@@ -146,18 +153,18 @@ def test_saved_levels_passed_to_detect(binance, monkeypatch):
         return real_detect(df, cfg, levels)
 
     monkeypatch.setattr("core.price_action.detect", spy)
-    level_watcher.set_coin("BTC", [60000, 72000.5])
+    _set_alert_levels("BTC", [60000, 72000.5])
     try:
         d = webapp._get_pam_data("BTCUSDT")
         assert d["levels"] == [60000.0, 72000.5]
         assert seen[-1] == [60000.0, 72000.5]
         # A level change re-runs detect() on the cached candles without refetching.
-        level_watcher.set_coin("BTC", [65000])
+        _set_alert_levels("BTC", [65000])
         d = webapp._get_pam_data("BTCUSDT")
         assert d["levels"] == [65000.0] and seen[-1] == [65000.0]
         assert len(binance["calls"]) == 1
     finally:
-        level_watcher.set_coin("BTC", [])
+        _set_alert_levels("BTC", [])
 
 
 def test_no_levels_for_unwatched_coin(binance):
@@ -467,12 +474,12 @@ def test_movers_pam_passes_saved_levels_only_when_watched(bmock, monkeypatch):
     real = price_action.scenarios
     monkeypatch.setattr(price_action, "scenarios",
                         lambda df, cfg=None, levels=(), setups=None: seen.setdefault("x", []).append(list(levels)) or real(df, cfg, levels, setups))
-    level_watcher.set_coin("AAA", [1.5, 2.5])
+    _set_alert_levels("AAA", [1.5, 2.5])
     try:
         webapp._pam_compact("AAAUSDT")
         webapp._pam_compact("ZZZUSDT")
     finally:
-        level_watcher.set_coin("AAA", [])
+        _set_alert_levels("AAA", [])
     assert seen["x"] == [[1.5, 2.5], []]
 
 

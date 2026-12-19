@@ -30,7 +30,6 @@ from core.signal_evaluator import (
     save_config as save_signal_config, DATA_DIR as SIGNAL_DATA_DIR,
 )
 from core import db as _db
-from core import level_watcher
 from core import price_alerts
 from core import mover_events
 from core.telegram_notifier import send_telegram_message, is_configured as telegram_configured
@@ -734,6 +733,52 @@ def _get_movers_data(market: str, limit: int = _MOVERS_DEFAULT_LIMIT,
     }
 
 
+@app.route("/api/movers/quotes")
+def api_movers_quotes():
+    """GET /api/movers/quotes?market=spot|futures[&symbols=BTCUSDT,XAUTUSDT]
+
+    For the Movers "Alerts & watchlist" card: any USDT pair, not only the top
+    gainers / losers. Served from the cached 24hr ticker (no extra weight).
+    Without `symbols`: {"bases": [...]} every trading USDT base, for the coin search.
+    With `symbols`: {"quotes": {SYMBOL: {base, last_price, change_pct, quote_volume}}};
+    unknown symbols are simply missing. Degrades to an error payload (HTTP 200)."""
+    market = (request.args.get("market") or "spot").lower()
+    if market not in _MOVERS_URLS:
+        return jsonify({"status": "error", "message": "market must be 'spot' or 'futures'"}), 400
+    try:
+        rows, ts = _movers_fetch_tickers(market)
+    except Exception as exc:
+        return jsonify({"status": "error", "message": f"Binance ticker unavailable: {exc}"})
+    live = {}
+    for t in rows:
+        sym = str(t.get("symbol", ""))
+        if not sym.endswith("USDT") or len(sym) <= 4:
+            continue
+        try:
+            last, count = float(t["lastPrice"]), int(t.get("count", 1))
+        except (KeyError, TypeError, ValueError):
+            continue
+        if last <= 0 or (market == "spot" and count <= 0):
+            continue
+        live[sym] = t
+    raw = (request.args.get("symbols") or "").strip()
+    if not raw:
+        return jsonify({"status": "ok", "market": market, "bases": sorted(s[:-4] for s in live)})
+    out = {}
+    for sym in [x.strip().upper() for x in raw.split(",") if x.strip()][:50]:
+        t = live.get(sym)
+        if not t:
+            continue
+        try:
+            out[sym] = {"base": sym[:-4], "last_price": float(t["lastPrice"]),
+                        "change_pct": round(float(t["priceChangePercent"]), 2),
+                        "quote_volume": float(t.get("quoteVolume") or 0),
+                        "name": mover_events.STOCK_NAMES.get(sym[:-4])}
+        except (KeyError, TypeError, ValueError):
+            continue
+    return jsonify({"status": "ok", "market": market, "quotes": out, "fetched_at": ts})
+
+
 @app.route("/api/movers")
 def api_movers():
     def _num(name, default, cast):
@@ -1161,26 +1206,39 @@ def _pam_klines(symbol: str, market: str = "spot", interval: str = "4h"):
     return df
 
 
-# Automatic S/R levels of dashboard coins that are not in Level Alerts (those
-# are stored in the Level Alerts file instead). coin -> {"updated", "levels"}.
+# Automatic S/R levels (sr_levels) of the dashboard coins and of every coin with
+# an active price alert, refreshed after each 4H close. coin -> {"updated", "levels"}.
 _sr_mem: dict = {}
+_LEVEL_MATCH_PCT = 0.5     # an automatic level within 0.5 % of one of your levels is dropped
+
+
+def _alert_levels(coin: str) -> list:
+    """Your levels for a coin: the targets of its active price alerts (any market),
+    set from the Movers chart. They are what PAM and the charts call "your level"."""
+    try:
+        return _db.price_alerts_active_targets(coin)
+    except Exception as exc:
+        print(f"⚠️  Alerts: could not read levels for {coin}: {exc}")
+        return []
+
+
+def _merge_levels(manual, auto_levels) -> list:
+    """Your levels plus strong automatic levels, deduped at 0.5 % (yours win). Ascending."""
+    out = [float(v) for v in manual or [] if v and float(v) > 0]
+    for l in auto_levels or []:
+        p = l.get("price")
+        if p and p > 0 and l.get("strong") and \
+                not any(abs(p - v) / v * 100 <= _LEVEL_MATCH_PCT for v in out):
+            out.append(float(p))
+    return sorted(out)
 
 
 def _pam_levels(symbol: str) -> tuple:
-    """Levels PAM uses for a coin: its manual Level Alert levels plus its strong,
-    not-hidden automatic levels, deduped at 0.5 % (a manual level wins).
-    Auto levels come from the Level Alerts file, or from _sr_mem for a
-    dashboard coin that is not watched; empty for any other coin."""
+    """Levels PAM uses for a coin: your alert levels plus its strong automatic
+    levels (from _sr_mem; none for a coin the refresh job has not covered)."""
     coin = symbol[:-4]
-    try:
-        merged = level_watcher.coin_pam_levels(coin)
-        if merged is None:
-            mem = _sr_mem.get(coin)
-            merged = level_watcher.merged_levels((), mem["levels"] if mem else ())
-        return tuple(merged)
-    except Exception as exc:
-        print(f"⚠️  PAM: could not read levels for {coin}: {exc}")
-        return ()
+    mem = _sr_mem.get(coin)
+    return tuple(_merge_levels(_alert_levels(coin), mem["levels"] if mem else ()))
 
 
 def _pam_frame(sym: str, market: str) -> dict:
@@ -1275,11 +1333,8 @@ def _pam_compact(symbol: str, market: str = "spot") -> dict:
 
 
 def _pam_manual_levels(symbol: str) -> list:
-    """The coin's manual Level Alert levels only (charts label them "your level")."""
-    try:
-        return sorted(float(v) for v in level_watcher.get_coin(symbol[:-4])["levels"])
-    except Exception:
-        return []
+    """Your levels for a coin (active alert targets); charts label them "your level"."""
+    return _alert_levels(symbol[:-4])
 
 
 def _pam_chart(symbol: str, market: str = "spot") -> dict:
@@ -1416,13 +1471,6 @@ def api_movers_pam_detail(symbol):
     # without changing the merged levels the cache is keyed on.
     sym = _pam_symbol(symbol)
     data["manual_levels"] = _pam_manual_levels(sym) if sym else []
-    # Levels you hid in Level Alerts are hidden here too (copy: the chart is cached).
-    if sym and data.get("status") == "ok":
-        hidden = (level_watcher.get_coin(sym[:-4])["auto"] or {}).get("hidden") or []
-        if hidden:
-            data["chart"] = {**data["chart"], "sr_levels": [
-                l for l in data["chart"].get("sr_levels") or []
-                if not level_watcher.is_hidden(float(l["price"]), hidden)]}
     history = None
     raw = request.args.get("change_pct")
     if raw not in (None, "") and market in _PAM_MARKETS:
@@ -1442,8 +1490,7 @@ def api_movers_pam_detail(symbol):
 
 def _sr_refresh_coin(coin: str) -> dict:
     """Compute sr_levels() for one coin from the cached closed spot 4H candles
-    and store it: in the Level Alerts file (sticky prices) when the coin is
-    watched there, else in _sr_mem. Raises on a fetch error."""
+    and keep it in _sr_mem. Raises on a fetch error."""
     coin = (coin or "").strip().upper()
     sym = coin + "USDT"
     e = _pam_frame(sym, "spot")
@@ -1452,36 +1499,20 @@ def _sr_refresh_coin(coin: str) -> dict:
     from core import price_action as pam
     levels = _pam_jsonable(pam.sr_levels(e["df"]))
     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    if level_watcher.update_auto(coin, levels, now) is None:
-        _sr_mem[coin] = {"updated": now, "levels": levels}
-    else:
-        _sr_mem.pop(coin, None)
+    _sr_mem[coin] = {"updated": now, "levels": levels}
     return {"coin": coin, "status": "ok", "levels": len(levels),
             "strong": sum(1 for l in levels if l.get("strong"))}
 
 
-def _sr_seed(coin: str) -> None:
-    """Fill a coin's empty auto block right away (when it is added or auto is
-    switched on) instead of waiting for the next 4H refresh. Never raises."""
-    coin = (coin or "").strip().upper()
-    try:
-        mem = _sr_mem.get(coin)
-        if mem:
-            level_watcher.update_auto(coin, mem["levels"], mem["updated"])
-            _sr_mem.pop(coin, None)
-        else:
-            r = _sr_refresh_coin(coin)
-            if r["status"] != "ok":
-                print(f"⚠️  Auto levels {coin}: {r['status']} ({r.get('candles')} candles)")
-    except Exception as exc:
-        print(f"⚠️  Auto levels {coin}: {exc}")
-
-
 def _sr_refresh_job() -> None:
     """Every 4H close + 3 min (and once after start-up): refresh the automatic
-    levels of the five dashboard coins and every Level Alerts coin. Each coin is
-    isolated; a coin with no spot pair or too little history is logged and skipped."""
-    coins = sorted({s[:-4] for s in _SIGNAL_HISTORY_SYMBOLS} | set(level_watcher.watched_coins()))
+    levels of the five dashboard coins and every coin with an active price alert.
+    Each coin is isolated; a coin with no spot pair or too little history is skipped."""
+    try:
+        alert_coins = {c for c, _ in _db.price_alerts_active_keys()}
+    except Exception:
+        alert_coins = set()
+    coins = sorted({s[:-4] for s in _SIGNAL_HISTORY_SYMBOLS} | alert_coins)
     done = []
     for coin in coins:
         try:
@@ -2808,14 +2839,10 @@ def api_signal_config_save():
 
 
 
-# ── Resistance / Support Level Alerts ─────────────────────────────────────────
-# Independent of the Layer 1/2/3 framework: it only borrows the price reader
-# below. Watched coins come from data/resistance_levels.json, NOT from the
-# five-coin _SIGNAL_HISTORY_SYMBOLS set, so this list can grow on its own.
-
-# The watcher confirms over two consecutive checks, so the interval is also
-# half its warning latency: 60s here means an approach is reported ~2 min after
-# it starts, against 15-30 min at the previous 15-minute cadence.
+# ── Price alert prices ───────────────────────────────────────────────────────
+# Price alerts are checked every 60 s from one batched ticker call per market.
+# (The Resistance / Support Level Alerts that also used this tick were removed
+# on 2026-12-19: alerts are now set by hand from the Movers chart.)
 LEVEL_CHECK_INTERVAL_SECONDS = 60
 
 
@@ -2876,6 +2903,19 @@ def _ticker_prices(symbols: list) -> dict:
     return out
 
 
+def _futures_prices(symbols: list) -> dict:
+    """USD-M futures last prices for many symbols in one request
+    (/fapi/v1/ticker/price without a symbol returns every pair, weight 2)."""
+    want = {s.upper() for s in symbols}
+    if not want:
+        return {}
+    import requests
+    resp = requests.get(f"{_BINANCE_FAPI}/fapi/v1/ticker/price", timeout=10)
+    resp.raise_for_status()
+    return {r["symbol"]: float(r["price"]) for r in resp.json()
+            if r.get("symbol") in want and r.get("price") is not None}
+
+
 def _recent_window(symbol: str) -> Optional[tuple]:
     """(low, high) covering the last couple of 1m candles.
 
@@ -2885,10 +2925,11 @@ def _recent_window(symbol: str) -> Optional[tuple]:
     a tick lands just after a minute boundary.
     """
     import requests
-    resp = requests.get(
-        f"{_BINANCE_SPOT}/api/v3/klines",
-        params={"symbol": symbol.upper(), "interval": "1m", "limit": 2}, timeout=8,
-    )
+    symbol = symbol.upper()
+    url = f"{_BINANCE_SPOT}/api/v3/klines"
+    if symbol.startswith("F:"):                       # futures key (price_alerts.price_key)
+        symbol, url = symbol[2:], f"{_BINANCE_FAPI}/fapi/v1/klines"
+    resp = requests.get(url, params={"symbol": symbol, "interval": "1m", "limit": 2}, timeout=8)
     resp.raise_for_status()
     rows = resp.json()
     if not isinstance(rows, list) or not rows:
@@ -2898,120 +2939,20 @@ def _recent_window(symbol: str) -> Optional[tuple]:
     return (min(lows), max(highs))
 
 
-@app.route("/api/levels", methods=["GET"])
-def api_levels_all():
-    """GET /api/levels — every watched coin with its settings and level count."""
-    return jsonify(level_watcher.get_all())
-
-
-@app.route("/api/levels/test-telegram", methods=["POST"])
-def api_levels_test_telegram():
-    """POST /api/levels/test-telegram — verify bot token / chat id setup."""
+@app.route("/api/telegram/test", methods=["POST"])
+def api_telegram_test():
+    """POST /api/telegram/test — verify bot token / chat id setup."""
     if not telegram_configured():
         return jsonify({
             "ok": False,
             "error": "TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID is not set in .env",
         }), 400
-
-    sent = send_telegram_message(
-        "✅ Infinity test message — level alerts are wired up correctly."
-    )
-    if not sent:
+    if not send_telegram_message("✅ Infinity test message — price alerts are wired up correctly."):
         return jsonify({
             "ok": False,
             "error": "Telegram rejected the message — check the token and chat id",
         }), 502
     return jsonify({"ok": True, "message": "Test message sent"})
-
-
-@app.route("/api/levels/<coin>", methods=["GET"])
-def api_levels_get(coin):
-    """GET /api/levels/<coin> — saved levels + alert_pct, defaults if unset, plus
-    `auto` (automatic levels; for an unwatched dashboard coin, the in-memory
-    ones with enabled false)."""
-    d = level_watcher.get_coin(coin)
-    if d["auto"] is None:
-        mem = _sr_mem.get(d["coin"]) or {}
-        d["auto"] = level_watcher.auto_view({"levels": [], "auto": {
-            "enabled": False, "updated": mem.get("updated"),
-            "levels": mem.get("levels") or [], "hidden": []}})
-    return jsonify(d)
-
-
-@app.route("/api/levels/<coin>", methods=["POST"])
-def api_levels_save(coin):
-    """POST /api/levels/<coin> — body: {"levels": [...], "alert_pct": 3.0}"""
-    payload = request.get_json(silent=True) or {}
-    try:
-        saved = level_watcher.set_coin(
-            coin, payload.get("levels"), payload.get("alert_pct"))
-        if not (level_watcher.get_coin(coin)["auto"] or {}).get("updated"):
-            threading.Thread(target=_sr_seed, args=(coin,), daemon=True).start()
-    except ValueError as exc:
-        return jsonify({"ok": False, "error": str(exc)}), 400
-    except OSError as exc:
-        return jsonify({"ok": False, "error": f"could not save levels: {exc}"}), 500
-    return jsonify({"ok": True, **saved})
-
-
-@app.route("/api/levels/<coin>", methods=["DELETE"])
-def api_levels_delete(coin):
-    """DELETE /api/levels/<coin> — stop watching a coin entirely."""
-    try:
-        removed = level_watcher.delete_coin(coin)
-    except OSError as exc:
-        return jsonify({"ok": False, "error": f"could not save levels: {exc}"}), 500
-    if not removed:
-        return jsonify({"ok": False, "error": f"{coin.upper()} is not being watched"}), 404
-    return jsonify({"ok": True, "coin": coin.upper()})
-
-
-def _auto_route(fn):
-    """Shared error mapping for the /auto routes."""
-    try:
-        return jsonify({"ok": True, **fn()})
-    except (KeyError, LookupError) as exc:
-        return jsonify({"ok": False, "error": str(exc).strip("'\"")}), 404
-    except ValueError as exc:
-        return jsonify({"ok": False, "error": str(exc)}), 400
-    except OSError as exc:
-        return jsonify({"ok": False, "error": f"could not save levels: {exc}"}), 500
-
-
-@app.route("/api/levels/<coin>/auto", methods=["POST"])
-def api_levels_auto(coin):
-    """POST /api/levels/<coin>/auto — body {"enabled": bool}: watch the coin's
-    strong automatic levels or not. Adds the coin (no manual levels) if needed."""
-    payload = request.get_json(silent=True) or {}
-    enabled = payload.get("enabled")
-    if not isinstance(enabled, bool):
-        return jsonify({"ok": False, "error": "enabled must be true or false"}), 400
-
-    def run():
-        auto = level_watcher.set_auto_enabled(coin, enabled)
-        if not auto["updated"]:
-            _sr_seed(coin)
-            auto = level_watcher.get_coin(coin)["auto"]
-        return {"coin": coin.upper(), "auto": auto}
-    return _auto_route(run)
-
-
-@app.route("/api/levels/<coin>/auto/<action>", methods=["POST"])
-def api_levels_auto_action(coin, action):
-    """POST /api/levels/<coin>/auto/pin|hide|unhide — body {"price": x}.
-    pin copies the automatic level into the manual levels; hide stops it being
-    watched or used by PAM (also for later refreshes, within 0.5 %); unhide
-    undoes that."""
-    fns = {"pin": level_watcher.pin_auto, "hide": level_watcher.hide_auto,
-           "unhide": level_watcher.unhide_auto}
-    if action not in fns:
-        return jsonify({"ok": False, "error": "unknown action"}), 404
-    price = (request.get_json(silent=True) or {}).get("price")
-
-    def run():
-        out = fns[action](coin, price)
-        return out if "auto" in out else {"coin": coin.upper(), "auto": out}
-    return _auto_route(run)
 
 
 def _make_window_cache():
@@ -3037,60 +2978,32 @@ def _make_window_cache():
     return get
 
 
-def _run_level_alerts(prices: dict, window_get) -> None:
-    """Resistance/support level watcher. Behaviour unchanged — it still gets a
-    lazy window_fn, now backed by the shared per-tick cache."""
-    for coin in level_watcher.watched_coins():
+def _alert_prices(keys: list) -> dict:
+    """{price_key: price} for (coin, market) pairs: one batched call per market."""
+    spot = sorted({price_alerts.symbol_for(c) for c, m in keys if m != "futures"})
+    fut  = sorted({price_alerts.symbol_for(c) for c, m in keys if m == "futures"})
+    prices = _ticker_prices(spot) if spot else {}
+    if fut:
         try:
-            result = level_watcher.check_levels(
-                coin,
-                lambda sym: prices.get(sym.upper()),
-                window_fn=window_get,
-            )
-            for alert in result.get("alerts", []):
-                event = alert.get("event", "approach")
-                print(f"🔔 Level alert ({event}): {coin} {alert['gap_pct']}% from "
-                      f"{alert['level']} ({alert['direction']})")
+            prices.update({"F:" + k: v for k, v in _futures_prices(fut).items()})
         except Exception as exc:
-            print(f"⚠️  Level watcher: check failed for {coin}: {exc}")
-
-
-def _run_price_alerts(prices: dict, window_get, pa_coins: list) -> None:
-    """Price alerts. Windows are fetched only for coins that actually have an
-    active alert, since wick detection is the only thing that needs them."""
-    windows = {price_alerts.symbol_for(c): window_get(price_alerts.symbol_for(c))
-               for c in pa_coins}
-    price_alerts.check_price_alerts(prices, windows)
+            print(f"⚠️  Alerts: futures price fetch failed: {exc}")
+    return prices
 
 
 def _check_levels_job():
-    """Every LEVEL_CHECK_INTERVAL_SECONDS: run both alert features.
-
-    ONE batched spot-ticker call covers the union of coins watched by the level
-    watcher and by price alerts, so every price in the tick is sampled from the
-    same source at the same instant and neither feature adds a second request.
-
-    The two features are run in separate try/except blocks: a failure in price
-    alerts cannot stop level alerts, or vice versa. Each also isolates errors
-    per coin / per alert internally.
-    """
-    level_coins = level_watcher.watched_coins()
-    pa_coins    = _db.price_alerts_active_coins()
-    if not level_coins and not pa_coins:
+    """Every LEVEL_CHECK_INTERVAL_SECONDS: check the active price alerts.
+    One batched ticker call per market; 1m windows (wick detection) only for
+    coins with an active alert. Each alert is isolated inside the checker."""
+    keys = _db.price_alerts_active_keys()
+    if not keys:
         return
-
-    symbols = sorted({level_watcher.symbol_for(c) for c in level_coins} |
-                     {price_alerts.symbol_for(c) for c in pa_coins})
-    prices = _ticker_prices(symbols)
-    window_get = _make_window_cache()
-
     try:
-        _run_level_alerts(prices, window_get)
-    except Exception as exc:
-        print(f"⚠️  Level watcher: job failed: {exc}")
-
-    try:
-        _run_price_alerts(prices, window_get, pa_coins)
+        prices = _alert_prices(keys)
+        window_get = _make_window_cache()
+        windows = {price_alerts.price_key(c, m): window_get(price_alerts.price_key(c, m))
+                   for c, m in keys}
+        price_alerts.check_price_alerts(prices, windows)
     except Exception as exc:
         print(f"⚠️  Price alerts: job failed: {exc}")
 
@@ -3101,8 +3014,8 @@ def _check_levels_job():
 # in SQLite rather than a JSON file. See core/price_alerts.py.
 
 
-def _verify_spot_symbol(coin: str) -> tuple:
-    """Confirm COINUSDT trades on Binance spot, and return its live price.
+def _verify_symbol(coin: str, market: str = "spot") -> tuple:
+    """Confirm COINUSDT trades on Binance spot (or USD-M futures), and return its live price.
 
     Returns (price, error, warning). `error` means reject the request;
     `warning` means the symbol could not be checked (the network, not the
@@ -3110,17 +3023,16 @@ def _verify_spot_symbol(coin: str) -> tuple:
     """
     import requests
     symbol = price_alerts.symbol_for(coin)
+    url = (f"{_BINANCE_FAPI}/fapi/v1/ticker/price" if market == "futures"
+           else f"{_BINANCE_SPOT}/api/v3/ticker/price")
     try:
-        resp = requests.get(
-            f"{_BINANCE_SPOT}/api/v3/ticker/price",
-            params={"symbol": symbol}, timeout=8,
-        )
+        resp = requests.get(url, params={"symbol": symbol}, timeout=8)
     except Exception as exc:
         return None, None, f"could not verify {symbol} on Binance ({exc.__class__.__name__}) — alert created unverified"
 
     if resp.status_code == 400:
         # Binance answers an unknown symbol with 400 / code -1121.
-        return None, f"{symbol} is not a Binance spot symbol", None
+        return None, f"{symbol} is not a Binance {market} symbol", None
     if not resp.ok:
         return None, None, f"could not verify {symbol} on Binance (HTTP {resp.status_code}) — alert created unverified"
 
@@ -3163,7 +3075,10 @@ def api_price_alerts_create():
     except ValueError as exc:
         return jsonify({"ok": False, "error": str(exc)}), 400
 
-    price, error, warning = _verify_spot_symbol(clean["coin"])
+    market = str(payload.get("market") or "spot").lower()
+    if market not in price_alerts.MARKETS:
+        return jsonify({"ok": False, "error": "market must be 'spot' or 'futures'"}), 400
+    price, error, warning = _verify_symbol(clean["coin"], market)
     if error:
         return jsonify({"ok": False, "error": error}), 400
 
@@ -3171,7 +3086,7 @@ def api_price_alerts_create():
         row = _db.price_alerts_insert(
             clean["coin"], clean["target_price"], clean["alert_pct"],
             clean.get("note"), clean.get("notify_on_touch", False),
-            clean.get("expires_at"))
+            clean.get("expires_at"), market)
     except Exception as exc:
         return jsonify({"ok": False, "error": f"could not save alert: {exc}"}), 500
 

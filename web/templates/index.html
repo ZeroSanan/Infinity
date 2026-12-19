@@ -1375,77 +1375,6 @@
   .ms-signal-cfg-toggle { display:flex; align-items:center; gap:6px; cursor:pointer; }
   .ms-signal-cfg-toggle input[type=checkbox] { width:14px; height:14px; accent-color:var(--blue); cursor:pointer; }
 
-  /* Resistance / Support Level Alerts */
-  .ms-lvl-form { display:flex; flex-wrap:wrap; gap:10px; padding:12px 14px; }
-  .ms-lvl-field { display:flex; flex-direction:column; gap:4px; }
-  .ms-lvl-field.grow { flex:1 1 100%; }
-  .ms-lvl-lbl { font-size:10.5px; font-weight:600; letter-spacing:.4px; color:var(--muted); text-transform:uppercase; }
-  .ms-lvl-input, .ms-lvl-area { border:1px solid var(--border2); border-radius:5px; background:var(--surface); color:var(--text); font-size:12px; padding:6px 8px; font-family:inherit; }
-  .ms-lvl-input { width:110px; }
-  .ms-lvl-input.narrow { width:80px; text-align:right; }
-  .ms-lvl-area { width:100%; min-height:88px; resize:vertical; font-variant-numeric:tabular-nums; }
-  .ms-lvl-hint { font-size:10.5px; color:var(--muted); }
-  .ms-lvl-actions { display:flex; align-items:center; gap:8px; flex-wrap:wrap; padding:0 14px 12px; }
-  .ms-lvl-list { border-top:1px solid var(--border); }
-  .ms-lvl-row { display:flex; align-items:center; gap:10px; padding:8px 14px; border-bottom:1px solid var(--border); font-size:12px; }
-  .ms-lvl-row:last-child { border-bottom:none; }
-  .ms-lvl-coin { font-weight:700; min-width:60px; }
-  .ms-lvl-meta { color:var(--text2); flex:1; }
-  .ms-lvl-del { background:none; border:none; color:var(--red); cursor:pointer; font-size:12px; padding:2px 6px; border-radius:4px; }
-  .ms-lvl-del:hover { background:var(--surface2); }
-  .ms-lvl-empty { padding:10px 14px; font-size:12px; color:var(--muted); }
-  /* per-coin manual + automatic levels */
-  .ms-lvl-coinbox { border-bottom:1px solid var(--border); }
-  .ms-lvl-coinbox .ms-lvl-row { border-bottom:none; }
-  .ms-lvl-sub { padding:0 14px 12px; font-size:12px; color:var(--text2); }
-  .ms-lvl-manual { display:flex; flex-wrap:wrap; align-items:center; gap:5px; margin-bottom:8px; }
-  .ms-lvl-chip { padding:1px 7px; border-radius:5px; background:var(--surface2); border:1px solid var(--border); font-variant-numeric:tabular-nums; }
-  .ms-lvl-sublbl { font-size:10px; font-weight:700; letter-spacing:.4px; color:var(--muted); text-transform:uppercase; margin-right:4px; }
-  .ms-lvl-autohdr { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; margin-bottom:4px; }
-  .ms-lvl-switch { display:inline-flex; align-items:center; gap:6px; cursor:pointer; font-weight:600; color:var(--text); }
-  .ms-lvl-switch input { width:16px; height:16px; accent-color:var(--blue); cursor:pointer; }
-  .ms-lvl-autonote { color:var(--muted); font-size:11px; }
-  .ms-lvl-arow { display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; padding:6px 0; border-top:1px dashed var(--border); }
-  .ms-lvl-aprice { font-weight:700; color:var(--text); font-variant-numeric:tabular-nums; min-width:88px; }
-  .ms-lvl-role { font-size:11px; font-weight:600; min-width:72px; }
-  .ms-lvl-role.sup { color:#1d8a3b; } .ms-lvl-role.res { color:#c41f1f; }
-  .ms-lvl-score { padding:1px 7px; border-radius:6px; font-size:11px; font-weight:700; background:rgba(142,142,147,.14); color:var(--muted); font-variant-numeric:tabular-nums; }
-  .ms-lvl-score.strong { background:var(--green-bg); color:#1d8a3b; border:1px solid rgba(52,199,89,.35); }
-  .ms-lvl-touch, .ms-lvl-last { font-size:11px; color:var(--text2); font-variant-numeric:tabular-nums; }
-  .ms-lvl-state { font-size:10.5px; color:var(--muted); }
-  .ms-lvl-state.on { color:var(--blue); font-weight:600; }
-  .ms-lvl-abtns { margin-left:auto; display:flex; gap:6px; }
-  .ms-lvl-abtn { padding:3px 9px; border-radius:6px; border:1px solid var(--border2); background:var(--surface); color:var(--blue); font-size:11px; font-weight:600; cursor:pointer; }
-  .ms-lvl-abtn.quiet { color:var(--text2); }
-  .ms-lvl-hidden { margin-top:4px; }
-  .ms-lvl-hidden summary { cursor:pointer; font-size:11px; color:var(--muted); padding:4px 0; }
-  .ms-lvl-auto.off .ms-lvl-arow { opacity:.72; }
-  @media (max-width: 600px) {
-    .ms-lvl-sub { padding:0 12px 12px; }
-    .ms-lvl-aprice { min-width:0; }
-    .ms-lvl-abtns { margin-left:0; width:100%; }
-    .ms-lvl-abtn { flex:1; padding:7px 9px; }
-  }
-
-  /* Price Alerts */
-  .ms-pa-chk { display:flex; align-items:center; gap:6px; font-size:11.5px; color:var(--text2); cursor:pointer; }
-  .ms-pa-chk input[type=checkbox] { width:14px; height:14px; accent-color:var(--blue); cursor:pointer; }
-  .ms-pa-row { display:flex; align-items:center; gap:10px; padding:8px 14px; border-bottom:1px solid var(--border); font-size:12px; flex-wrap:wrap; }
-  .ms-pa-row:last-child { border-bottom:none; }
-  .ms-pa-coin { font-weight:700; min-width:52px; }
-  .ms-pa-target { font-variant-numeric:tabular-nums; min-width:92px; }
-  .ms-pa-meta { color:var(--text2); flex:1; min-width:140px; }
-  .ms-pa-gap { font-variant-numeric:tabular-nums; font-weight:600; }
-  .ms-pa-gap.near { color:var(--green); }
-  .ms-pa-note { display:block; color:var(--muted); font-size:10.5px; margin-top:2px; }
-  .ms-pa-badge { font-size:10px; font-weight:700; padding:2px 6px; border-radius:4px; text-transform:uppercase; letter-spacing:.4px; }
-  .ms-pa-badge.active { background:rgba(60,160,90,.18); color:var(--green); }
-  .ms-pa-badge.triggered { background:rgba(120,120,120,.18); color:var(--muted); }
-  .ms-pa-badge.cancelled { background:rgba(170,80,80,.15); color:var(--red); }
-  .ms-pa-hist-hdr { padding:8px 14px; font-size:11px; font-weight:700; letter-spacing:.5px; color:var(--muted); text-transform:uppercase; cursor:pointer; border-top:1px solid var(--border); user-select:none; }
-  .ms-pa-hist { display:none; }
-  .ms-pa-hist.open { display:block; }
-
   /* ── Slide-over panel ── */
   .ms-slideover-overlay {
     position:fixed; inset:0; z-index:900;
@@ -1606,7 +1535,7 @@
   .mvd-states { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
   .mvd-states .ms-pill { padding:3px 9px; }
   .mvd-lbl { font-size:10px; font-weight:700; letter-spacing:.5px; color:var(--muted); text-transform:uppercase; }
-  .mvd-actions { display:flex; align-items:center; gap:8px; margin-left:auto; }
+  .mvd-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-left:auto; }
   .mvd-actions .mv-seg button { padding:5px 12px; }
   .mvd-btn { padding:6px 12px; border-radius:var(--radius-sm); border:1px solid var(--border2); background:var(--surface); color:var(--blue); font-size:12px; font-weight:600; cursor:pointer; white-space:nowrap; }
   .mvd-chart { position:relative; background:var(--surface); border-radius:var(--radius-sm); border:1px solid var(--border); overflow:hidden; }
@@ -1741,6 +1670,35 @@
   .pt-ok { margin-top:6px; color:#1d8a3b; }
   .pt-err { padding:6px 10px; border-radius:var(--radius-sm); background:var(--red-bg); color:#c41f1f; font-weight:600; }
   .pt-foot { margin-bottom:0; }
+  /* ── Movers: alerts & watchlist, alert form ── */
+  .mvw { padding:14px 0 6px; margin-bottom:12px; }
+  .mv-card.mvw .mv-card-title { display:flex; flex-wrap:wrap; }
+  .mvw .mvw-alerts { white-space:normal; margin-top:5px; }
+  .mvw .mv-table td.mvw-coin { text-align:left; white-space:normal; }
+  .mvw .mv-table td.mvw-rm { width:1%; padding-left:0; }
+  .mvw-tg { margin-left:auto; font-size:11px; padding:4px 9px; }
+  .mvw-search { display:flex; flex-wrap:wrap; gap:8px; padding:0 16px 10px; }
+  .mvw-search input { flex:1 1 160px; min-width:0; padding:7px 9px; border:1px solid var(--border2); border-radius:var(--radius-sm); background:var(--surface); color:var(--text); font-size:14px; text-transform:uppercase; }
+  .mvw-search select { padding:6px 8px; border:1px solid var(--border2); border-radius:var(--radius-sm); background:var(--surface); color:var(--text); font-size:13px; }
+  .mvw-empty { padding:4px 16px 10px; font-size:12px; color:var(--muted); }
+  .mvw-mkt { font-size:10px; font-weight:700; letter-spacing:.4px; color:var(--muted); text-transform:uppercase; margin-left:4px; }
+  .mvw-alerts { display:flex; flex-wrap:wrap; gap:4px; }
+  .mvw-chip { display:inline-flex; align-items:center; gap:4px; padding:2px 4px 2px 8px; border-radius:6px; background:rgba(255,149,0,.12); border:1px solid rgba(255,149,0,.35); font-size:11.5px; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .mvw-chip small { color:var(--muted); font-size:10.5px; }
+  .mvw-x { border:none; background:none; color:var(--muted); cursor:pointer; font-size:12px; padding:0 4px; line-height:1; }
+  .mvw-x:hover { color:var(--red); }
+  .mvw-hist-h { padding:8px 16px; font-size:11px; font-weight:700; letter-spacing:.4px; color:var(--muted); text-transform:uppercase; cursor:pointer; border-top:1px solid var(--border); user-select:none; }
+  .mvw-hist-row { display:flex; flex-wrap:wrap; gap:4px 10px; padding:6px 16px; font-size:12px; color:var(--text2); border-top:1px solid var(--border); font-variant-numeric:tabular-nums; }
+  .mvw-hist-row b { color:var(--text); }
+  .pt-btn.al-btn { background:#c26a00; }
+  .pt-btn.al-btn.on { box-shadow:0 0 0 2px rgba(255,149,0,.35); }
+  .al { margin:4px 0 14px; padding:12px 14px; border:1px solid var(--border2); border-left:3px solid #ff9500; border-radius:var(--radius); background:var(--surface); box-shadow:var(--shadow-sm); }
+  .al-chk { display:flex; align-items:center; gap:6px; flex-wrap:wrap; font-size:12px; color:var(--text2); margin-bottom:10px; }
+  .al-chk input[type=checkbox] { width:16px; height:16px; accent-color:#ff9500; }
+  .al-chk input[type=number] { width:70px; padding:5px 7px; border:1px solid var(--border2); border-radius:var(--radius-sm); background:var(--surface); color:var(--text); font-size:13px; }
+  .al-dist { font-size:12px; color:var(--text2); align-self:center; flex:1 1 140px; }
+  .al-err { font-size:12px; color:var(--red); margin-left:8px; }
+  .al-go { background:#c26a00; }
   .pt-go { padding:9px 18px; border-radius:var(--radius-sm); border:none; color:#fff; font-size:13px; font-weight:700; cursor:pointer; }
   .pt-go:disabled { opacity:.45; cursor:default; }
   #pt-host-signals .pt { margin:10px 0 2px; }
@@ -1828,7 +1786,7 @@
     .mv-table .mv-c-setup { display:none; }
     .mv-setup-m { display:block; }
     .mvd { padding:10px 12px 14px; }
-    .mvd-actions { margin-left:0; width:100%; justify-content:space-between; }
+    .mvd-actions { margin-left:0; width:100%; justify-content:flex-start; }
     .mvm-backdrop { padding:0; align-items:stretch; }
     .mvm { position:relative; border-radius:0; padding:12px 12px 24px; padding-top:max(12px, env(safe-area-inset-top)); }
     .mvm-title { padding-right:44px; }
@@ -2361,108 +2319,6 @@
       <div id="pt-host-signals"></div>
     </div>
 
-    <!-- Resistance / Support Level Alerts (collapsed by default) -->
-    <div class="ms-layer-hdr" onclick="toggleLayer('levels')" style="margin-top:8px">
-      <span class="ms-layer-arrow ms-collapsed" id="ms-llevels-arrow">▼</span>
-      <span class="ms-layer-title">🔔 LEVEL ALERTS</span>
-    </div>
-    <div class="ms-layer-body ms-collapsed" id="ms-layerlevels-body">
-      <div class="ms-signal-card">
-        <div class="ms-signal-card-hdr">
-          <span class="ms-signal-card-title">🔔 RESISTANCE / SUPPORT WATCH</span>
-          <div class="ms-signal-card-actions">
-            <button class="ms-signal-cfg-btn" onclick="levelsTestTelegram()" title="Send a test message to your Telegram chat">✈ Send test Telegram message</button>
-          </div>
-        </div>
-
-        <div class="ms-lvl-form">
-          <div class="ms-lvl-field">
-            <label class="ms-lvl-lbl" for="ms-lvl-coin">Coin</label>
-            <input class="ms-lvl-input" type="text" id="ms-lvl-coin" list="ms-lvl-coin-options"
-                   placeholder="BTC" autocomplete="off" oninput="levelsOnCoinInput()">
-            <datalist id="ms-lvl-coin-options"></datalist>
-          </div>
-          <div class="ms-lvl-field">
-            <label class="ms-lvl-lbl" for="ms-lvl-pct">Alert %</label>
-            <input class="ms-lvl-input narrow" type="number" id="ms-lvl-pct"
-                   min="0.1" max="20" step="0.1" value="3.0">
-          </div>
-          <div class="ms-lvl-field grow">
-            <label class="ms-lvl-lbl" for="ms-lvl-levels">Levels — one per line</label>
-            <textarea class="ms-lvl-area" id="ms-lvl-levels" spellcheck="false"
-                      placeholder="123238.74&#10;119805.78&#10;76321.68"></textarea>
-            <span class="ms-lvl-hint">Alerts fire when price comes within the alert % of a level. Re-alerts are suppressed for 4 hours per level and side.</span>
-          </div>
-        </div>
-
-        <div class="ms-lvl-actions">
-          <button class="btn btn-sm" onclick="levelsSave()">Save levels</button>
-          <span id="ms-lvl-feedback" class="feedback" style="display:none"></span>
-        </div>
-
-        <div class="ms-lvl-list" id="ms-lvl-list">
-          <div class="ms-lvl-empty">Loading watched coins…</div>
-        </div>
-      </div>
-    </div>
-
-    <!-- Price Alerts (collapsed by default) -->
-    <div class="ms-layer-hdr" onclick="toggleLayer('pa')" style="margin-top:8px">
-      <span class="ms-layer-arrow ms-collapsed" id="ms-lpa-arrow">▼</span>
-      <span class="ms-layer-title">🎯 PRICE ALERTS</span>
-    </div>
-    <div class="ms-layer-body ms-collapsed" id="ms-layerpa-body">
-      <div class="ms-signal-card">
-        <div class="ms-signal-card-hdr">
-          <span class="ms-signal-card-title">🎯 TARGET PRICE WATCH</span>
-          <div class="ms-signal-card-actions">
-            <button class="ms-signal-cfg-btn" onclick="levelsTestTelegram()" title="Send a test message to your Telegram chat">✈ Send test Telegram message</button>
-          </div>
-        </div>
-
-        <div class="ms-lvl-form">
-          <div class="ms-lvl-field">
-            <label class="ms-lvl-lbl" for="ms-pa-coin">Coin</label>
-            <input class="ms-lvl-input" type="text" id="ms-pa-coin" list="ms-pa-coin-options"
-                   placeholder="BTC" autocomplete="off">
-            <datalist id="ms-pa-coin-options"></datalist>
-          </div>
-          <div class="ms-lvl-field">
-            <label class="ms-lvl-lbl" for="ms-pa-target">Target price</label>
-            <input class="ms-lvl-input" type="number" id="ms-pa-target" step="any" min="0" placeholder="76000">
-          </div>
-          <div class="ms-lvl-field">
-            <label class="ms-lvl-lbl" for="ms-pa-pct">Alert %</label>
-            <input class="ms-lvl-input narrow" type="number" id="ms-pa-pct"
-                   min="0.1" max="20" step="0.1" value="1">
-          </div>
-          <div class="ms-lvl-field grow">
-            <label class="ms-lvl-lbl" for="ms-pa-note">Note (optional)</label>
-            <input class="ms-lvl-input" style="width:100%" type="text" id="ms-pa-note"
-                   maxlength="280" placeholder="e.g. scale out half here">
-          </div>
-          <div class="ms-lvl-field grow">
-            <label class="ms-pa-chk"><input type="checkbox" id="ms-pa-touch"> Also notify when price touches the target</label>
-            <span class="ms-lvl-hint">One message when price enters the band. No confirmation delay — the alert fires on the first check that qualifies.</span>
-          </div>
-        </div>
-
-        <div class="ms-lvl-actions">
-          <button class="btn btn-sm" onclick="paAdd()">Add alert</button>
-          <button class="btn btn-ghost btn-sm" id="ms-pa-save-btn" onclick="paSaveEdit()" style="display:none">Save changes</button>
-          <button class="btn btn-ghost btn-sm" id="ms-pa-cancel-btn" onclick="paCancelEdit()" style="display:none">Cancel</button>
-          <span id="ms-pa-feedback" class="feedback" style="display:none"></span>
-        </div>
-
-        <div id="ms-pa-list">
-          <div class="ms-lvl-empty">Loading alerts…</div>
-        </div>
-
-        <div class="ms-pa-hist-hdr" onclick="paToggleHistory()" id="ms-pa-hist-hdr">▸ History (0)</div>
-        <div class="ms-pa-hist" id="ms-pa-hist"></div>
-      </div>
-    </div>
-
     <!-- Chart (collapsed by default) -->
     <div class="ms-layer-hdr ms-collapse-hdr" onclick="toggleLayer('chart')" style="margin-top:16px">
       <span class="ms-layer-arrow ms-collapsed" id="ms-lchart-arrow">▼</span>
@@ -2631,6 +2487,18 @@
         </div>
         <button class="mv-filter" id="mv-filter" aria-pressed="false" onclick="mvSetSetupsOnly(!mvSetupsOnly)"
                 title="Show only coins with an active or armed Price Action setup">Setups only</button>
+      </div>
+      <div class="card mv-card mvw" id="mv-watch">
+        <div class="mv-card-title"><span>🔔 Alerts &amp; watchlist</span>
+          <button class="mvd-btn mvw-tg" type="button" onclick="alTestTelegram()" title="Send a test message to your Telegram chat">✈ Test Telegram</button></div>
+        <div class="mvw-search">
+          <input id="mvw-coin" list="mvw-bases" placeholder="Any coin or stock: XAUT, BTC, SPCXB…" autocomplete="off" autocapitalize="characters" spellcheck="false"
+                 onkeydown="if(event.key==='Enter'){event.preventDefault();mvwAdd();}">
+          <datalist id="mvw-bases"></datalist>
+          <select id="mvw-market" aria-label="Market" onchange="mvwLoadBases()"><option value="spot">Spot</option><option value="futures">Futures</option></select>
+          <button class="mvd-btn" type="button" onclick="mvwAdd()">Open chart</button>
+        </div>
+        <div id="mvw-body"><div class="mvw-empty">Loading alerts…</div></div>
       </div>
       <div id="mv-body"></div>
     </div><!-- /mv-live -->
@@ -4141,7 +4009,7 @@ function mvRenderData(data){
   document.getElementById('mv-body').innerHTML =
     `<div class="mv-grid" data-side="${mvSide}">${mvCard('gain', mvRows(data.gainers || [], 'gain'))}${mvCard('lose', mvRows(data.losers || [], 'lose'))}</div>`;
   mvUpdateLabel();
-  mvReattachDetail();
+  mvReattachDetail('movers');
   mvFitTables();
   mvPamFill();
 }
@@ -4363,6 +4231,7 @@ function mvCloseDetail(focusRow){
   if (!mvOpen) return;
   mvModalClose();
   if (pt && pt.ctx === 'movers') pt = null;
+  al = null;
   const o = mvOpen; mvOpen = null;
   const prev = o.row.previousElementSibling;
   o.row.remove();
@@ -4370,24 +4239,29 @@ function mvCloseDetail(focusRow){
 }
 
 function mvToggleDetail(tr){
-  const sym = tr.dataset.sym, market = mvShownMarket();
+  const sym = tr.dataset.sym, market = tr.dataset.market || mvShownMarket();
+  const host = tr.closest('#mvw-body') ? 'watch' : 'movers';
   if (mvOpen && mvOpen.sym === sym && mvOpen.market === market && mvOpen.row.previousElementSibling === tr) { mvCloseDetail(true); return; }
+  if (al) alClose();
   mvCloseDetail();
   const row = document.createElement('tr');
   row.className = 'mv-detail-row';
-  row.innerHTML = '<td colspan="7"><div class="mvd" role="region" aria-label="Price action detail"></div></td>';
+  row.innerHTML = `<td colspan="${tr.children.length || 7}"><div class="mvd" role="region" aria-label="Price action detail"></div></td>`;
   tr.after(row);
   tr.classList.add('mv-open'); tr.setAttribute('aria-expanded', 'true');
-  mvOpen = { sym, market, row, side: null, url: tr.dataset.url, change: Number(tr.dataset.change), base: tr.dataset.base, d: null };
+  mvOpen = { sym, market, row, host, side: null, url: tr.dataset.url, change: Number(tr.dataset.change) || 0, base: tr.dataset.base, d: null };
   mvDetailLoad();
 }
 
 // After the 60 s refresh rebuilds the tables, put the open panel back under its row.
-function mvReattachDetail(){
+function mvReattachDetail(host){
   if (!mvOpen) return;
-  const tr = mvOpen.market === mvShownMarket() &&
-             [...document.querySelectorAll('#mv-body tr[data-sym]')].find(r => r.dataset.sym === mvOpen.sym);
-  if (!tr || tr.hidden) { mvOpen = null; return; }
+  if (host && mvOpen.host !== host) return;          // the other table was rebuilt: nothing to do
+  const watch = mvOpen.host === 'watch';
+  const tr = (watch || mvOpen.market === mvShownMarket()) &&
+             [...document.querySelectorAll(watch ? '#mvw-body tr[data-sym]' : '#mv-body tr[data-sym]')]
+               .find(r => r.dataset.sym === mvOpen.sym && (r.dataset.market || mvShownMarket()) === mvOpen.market);
+  if (!tr || tr.hidden) { mvOpen = null; al = null; return; }
   tr.after(mvOpen.row);
   tr.classList.add('mv-open'); tr.setAttribute('aria-expanded', 'true');
 }
@@ -4416,7 +4290,7 @@ function mvDetailActions(o, d){
   const seg = ok ? `<div class="mv-seg" role="group" aria-label="Scenario lines">
       <button class="${side === 'bull' ? 'active' : ''}" onclick="mvDetailSide('bull')">Bull</button>
       <button class="${side === 'bear' ? 'active' : ''}" onclick="mvDetailSide('bear')">Bear</button></div>` : '';
-  return `<div class="mvd-actions">${ok ? ptButtons('movers') : ''}${seg}<button class="mvd-btn" onclick="window.open(${esc(JSON.stringify(o.url))}, '_blank', 'noopener')">Open on Binance ↗</button></div>`;
+  return `<div class="mvd-actions">${ok ? ptButtons('movers') : ''}${alButton(o)}${seg}<button class="mvd-btn" onclick="window.open(${esc(JSON.stringify(o.url))}, '_blank', 'noopener')">Open on Binance ↗</button></div>`;
 }
 
 function mvDetailSide(side){ if (!mvOpen) return; mvOpen.side = side; mvDetailRender(); mvModalRender(); }
@@ -4431,7 +4305,8 @@ function mvDetailRender(){
       ? `<b>New listing.</b> Only ${d.candles} closed 4H candles so far; the Price Action Model needs 60.`
       : `<b>Price action unavailable.</b> ${esc(d.message || 'Unknown error')} <button class="mvd-btn" style="margin-left:6px" onclick="mvDetailLoad()">Retry</button>`;
     box.innerHTML = `<div class="mvd-top"><span class="mvd-lbl">${esc(o.base)}</span>${mvDetailActions(o, d)}</div>
-      <div class="mvd-msg">${msg}</div>${mvHistoryHtml(d.history, o.change)}`;
+      <div class="mvd-msg">${msg}</div><div class="al-host"></div>${mvHistoryHtml(d.history, o.change)}`;
+    alMount();
     return;
   }
   const c = d.chart, side = o.side || mvDefaultSide(c.scenarios);
@@ -4446,6 +4321,7 @@ function mvDetailRender(){
      <div class="mvd-chart"></div>
      ${MVD_LEGEND}
      <div class="pt-host"></div>
+     <div class="al-host"></div>
      <div class="mvd-cards">${mvScenarioCard('bull', c.scenarios.bull, side)}${mvScenarioCard('bear', c.scenarios.bear, side)}</div>
      ${mvNearLevelsHtml(c, d.manual_levels)}
      ${mvHistoryHtml(d.history, o.change)}`;
@@ -4453,6 +4329,7 @@ function mvDetailRender(){
   holder.innerHTML = mvChartSvg(c, side, holder.clientWidth || 600, null, d.manual_levels, ptExtra(o.sym, o.market)) +
     '<button class="mvd-expand" type="button" aria-label="Open the chart in a larger view" title="Larger chart" onclick="mvModalOpen(this)">⤢</button>';
   ptMount('movers');
+  alMount();
 }
 
 // ── Chart popup: the open panel's chart, bigger, with the same toggle and cards ──
@@ -4628,6 +4505,10 @@ function mvChartSvg(c, side, W, Hfix, manual, extra){
     if (DR.stop > 0) lines.push({ p: DR.stop, col: 'var(--purple)', dash: '3 3', lbl: 'New stop' });
     if (DR.tp > 0) lines.push({ p: DR.tp, col: 'var(--purple)', dash: '3 3', lbl: 'New target' });
   }
+  // your price alerts (orange) and the one being set (orange, dashed)
+  const ALERTS = (extra && extra.alerts) || [];
+  for (const a of ALERTS) lines.push({ p: a.target_price, col: '#ff9500', dash: '', w: 1.5, lbl: '🔔 Alert' });
+  if (extra && extra.alertDraft > 0) lines.push({ p: extra.alertDraft, col: '#ff9500', dash: '4 3', w: 1.5, lbl: '🔔 New alert' });
   const span = (hi - lo) || hi * 0.01 || 1, capLo = lo - 0.6 * span, capHi = hi + 0.6 * span;
   // A stop far outside the candles does not stretch the axis: it gets an edge arrow instead
   const stopLo = lo - 0.25 * span, stopHi = hi + 0.25 * span;
@@ -4637,7 +4518,8 @@ function mvChartSvg(c, side, W, Hfix, manual, extra){
   // nearest one on each side widens the view if it is not too far off.
   const lastClose = cs[n - 1][4];
   const SR = (c.sr_levels || []).filter(l => l && l.price > 0);
-  const MAN = (manual || []).map(Number).filter(v => v > 0 && !SR.some(l => Math.abs(l.price - v) / v <= 0.005));
+  const MAN = (manual || []).map(Number).filter(v => v > 0 && !SR.some(l => Math.abs(l.price - v) / v <= 0.005) &&
+                                              !ALERTS.some(a => Math.abs(a.target_price - v) <= v * 1e-9));
   const nearest = vs => [vs.filter(v => v > lastClose).sort((a, b) => a - b)[0], vs.filter(v => v < lastClose).sort((a, b) => b - a)[0]];
   for (const pick of nearest(SR.map(l => l.price)).concat(nearest(MAN)))
     if (pick != null && pick >= capLo && pick <= capHi) { lo = Math.min(lo, pick); hi = Math.max(hi, pick); }
@@ -4799,9 +4681,10 @@ async function ptLoadTrades(sym, market){
   if (r.ok) ptTrades[ptKey(sym, market)] = (r.d.trades || []).filter(t => t.market === market);
   return ptTrades[ptKey(sym, market)] || [];
 }
-// What a chart of this coin draws besides the model: paper trades and the ticket draft.
+// What a chart of this coin draws besides the model: paper trades, the ticket draft, your alerts.
 function ptExtra(sym, market){
-  const ex = { paper: ptTrades[ptKey(sym, market)] || [] };
+  const ex = { paper: ptTrades[ptKey(sym, market)] || [], alerts: alActiveFor(sym, market) };
+  if (al && al.sym === sym && al.market === market && al.target > 0) ex.alertDraft = al.target;
   if (pt && pt.sym === sym && pt.market === market)
     ex.draft = { side: pt.side, entry: pt.type === 'limit' ? pt.entry : null, stop: pt.stop, tp: pt.tp };
   return ex;
@@ -4825,6 +4708,7 @@ async function ptOpen(ctx, side){
   if (ctx === 'movers') { if (!mvOpen) return; sym = mvOpen.sym; market = mvOpen.market; }
   else { sym = MS_SYMBOLS[msCoin]; market = 'spot'; }
   if (pt && pt.ctx === ctx && pt.sym === sym && pt.side === side) { ptClose(); return; }   // same button again = close
+  if (al) alClose();
   const zec = sym === 'ZECUSDT';
   pt = { ctx, sym, market, side, type: 'market', entry: null, stop: null, tp: null,
          risk: zec ? 10 : 20, riskSel: zec ? '10' : '20', note: '', focus: 'stop',
@@ -5281,6 +5165,8 @@ document.addEventListener('click', e => {
   if (!e.target.closest) return;
   const ptSvg = pt && e.target.closest(pt.ctx === 'movers' ? '#page-movers .mv-detail-row .mvd-chart svg' : '#pt-host-signals .pt-chart svg');
   if (ptSvg) { ptChartTap(e, ptSvg); return; }
+  const alSvg = al && e.target.closest('#page-movers .mv-detail-row .mvd-chart svg');
+  if (alSvg) { alChartTap(e, alSvg); return; }
   if (e.target.closest('#page-movers .mv-detail-row .mvd-chart svg')) { mvModalOpen(mvOpen && mvOpen.row.querySelector('.mvd-expand')); return; }
   const tr = e.target.closest('#page-movers tr[data-sym]');
   if (tr) mvToggleDetail(tr);
@@ -5463,7 +5349,7 @@ function refreshActivePage(force=false){
   if (force || now - _sigRefreshedAt > REFRESH_STALE_MS) {
     _sigRefreshedAt = now;
     loadLayer1(); loadLayer2(); loadLayer3();
-    loadSignalHistory(); loadSignalState(false); paLoad();
+    loadSignalHistory(); loadSignalState(false);
   }
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshActivePage(false); });
@@ -6068,7 +5954,7 @@ function toggleLayer(n) {
 }
 
 function initLayerCollapseState() {
-  [1, 2, 3, 'hist', 'levels', 'pa'].forEach(n => {
+  [1, 2, 3, 'hist'].forEach(n => {
     const body  = document.getElementById('ms-layer' + n + '-body');
     const arrow = document.getElementById('ms-l' + n + '-arrow');
     if (!body) return;
@@ -7128,407 +7014,247 @@ function toggleSignalDetail(symbol) {
   if (!isOpen) el.classList.add('open');
 }
 
-// ── Resistance / Support Level Alerts ─────────────────────────────────────────
-// Independent of the layer framework — talks only to /api/levels/*.
-let _levelsData = {};
-
-// The shared api() helper throws on non-2xx, which would hide the server's
-// validation message ("alert_pct must be between 0.1 and 20"). These routes
-// return a JSON body on 400/404/502 too, so read it either way.
+// Fetch helper that surfaces the server's JSON error message on a non-2xx reply
+// (the shared api() helper throws a bare status instead).
 async function lvlRequest(path, method = 'GET', body = null) {
   const opts = { method, headers: { 'Content-Type': 'application/json' } };
   if (body) opts.body = JSON.stringify(body);
   const r = await fetch(path, opts);
   let data = {};
   try { data = await r.json(); } catch (e) {}
-  if (!r.ok) throw new Error(data.error || `${method} ${path} → HTTP ${r.status}`);
+  if (!r.ok) throw new Error(data.error || data.message || `${method} ${path} → HTTP ${r.status}`);
   return data;
 }
 
-function lvlFeedback(msg, type = 'ok') {
-  const el = document.getElementById('ms-lvl-feedback');
-  if (!el) return;
-  el.className = `feedback ${type}`;
-  el.style.display = 'block';
-  el.textContent = msg;
-  clearTimeout(lvlFeedback._t);
-  lvlFeedback._t = setTimeout(() => { el.style.display = 'none'; }, 4000);
+// ── Movers: price alerts & watchlist ───────────────────────────────────────────
+// You set alerts by hand from a coin's chart on the Movers tab (🔔 Alert, then
+// tap the chart). The server checks them every minute and sends Telegram.
+// Active alert prices are also the coin's "your levels" for the Price Action Model.
+let alAlerts = [];             // every alert from /api/price-alerts (active + history)
+let al = null;                 // the alert form: {sym, market, base, target, early, pct, note, busy, err}
+let mvwQuotes = {};            // "market|SYM" -> {last_price, change_pct, name}
+let mvwHistOpen = false;
+const MVW_KEY = 'mv_watch_v1';
+const AL_REACH_PCT = 0.1;      // "reaches": the narrowest band the server allows
+
+function mvwList(){ try { const v = JSON.parse(localStorage.getItem(MVW_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
+function mvwSave(list){ try { localStorage.setItem(MVW_KEY, JSON.stringify(list)); } catch (e) {} }
+function alMarket(a){ return a.market === 'futures' ? 'futures' : 'spot'; }
+function alActiveFor(sym, market){
+  const base = String(sym || '').replace(/USDT$/, '');
+  return alAlerts.filter(a => a.status === 'active' && a.coin === base && alMarket(a) === market);
+}
+function alPairUrl(base, market){
+  return market === 'futures' ? `https://www.binance.com/en/futures/${encodeURIComponent(base)}USDT`
+                              : `https://www.binance.com/en/trade/${encodeURIComponent(base)}_USDT?type=spot`;
 }
 
-async function loadLevels() {
-  try {
-    _levelsData = await lvlRequest('/api/levels');
-  } catch (err) {
-    _levelsData = {};
-  }
-  renderLevelsList();
+async function alLoad(){
+  try { alAlerts = (await lvlRequest('/api/price-alerts')).alerts || []; }
+  catch (e) { alAlerts = alAlerts || []; }
+  await mvwQuotesLoad();
+  mvwRender();
+  if (mvOpen && mvOpen.d && mvOpen.d.status === 'ok') ptRedrawChart();
+  if (al) alRenderList();
 }
 
-function renderLevelsList() {
-  const list = document.getElementById('ms-lvl-list');
-  const opts = document.getElementById('ms-lvl-coin-options');
-  if (!list) return;
-
-  const coins = Object.keys(_levelsData).sort();
-
-  if (opts) opts.innerHTML = coins.map(c => `<option value="${esc(c)}">`).join('');
-
-  if (!coins.length) {
-    list.innerHTML = `<div class="ms-lvl-empty">No coins watched yet — add one above.</div>`;
-    return;
+// Rows: every coin with an active alert, then coins you opened from the search box.
+function mvwItems(){
+  const seen = new Set(), out = [];
+  const add = (base, market) => { const k = `${market}|${base}`; if (!base || seen.has(k)) return; seen.add(k); out.push({ base, market, key: k }); };
+  alAlerts.filter(a => a.status === 'active').forEach(a => add(a.coin, alMarket(a)));
+  mvwList().forEach(k => { const [m, b] = String(k).split('|'); if (m === 'spot' || m === 'futures') add(b, m); });
+  return out;
+}
+async function mvwQuotesLoad(){
+  const items = mvwItems();
+  for (const market of ['spot', 'futures']) {
+    const syms = items.filter(i => i.market === market).map(i => i.base + 'USDT');
+    if (!syms.length) continue;
+    try {
+      const d = await api(`/api/movers/quotes?market=${market}&symbols=${syms.map(encodeURIComponent).join(',')}`);
+      for (const [sym, q] of Object.entries((d && d.quotes) || {})) mvwQuotes[`${market}|${sym.replace(/USDT$/, '')}`] = q;
+    } catch (e) { /* keep the last quotes */ }
   }
+}
 
-  list.innerHTML = coins.map(coin => {
-    const cfg = _levelsData[coin] || {};
-    const n   = cfg.level_count ?? (cfg.levels || []).length;
-    const na  = cfg.auto_enabled ? (cfg.auto_watched || 0) : 0;
-    return `<div class="ms-lvl-coinbox">
-      <div class="ms-lvl-row">
-        <span class="ms-lvl-coin">${esc(coin)}</span>
-        <span class="ms-lvl-meta">${n} level${n === 1 ? '' : 's'}${na ? ` + ${na} auto` : ''} · alert at ${Number(cfg.alert_pct ?? 3).toFixed(1)}%</span>
-        <button class="ms-signal-cfg-btn" onclick="levelsEdit('${esc(coin)}')" title="Load into the form above">✎ Edit</button>
-        <button class="ms-lvl-del" onclick="levelsDelete('${esc(coin)}')" title="Stop watching ${esc(coin)}">✕ Remove</button>
-      </div>
-      <div class="ms-lvl-sub">${levelsAutoHtml(coin, cfg)}</div>
-    </div>`;
+function mvwRender(){
+  const body = document.getElementById('mvw-body'); if (!body) return;
+  const items = mvwItems(), watch = new Set(mvwList());
+  const done = alAlerts.filter(a => a.status !== 'active');
+  const rows = items.map(i => {
+    const q = mvwQuotes[i.key] || {}, sym = i.base + 'USDT';
+    const last = q.last_price, chg = q.change_pct;
+    const chips = alActiveFor(sym, i.market).sort((a, b) => a.target_price - b.target_price).map(a => {
+      const d = last ? (a.target_price - last) / last * 100 : null;
+      return `<span class="mvw-chip" title="${esc(a.note || '')}">🔔 ${esc(mvFmtPrice(a.target_price))}${d != null ? ` <small>${d > 0 ? '+' : ''}${d.toFixed(2)}%</small>` : ''}${a.notify_on_touch ? ` <small>· early ${esc(String(a.alert_pct))}%</small>` : ''}<button class="mvw-x" type="button" title="Delete this alert" onclick="event.stopPropagation();alDelete(${Number(a.id)})">✕</button></span>`;
+    }).join('');
+    const rm = watch.has(i.key) && !chips ? `<button class="mvw-x" type="button" title="Remove from the watchlist" onclick="event.stopPropagation();mvwRemove('${esc(i.key)}')">✕</button>` : '';
+    return `<tr tabindex="0" data-sym="${esc(sym)}" data-market="${i.market}" data-base="${esc(i.base)}" data-change="${chg != null ? chg : 0}"
+              data-url="${esc(alPairUrl(i.base, i.market))}" aria-expanded="false" title="Show the chart for ${esc(i.base)}">
+      <td class="mvw-coin"><span class="mv-coin">${esc(q.name || i.base)}</span><span class="mv-quote">${q.name ? ' ' + esc(i.base) : '/USDT'}</span><span class="mvw-mkt">${i.market === 'futures' ? 'Futures' : 'Spot'}</span>
+        <div class="mvw-alerts">${chips || '<span class="pt-muted">no alert yet</span>'}</div></td>
+      <td>${last != null ? esc(mvFmtPrice(last)) : '—'}</td>
+      <td>${chg != null ? `<span class="mv-pill ${chg > 0 ? 'up' : 'down'}">${mvFmtPct(chg)}</span>` : '—'}</td>
+      <td class="mvw-rm">${rm}</td>
+    </tr>`;
   }).join('');
+  const table = items.length
+    ? `<div class="mv-scroll"><table class="mv-table"><thead><tr><th class="mv-l">Coin · your alerts</th><th>Price</th><th>24h %</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`
+    : `<div class="mvw-empty">No alerts yet. Open any coin's chart (search above, or tap a gainer / loser), press <b>🔔 Alert</b> and tap the chart at your price.</div>`;
+  const hist = done.length ? `<div class="mvw-hist-h" onclick="mvwHistOpen=!mvwHistOpen;mvwRender()">${mvwHistOpen ? '▾' : '▸'} Fired &amp; deleted (${done.length})</div>` +
+    (mvwHistOpen ? done.slice(0, 30).map(a => `<div class="mvw-hist-row"><b>${esc(a.coin)}</b>${alMarket(a) === 'futures' ? '<span class="mvw-mkt">Futures</span>' : ''}
+      <span>${esc(mvFmtPrice(a.target_price))}</span><span>${a.status === 'triggered' ? '✅ fired' : 'deleted'}</span>
+      <span class="pt-muted">${esc(String(a.triggered_at || a.updated_at || '').replace('T', ' ').replace('Z', ' UTC'))}</span>${a.note ? `<span class="pt-muted">${esc(a.note)}</span>` : ''}</div>`).join('') : '') : '';
+  body.innerHTML = table + hist;
+  mvReattachDetail('watch');
 }
 
-// ── Automatic levels (per coin, under the manual ones) ──
-const lvlPrice = v => Number(v).toLocaleString('en-US', { maximumFractionDigits: v >= 1000 ? 2 : v >= 1 ? 4 : 8 });
-const lvlDate = iso => { if (!iso) return '—'; const d = new Date(iso); return isNaN(d) ? '—' :
-  d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }); };
-const lvlStamp = iso => { if (!iso) return null; const d = new Date(iso); return isNaN(d) ? null :
-  d.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'UTC' }) + ' UTC'; };
-
-function levelsAutoRow(coin, l, enabled){
-  const strong = !!l.strong, sup = l.role === 'support';
-  const state = l.near_manual ? '<span class="ms-lvl-state">= your level</span>'
-    : l.watched ? '<span class="ms-lvl-state on" title="Watched for alerts">● watching</span>'
-    : !strong ? '<span class="ms-lvl-state" title="Score under 60: shown on charts only">chart only</span>'
-    : !enabled ? '<span class="ms-lvl-state" title="Auto levels are switched off for alerts">not watched</span>' : '';
-  const btns = l.hidden
-    ? `<button class="ms-lvl-abtn" data-lvl-act="unhide" data-coin="${esc(coin)}" data-price="${l.price}">Unhide</button>`
-    : `${l.near_manual ? '' : `<button class="ms-lvl-abtn" data-lvl-act="pin" data-coin="${esc(coin)}" data-price="${l.price}" title="Copy into your levels">Pin</button>`}
-       <button class="ms-lvl-abtn quiet" data-lvl-act="hide" data-coin="${esc(coin)}" data-price="${l.price}" title="Don't watch or use this level">Hide</button>`;
-  return `<div class="ms-lvl-arow">
-    <span class="ms-lvl-aprice">${lvlPrice(l.price)}</span>
-    <span class="ms-lvl-role ${sup ? 'sup' : 'res'}">${sup ? 'Support' : 'Resistance'}</span>
-    <span class="ms-lvl-score${strong ? ' strong' : ''}" title="Score 0–100${strong ? ' · strong (≥ 60)' : ''}">${Math.round(l.score ?? 0)}</span>
-    <span class="ms-lvl-touch" title="Touches: Daily swings / 4H swings">${l.touches ?? 0} touches (1D ${l.touches_1d ?? 0} · 4H ${l.touches_4h ?? 0})</span>
-    <span class="ms-lvl-last" title="Last touch">last ${lvlDate(l.last_touch)}</span>
-    ${state}
-    <span class="ms-lvl-abtns">${btns}</span>
-  </div>`;
+async function mvwLoadBases(){
+  const m = (document.getElementById('mvw-market') || {}).value || 'spot';
+  try {
+    const d = await api(`/api/movers/quotes?market=${m}`);
+    const dl = document.getElementById('mvw-bases');
+    if (dl && d && d.bases) dl.innerHTML = d.bases.map(b => `<option value="${esc(b)}">`).join('');
+  } catch (e) { /* the box still accepts typed coins */ }
+}
+async function mvwAdd(){
+  const inp = document.getElementById('mvw-coin');
+  const market = document.getElementById('mvw-market').value === 'futures' ? 'futures' : 'spot';
+  const base = (inp.value || '').trim().toUpperCase().replace(/[\/_-]?USDT$/, '');
+  if (!/^[A-Z0-9]{1,20}$/.test(base)) { toast('Type a coin, e.g. XAUT or BTC', 'err'); return; }
+  let d;
+  try { d = await api(`/api/movers/quotes?market=${market}&symbols=${base}USDT`); } catch (e) { d = null; }
+  const q = d && d.quotes && d.quotes[base + 'USDT'];
+  if (d && d.status === 'ok' && !q) { toast(`${base}/USDT is not trading on Binance ${market}`, 'err'); return; }
+  if (q) mvwQuotes[`${market}|${base}`] = q;
+  const key = `${market}|${base}`, list = mvwList();
+  if (!list.includes(key)) { list.unshift(key); mvwSave(list.slice(0, 30)); }
+  inp.value = '';
+  mvwRender();
+  const tr = [...document.querySelectorAll('#mvw-body tr[data-sym]')].find(r => r.dataset.sym === base + 'USDT' && r.dataset.market === market);
+  if (tr && !(mvOpen && mvOpen.row.previousElementSibling === tr)) mvToggleDetail(tr);
+}
+function mvwRemove(key){
+  if (mvOpen && mvOpen.host === 'watch' && `${mvOpen.market}|${mvOpen.sym.replace(/USDT$/, '')}` === key) mvCloseDetail();
+  mvwSave(mvwList().filter(k => k !== key));
+  mvwRender();
 }
 
-function levelsAutoHtml(coin, cfg){
-  const a = cfg.auto || { enabled: false, levels: [], hidden: [] };
-  const manual = (cfg.levels || []).slice().sort((x, y) => y - x);
-  const shown = (a.levels || []).filter(l => !l.hidden);
-  const hiddenLv = (a.levels || []).filter(l => l.hidden);
-  // hidden prices with no current level (the level faded out) can still be unhidden
-  const orphan = (a.hidden || []).filter(h => !hiddenLv.some(l => Math.abs(l.price - h) / h <= 0.005));
-  const nHidden = hiddenLv.length + orphan.length;
-  const upd = lvlStamp(a.updated);
-  return `<div class="ms-lvl-manual"><span class="ms-lvl-sublbl">Your levels</span>${manual.length
-      ? manual.map(v => `<span class="ms-lvl-chip">${lvlPrice(v)}</span>`).join('') : '<span class="ms-lvl-autonote">none</span>'}</div>
-    <div class="ms-lvl-autohdr">
-      <label class="ms-lvl-switch"><input type="checkbox" ${a.enabled ? 'checked' : ''}
-        onchange="levelsAutoToggle('${esc(coin)}', this.checked, this)"> Auto levels</label>
-      <span class="ms-lvl-autonote">${a.enabled ? 'strong ones (score ≥ 60) are watched for alerts' : 'off — not watched; strong ones still guide Price Action'}${upd ? ` · updated ${esc(upd)}` : ' · first refresh pending'}</span>
+// ── the alert form (under the open chart) ──
+function alButton(o){
+  const on = al && o && al.sym === o.sym && al.market === o.market;
+  return `<button class="pt-btn al-btn${on ? ' on' : ''}" type="button" onclick="alOpen()" title="Telegram me when price reaches a level">🔔 Alert</button>`;
+}
+function alOpen(){
+  const o = mvOpen; if (!o) return;
+  if (al && al.sym === o.sym && al.market === o.market) { alClose(); return; }   // same button again = close
+  if (pt && pt.ctx === 'movers') ptClose();
+  mvModalClose();
+  const cs = o.d && o.d.chart && o.d.chart.candles;
+  al = { sym: o.sym, market: o.market, base: o.base, target: null, early: false, pct: 1, note: '',
+         price: cs && cs.length ? cs[cs.length - 1][4] : null, busy: false, err: null };
+  alMount();
+  document.querySelectorAll('.al-btn').forEach(b => b.classList.add('on'));
+  const el = o.row.querySelector('.mvd-chart') || o.row;
+  const bar = document.querySelector('#page-movers .mv-bar'), top = bar ? bar.getBoundingClientRect().bottom : 0;
+  const r = el.getBoundingClientRect();
+  if (r.top < top || r.top > window.innerHeight * 0.5) window.scrollTo({ top: window.scrollY + r.top - top - 6, behavior: 'smooth' });
+}
+function alClose(){
+  al = null;
+  document.querySelectorAll('.al-btn').forEach(b => b.classList.remove('on'));
+  const h = mvOpen && mvOpen.row.querySelector('.al-host'); if (h) h.innerHTML = '';
+  if (mvOpen && mvOpen.d && mvOpen.d.status === 'ok') ptRedrawChart();
+}
+function alMount(){
+  const o = mvOpen; if (!al || !o || al.sym !== o.sym || al.market !== o.market) return;
+  const h = o.row.querySelector('.al-host'); if (!h) return;
+  const chart = o.d && o.d.status === 'ok';
+  h.innerHTML = `<div class="al">
+    <div class="pt-head"><b>🔔 New alert · ${esc(o.base)}</b><span class="pt-muted">${o.market === 'futures' ? 'Futures' : 'Spot'} price · Telegram</span>
+      <button class="pt-x" type="button" aria-label="Close" onclick="alClose()">✕</button></div>
+    <p class="pt-hint">${chart ? '<b>Tap the chart</b> at your price, or type it.' : 'Type your price.'} One message when price reaches it, then the alert is done.</p>
+    <div class="pt-row">
+      <label class="pt-f focus"><span>Price</span><input data-al-in="target" inputmode="decimal" autocomplete="off" value="${al.target ? esc(String(al.target)) : ''}"></label>
+      <span class="al-dist" id="al-dist"></span>
     </div>
-    <div class="ms-lvl-auto${a.enabled ? '' : ' off'}">${shown.length ? shown.map(l => levelsAutoRow(coin, l, a.enabled)).join('')
-      : `<div class="ms-lvl-autonote" style="padding:4px 0">${upd ? 'No support or resistance with a score of 30 or more within 20% of price.' : 'Levels appear after the next 4H refresh.'}</div>`}
-    ${nHidden ? `<details class="ms-lvl-hidden"><summary>Hidden (${nHidden})</summary>
-        ${hiddenLv.map(l => levelsAutoRow(coin, l, a.enabled)).join('')}
-        ${orphan.map(h => `<div class="ms-lvl-arow"><span class="ms-lvl-aprice">${lvlPrice(h)}</span>
-          <span class="ms-lvl-state">not found in the latest refresh</span>
-          <span class="ms-lvl-abtns"><button class="ms-lvl-abtn" data-lvl-act="unhide" data-coin="${esc(coin)}" data-price="${h}">Unhide</button></span></div>`).join('')}
-      </details>` : ''}</div>`;
-}
-
-async function levelsAutoToggle(coin, on, input){
-  if (input) input.disabled = true;
-  try {
-    await lvlRequest(`/api/levels/${encodeURIComponent(coin)}/auto`, 'POST', { enabled: !!on });
-    toast(`${coin}: auto levels ${on ? 'watched' : 'not watched'}`);
-  } catch (err) {
-    lvlFeedback(String(err.message || err), 'err');
-  }
-  await loadLevels();
-}
-
-const LVL_ACT_DONE = { pin: 'pinned to your levels', hide: 'hidden', unhide: 'unhidden' };
-document.addEventListener('click', async e => {
-  const b = e.target.closest && e.target.closest('[data-lvl-act]');
-  if (!b) return;
-  const { lvlAct: act, coin, price } = b.dataset;
-  // keep the "Hidden (n)" row open across the re-render if it was open
-  const wasOpen = !!b.closest('details[open]');
-  b.disabled = true;
-  try {
-    await lvlRequest(`/api/levels/${encodeURIComponent(coin)}/auto/${act}`, 'POST', { price: Number(price) });
-    toast(`${coin} ${lvlPrice(Number(price))} ${LVL_ACT_DONE[act]}`);
-  } catch (err) {
-    lvlFeedback(String(err.message || err), 'err');
-  }
-  await loadLevels();
-  if (wasOpen) {
-    const box = [...document.querySelectorAll('#ms-lvl-list .ms-lvl-coinbox')].find(x => x.querySelector('.ms-lvl-coin').textContent === coin);
-    const d = box && box.querySelector('details.ms-lvl-hidden'); if (d) d.open = true;
-  }
-});
-
-function levelsEdit(coin) {
-  const cfg = _levelsData[coin];
-  if (!cfg) return;
-  document.getElementById('ms-lvl-coin').value   = coin;
-  document.getElementById('ms-lvl-pct').value    = cfg.alert_pct ?? 3.0;
-  document.getElementById('ms-lvl-levels').value = (cfg.levels || []).join('\n');
-}
-
-// Typing a coin that is already watched loads its saved settings, so saving
-// edits an existing entry instead of silently replacing it with a blank one.
-function levelsOnCoinInput() {
-  const coin = (document.getElementById('ms-lvl-coin').value || '').trim().toUpperCase();
-  if (_levelsData[coin]) levelsEdit(coin);
-}
-
-async function levelsSave() {
-  const coin = (document.getElementById('ms-lvl-coin').value || '').trim().toUpperCase();
-  if (!coin) { lvlFeedback('Enter a coin symbol first (e.g. BTC).', 'err'); return; }
-
-  const raw = document.getElementById('ms-lvl-levels').value || '';
-  const levels = raw.split('\n')
-    .map(l => l.trim().replace(/,/g, ''))
-    .filter(l => l !== '')
-    .map(Number);
-
-  if (levels.some(n => !isFinite(n) || n <= 0)) {
-    lvlFeedback('Every line must be a positive number.', 'err');
-    return;
-  }
-
-  const alertPct = parseFloat(document.getElementById('ms-lvl-pct').value);
-
-  try {
-    await lvlRequest(`/api/levels/${encodeURIComponent(coin)}`, 'POST',
-                     { levels, alert_pct: alertPct });
-    lvlFeedback(`Saved ${levels.length} level${levels.length === 1 ? '' : 's'} for ${coin}.`);
-    toast(`${coin} levels saved`);
-    await loadLevels();
-  } catch (err) {
-    lvlFeedback(String(err.message || err), 'err');
-  }
-}
-
-async function levelsDelete(coin) {
-  if (!confirm(`Stop watching ${coin}? Its levels will be deleted.`)) return;
-  try {
-    await lvlRequest(`/api/levels/${encodeURIComponent(coin)}`, 'DELETE');
-    toast(`${coin} removed from the watch list`);
-    await loadLevels();
-  } catch (err) {
-    lvlFeedback(String(err.message || err), 'err');
-  }
-}
-
-async function levelsTestTelegram() {
-  lvlFeedback('Sending test message…');
-  try {
-    const data = await lvlRequest('/api/levels/test-telegram', 'POST');
-    lvlFeedback(data.message || 'Test message sent — check your Telegram.');
-  } catch (err) {
-    lvlFeedback(String(err.message || err), 'err');
-  }
-}
-
-// ── Price Alerts ──────────────────────────────────────────────────────────────
-// Independent of the level watcher — talks only to /api/price-alerts.
-let _paAlerts   = [];
-let _paEditId   = null;
-let _paHistOpen = false;
-
-function paFeedback(msg, type = 'ok') {
-  const el = document.getElementById('ms-pa-feedback');
-  if (!el) return;
-  el.className = `feedback ${type}`;
-  el.style.display = 'block';
-  el.textContent = msg;
-  clearTimeout(paFeedback._t);
-  paFeedback._t = setTimeout(() => { el.style.display = 'none'; }, 6000);
-}
-
-function paNum(v, d = 8) {
-  return v == null ? '—' : Number(v).toLocaleString('en-US', { maximumFractionDigits: d });
-}
-
-async function paLoad() {
-  try {
-    const data = await lvlRequest('/api/price-alerts');
-    _paAlerts = data.alerts || [];
-  } catch (err) {
-    _paAlerts = [];
-    paFeedback(String(err.message || err), 'err');
-  }
-  paRender();
-}
-
-function paRender() {
-  const list = document.getElementById('ms-pa-list');
-  const hist = document.getElementById('ms-pa-hist');
-  const hdr  = document.getElementById('ms-pa-hist-hdr');
-  const opts = document.getElementById('ms-pa-coin-options');
-  if (!list) return;
-
-  // Coin suggestions: the dashboard five plus anything already alerted on.
-  if (opts) {
-    const coins = Array.from(new Set(
-      Object.keys(MS_SYMBOLS).concat(_paAlerts.map(a => a.coin))
-    )).sort();
-    opts.innerHTML = coins.map(c => `<option value="${esc(c)}">`).join('');
-  }
-
-  const active = _paAlerts.filter(a => a.status === 'active');
-  const done   = _paAlerts.filter(a => a.status !== 'active');
-
-  list.innerHTML = active.length
-    ? active.map(paRowHtml).join('')
-    : `<div class="ms-lvl-empty">No active price alerts — add one above.</div>`;
-
-  if (hdr)  hdr.textContent = `${_paHistOpen ? '▾' : '▸'} History (${done.length})`;
-  if (hist) {
-    hist.className = `ms-pa-hist${_paHistOpen ? ' open' : ''}`;
-    hist.innerHTML = done.length
-      ? done.map(paRowHtml).join('')
-      : `<div class="ms-lvl-empty">Nothing triggered or cancelled yet.</div>`;
-  }
-}
-
-function paRowHtml(a) {
-  const gap    = a.gap_pct == null ? null : Number(a.gap_pct);
-  const near   = gap != null && gap <= Number(a.alert_pct);
-  const gapTxt = gap == null ? '—'
-    : `<span class="ms-pa-gap${near ? ' near' : ''}">${gap.toFixed(2)}%</span> ${esc(a.side || '')}`;
-  const when   = a.triggered_at ? ` · ${esc(a.triggered_at.replace('T', ' ').replace('Z', ' UTC'))}` : '';
-
-  return `<div class="ms-pa-row">
-    <span class="ms-pa-coin">${esc(a.coin)}</span>
-    <span class="ms-pa-target">${esc(paNum(a.target_price))}</span>
-    <span class="ms-pa-meta">
-      ${a.last_price != null ? `now ${esc(paNum(a.last_price))} · ${gapTxt}` : 'awaiting first check'}
-      · band ${esc(String(a.alert_pct))}%${a.notify_on_touch ? ' · +touch' : ''}${when}
-      ${a.note ? `<span class="ms-pa-note">${esc(a.note)}</span>` : ''}
-    </span>
-    <span class="ms-pa-badge ${esc(a.status)}">${esc(a.status)}</span>
-    <button class="ms-signal-cfg-btn" onclick="paEdit(${Number(a.id)})" title="Load into the form above">✎ Edit</button>
-    <button class="ms-lvl-del" onclick="paDelete(${Number(a.id)})" title="Delete this alert">✕ Delete</button>
+    <label class="al-chk"><input type="checkbox" data-al-in="early" ${al.early ? 'checked' : ''}> Also warn me early, when within
+      <input type="number" data-al-in="pct" min="0.2" max="20" step="0.1" value="${esc(String(al.pct))}">%</label>
+    <div class="pt-row"><input class="pt-note" data-al-in="note" maxlength="280" placeholder="Note (optional), e.g. retest of the breakout" value="${esc(al.note)}"></div>
+    <div><button class="pt-go al-go" type="button" onclick="alSave()" ${al.busy ? 'disabled' : ''}>Save alert</button><span class="al-err" id="al-err">${esc(al.err || '')}</span></div>
+    <div id="al-list"></div>
   </div>`;
+  alDist(); alRenderList();
 }
-
-function paToggleHistory() {
-  _paHistOpen = !_paHistOpen;
-  paRender();
+function alDist(){
+  const el = document.getElementById('al-dist'); if (!el || !al) return;
+  if (!(al.target > 0) || !(al.price > 0)) { el.textContent = al.price > 0 ? `Now ${mvFmtPrice(al.price)}` : ''; return; }
+  const d = (al.target - al.price) / al.price * 100;
+  el.innerHTML = `${d > 0 ? '+' : ''}${d.toFixed(2)}% ${d > 0 ? 'above' : 'below'} the last 4H close (${esc(mvFmtPrice(al.price))})`;
 }
-
-function paFormValues() {
-  const coin = (document.getElementById('ms-pa-coin').value || '').trim().toUpperCase();
-  const target = parseFloat(document.getElementById('ms-pa-target').value);
-  const pct = parseFloat(document.getElementById('ms-pa-pct').value);
-  const note = (document.getElementById('ms-pa-note').value || '').trim();
-  const touch = !!document.getElementById('ms-pa-touch').checked;
-  return { coin, target, pct, note, touch };
+function alRenderList(){
+  const el = document.getElementById('al-list'); if (!el || !al) return;
+  const list = alActiveFor(al.sym, al.market).sort((a, b) => b.target_price - a.target_price);
+  el.innerHTML = list.length ? `<div class="pt-sys" style="margin:10px 0 0">Active on ${esc(al.base)}: <span class="mvw-alerts" style="display:inline-flex">${list.map(a =>
+    `<span class="mvw-chip">🔔 ${esc(mvFmtPrice(a.target_price))}<button class="mvw-x" type="button" title="Delete" onclick="alDelete(${Number(a.id)})">✕</button></span>`).join(' ')}</span></div>` : '';
 }
-
-function paClearForm() {
-  ['ms-pa-coin', 'ms-pa-target', 'ms-pa-note'].forEach(id => {
-    const el = document.getElementById(id); if (el) el.value = '';
-  });
-  document.getElementById('ms-pa-pct').value = '1';
-  document.getElementById('ms-pa-touch').checked = false;
+function alChartTap(e, svg){
+  if (!al) return;
+  const r = svg.getBoundingClientRect(), vb = svg.viewBox.baseVal;
+  const yy = (e.clientY - r.top) * (vb.height / r.height), xx = (e.clientX - r.left) * (vb.width / r.width);
+  const lo = +svg.dataset.lo, hi = +svg.dataset.hi, top = +svg.dataset.pt, ph = +svg.dataset.ph;
+  if (!(ph > 0) || yy < top || yy > top + ph || xx > +svg.dataset.pw) return;
+  const price = Number((hi - (yy - top) / ph * (hi - lo)).toPrecision(5));
+  if (!(price > 0)) return;
+  al.target = price; al.err = null;
+  const inp = mvOpen && mvOpen.row.querySelector('[data-al-in="target"]'); if (inp) inp.value = String(price);
+  alDist(); ptRedrawChart();
 }
+document.addEventListener('input', e => {
+  const k = e.target.dataset && e.target.dataset.alIn;
+  if (!k || !al) return;
+  if (k === 'note') al.note = e.target.value;
+  else if (k === 'early') al.early = e.target.checked;
+  else if (k === 'pct') al.pct = parseFloat(e.target.value);
+  else if (k === 'target') { const v = parseFloat(String(e.target.value).replace(/,/g, '')); al.target = v > 0 ? v : null; alDist(); ptRedrawChart(); }
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && al && e.target.dataset && e.target.dataset.alIn && e.target.type !== 'checkbox') { e.preventDefault(); alSave(); }
+}, true);
 
-function paShowWarnings(data) {
-  const warnings = data.warnings || [];
-  if (warnings.length) paFeedback(warnings.join(' · '), 'warn');
-}
-
-async function paAdd() {
-  const { coin, target, pct, note, touch } = paFormValues();
-  if (!coin) { paFeedback('Enter a coin symbol first (e.g. BTC).', 'err'); return; }
-  if (!isFinite(target) || target <= 0) { paFeedback('Target price must be a positive number.', 'err'); return; }
-
+async function alSave(){
+  if (!al || al.busy) return;
+  const errEl = () => document.getElementById('al-err');
+  const fail = m => { al.err = m; const el = errEl(); if (el) el.textContent = m; };
+  if (!(al.target > 0)) return fail('Tap the chart or type a price first.');
+  if (al.early && !(al.pct >= 0.2 && al.pct <= 20)) return fail('Early warning must be 0.2–20 %.');
+  al.busy = true;
+  const { base, market, target } = al;
   try {
-    const data = await lvlRequest('/api/price-alerts', 'POST', {
-      coin, target_price: target, alert_pct: pct,
-      note: note || null, notify_on_touch: touch,
-    });
-    toast(`${coin} alert at ${paNum(target)} added`);
-    if ((data.warnings || []).length) paShowWarnings(data);
-    else paFeedback(`Watching ${coin} for ${paNum(target)} (±${pct}%).`);
-    paClearForm();
-    await paLoad();
-  } catch (err) {
-    paFeedback(String(err.message || err), 'err');
+    const d = await lvlRequest('/api/price-alerts', 'POST', {
+      coin: base, market, target_price: target,
+      alert_pct: al.early ? al.pct : AL_REACH_PCT, notify_on_touch: !!al.early, note: al.note.trim() || null });
+    toast(`🔔 ${base} alert at ${mvFmtPrice(target)} saved`);
+    (d.warnings || []).forEach(w => toast(w, 'warn'));
+    alClose();
+    await alLoad();
+  } catch (e) {
+    if (al) { al.busy = false; fail(String(e.message || e)); }
   }
 }
-
-function paEdit(id) {
-  const a = _paAlerts.find(x => Number(x.id) === Number(id));
-  if (!a) return;
-  _paEditId = Number(id);
-  document.getElementById('ms-pa-coin').value   = a.coin;
-  document.getElementById('ms-pa-target').value = a.target_price;
-  document.getElementById('ms-pa-pct').value    = a.alert_pct;
-  document.getElementById('ms-pa-note').value   = a.note || '';
-  document.getElementById('ms-pa-touch').checked = !!a.notify_on_touch;
-  document.getElementById('ms-pa-save-btn').style.display   = '';
-  document.getElementById('ms-pa-cancel-btn').style.display = '';
-  paFeedback(`Editing alert #${id} — the coin cannot be changed; delete and re-add instead.`);
+async function alDelete(id){
+  const a = alAlerts.find(x => Number(x.id) === Number(id));
+  if (!confirm(`Delete the ${a ? `${a.coin} alert at ${mvFmtPrice(a.target_price)}` : 'alert'}?`)) return;
+  try { await lvlRequest(`/api/price-alerts/${Number(id)}`, 'DELETE'); toast('Alert deleted'); }
+  catch (e) { toast(String(e.message || e), 'err'); }
+  await alLoad();
 }
-
-function paCancelEdit() {
-  _paEditId = null;
-  document.getElementById('ms-pa-save-btn').style.display   = 'none';
-  document.getElementById('ms-pa-cancel-btn').style.display = 'none';
-  paClearForm();
+async function alTestTelegram(){
+  try { const d = await lvlRequest('/api/telegram/test', 'POST'); toast(d.message || 'Test message sent'); }
+  catch (e) { toast(String(e.message || e), 'err'); }
 }
-
-async function paSaveEdit() {
-  if (_paEditId == null) return;
-  const { target, pct, note, touch } = paFormValues();
-  if (!isFinite(target) || target <= 0) { paFeedback('Target price must be a positive number.', 'err'); return; }
-
-  try {
-    const data = await lvlRequest(`/api/price-alerts/${_paEditId}`, 'PUT', {
-      target_price: target, alert_pct: pct,
-      note: note || null, notify_on_touch: touch,
-    });
-    toast(`Alert #${_paEditId} updated`);
-    paFeedback(data.rearmed
-      ? 'Target or band changed — the alert is armed again and can fire.'
-      : 'Alert updated.');
-    paCancelEdit();
-    await paLoad();
-  } catch (err) {
-    paFeedback(String(err.message || err), 'err');
-  }
-}
-
-async function paDelete(id) {
-  const a = _paAlerts.find(x => Number(x.id) === Number(id));
-  const what = a ? `${a.coin} at ${paNum(a.target_price)}` : `alert #${id}`;
-  if (!confirm(`Delete the alert for ${what}?`)) return;
-  try {
-    await lvlRequest(`/api/price-alerts/${Number(id)}`, 'DELETE');
-    toast('Alert deleted');
-    if (_paEditId === Number(id)) paCancelEdit();
-    await paLoad();
-  } catch (err) {
-    paFeedback(String(err.message || err), 'err');
-  }
-}
+mvwLoadBases();
 
 // ── Server data preload & one-time localStorage migration ─────────────────────
 
@@ -7631,15 +7357,14 @@ loadSignalConfig();
   efRestore(msCoin);
   whaleRestoreWatchlist(msCoin);
   positionRestoreManual();
-  loadLevels();
-  paLoad();
+  alLoad();
 })();
 setInterval(() => loadLayer2(), 300000);
 setInterval(() => loadLayer1(), 900000);
 setInterval(() => loadLayer3(), 120000);
 setInterval(() => loadSignalHistory(), 300000);
 setInterval(() => loadSignalState(false), 300000);
-setInterval(() => paLoad(), 60000);
+setInterval(() => alLoad(), 60000);
 setInterval(updateL1Timestamp, 60000);
 </script>
 </body>

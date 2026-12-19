@@ -208,7 +208,7 @@ The levels from Risk Management (2–5% stop, 3R) are taken as given. The struct
 1. **Layer 3 vote:** replace the 10-candle higher-lows counter (Whitepaper §4.4.2) with `current_read()["layer3_vote"]`: +1 Daily BULL, −1 Daily BEAR, 0 otherwise.
 2. **Tier criterion 7, "PAM setup":** confirms LONG/SHORT when a PAM SIGNAL fired in that direction within the last 2 bars.
 3. **Telegram:** on a new SIGNAL, send side, entry, stop, TP, R, grade and failed thesis checks. Then run Playbook Step 4 and Step 7 by hand as today.
-4. **Level Alerts:** pass the saved levels into `detect(df, levels=[...])`, so your own S/R counts for location and targets.
+4. **Your levels:** pass the coin's active price-alert targets (set on the Movers chart) plus its strong automatic levels into `detect(df, levels=[...])`, so your own S/R counts for location and targets.
 5. **Data:** `GET /api/v3/klines?interval=4h&limit=1000` per coin (≈ 166 days); keep a longer cache in SQLite for backtests. **Drop the last, still-forming candle before calling `detect()`**: the no-repaint guarantee holds only for closed candles.
 
 ## 10. Validation status

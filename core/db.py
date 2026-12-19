@@ -135,7 +135,8 @@ CREATE TABLE IF NOT EXISTS price_alerts (
     created_at           TEXT NOT NULL,
     triggered_at         TEXT,
     expires_at           TEXT,
-    updated_at           TEXT NOT NULL
+    updated_at           TEXT NOT NULL,
+    market               TEXT NOT NULL DEFAULT 'spot'   -- 'spot' | 'futures': where the price is read
 );
 CREATE INDEX IF NOT EXISTS idx_price_alerts_status ON price_alerts (status, coin);
 
@@ -289,6 +290,7 @@ def init_db() -> None:
 # them to an existing database, so they are added here (idempotent).
 _ADDED_COLUMNS = {
     "pam_signals": (("setup", "TEXT DEFAULT 'pullback'"), ("order_type", "TEXT DEFAULT 'market'")),
+    "price_alerts": (("market", "TEXT NOT NULL DEFAULT 'spot'"),),
 }
 
 
@@ -719,7 +721,8 @@ def signal_config_set_all(cfg: dict) -> None:
 
 _PA_COLUMNS = ("id", "coin", "target_price", "alert_pct", "status", "note",
                "notify_on_touch", "approach_notified_at", "touched_notified_at",
-               "last_price", "created_at", "triggered_at", "expires_at", "updated_at")
+               "last_price", "created_at", "triggered_at", "expires_at", "updated_at",
+               "market")
 
 # Fields callers may write through price_alerts_update().
 _PA_WRITABLE = ("coin", "target_price", "alert_pct", "status", "note",
@@ -735,17 +738,17 @@ def _pa_row(row) -> dict:
 
 def price_alerts_insert(coin: str, target_price: float, alert_pct: float,
                          note: Optional[str] = None, notify_on_touch: bool = False,
-                         expires_at: Optional[str] = None) -> dict:
+                         expires_at: Optional[str] = None, market: str = "spot") -> dict:
     """Create one alert and return the stored row (including its new id)."""
     now = _now()
     with _conn() as c:
         cur = c.execute(
             "INSERT INTO price_alerts "
             "(coin, target_price, alert_pct, status, note, notify_on_touch, "
-            "created_at, expires_at, updated_at) "
-            "VALUES (?,?,?,'active',?,?,?,?,?)",
+            "created_at, expires_at, updated_at, market) "
+            "VALUES (?,?,?,'active',?,?,?,?,?,?)",
             (coin, target_price, alert_pct, note, 1 if notify_on_touch else 0,
-             now, expires_at, now),
+             now, expires_at, now, market or "spot"),
         )
         row = c.execute("SELECT * FROM price_alerts WHERE id=?", (cur.lastrowid,)).fetchone()
     return _pa_row(row)
@@ -780,6 +783,26 @@ def price_alerts_active_coins() -> list:
             "SELECT DISTINCT coin FROM price_alerts WHERE status='active' ORDER BY coin"
         ).fetchall()
     return [r["coin"] for r in rows]
+
+
+def price_alerts_active_keys() -> list:
+    """Distinct (coin, market) pairs with at least one active alert."""
+    with _conn() as c:
+        rows = c.execute(
+            "SELECT DISTINCT coin, COALESCE(market, 'spot') AS market FROM price_alerts "
+            "WHERE status='active' ORDER BY coin"
+        ).fetchall()
+    return [(r["coin"], r["market"]) for r in rows]
+
+
+def price_alerts_active_targets(coin: str) -> list:
+    """Target prices of a coin's active alerts (any market): its manual levels."""
+    with _conn() as c:
+        rows = c.execute(
+            "SELECT target_price FROM price_alerts WHERE status='active' AND coin=? "
+            "ORDER BY target_price", ((coin or "").upper(),)
+        ).fetchall()
+    return [float(r["target_price"]) for r in rows]
 
 
 def price_alerts_update(alert_id: int, **fields) -> Optional[dict]:

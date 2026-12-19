@@ -9,20 +9,13 @@ Storage: SQLite, the `price_alerts` table in data/infinity.db (see core/db.py).
 No JSON file — this feature has no reason to repeat the level watcher's
 flat-file exception.
 
-Separate from the Resistance/Support Level Watcher (core/level_watcher.py) and
-deliberately simpler:
+Alerts are set by hand from the Movers chart (spot or USD-M futures; the
+`market` column says where the price is read). They are the only alert system:
+the Resistance/Support Level Watcher was removed on 2026-12-19, and the active
+targets now double as the coin's "your levels" for the Price Action Model.
 
-  | | Level alerts | Price alerts |
-  |-| ------------ | ------------ |
-  | Levels come from | a per-coin watch list | one row per target |
-  | Confirmation | two consecutive checks | **none** |
-  | Label | geometry (resistance/support) | plain below/above target |
-  | After firing | hysteresis re-arm | one-shot, status='triggered' |
-
-There is **no two-check confirmation** here, and that is the point: the user
-picked this exact price on purpose, so a minute of delay defeats the feature.
-The level watcher confirms because its job is to filter an unsolicited stream;
-a price alert is a standing request.
+There is **no two-check confirmation**: the user picked this exact price on
+purpose, so a minute of delay defeats the feature. Each alert is one-shot.
 
 This module makes no HTTP calls. check_price_alerts() is handed prices and
 candle windows the scheduler already fetched, which keeps it cheap to unit
@@ -90,6 +83,19 @@ def symbol_for(coin: str) -> str:
     """'BTC' -> 'BTCUSDT'. Already-suffixed input is passed through."""
     coin = (coin or "").strip().upper()
     return coin if coin.endswith("USDT") else coin + "USDT"
+
+
+MARKETS = ("spot", "futures")
+
+
+def price_key(coin: str, market: str = "spot") -> str:
+    """Key into the price / window maps: 'BTCUSDT' for spot, 'F:BTCUSDT' for futures."""
+    sym = symbol_for(coin)
+    return "F:" + sym if (market or "spot") == "futures" else sym
+
+
+def coin_label(coin: str, market: str = "spot") -> str:
+    return f"{coin} (futures)" if (market or "spot") == "futures" else coin
 
 
 # ── Pure helpers ──────────────────────────────────────────────────────────────
@@ -203,11 +209,13 @@ def format_approach(coin: str, target: float, price: float,
     return "\n".join(lines)
 
 
-def format_touch(coin: str, target: float, price: float) -> str:
-    return (
+def format_touch(coin: str, target: float, price: float,
+                 note: Optional[str] = None) -> str:
+    text = (
         f"✅ {coin} reached {target:,.8g}\n"
         f"Current: {price:,.8g}"
     )
+    return f"{text}\nNote: {note}" if note else text
 
 
 # ── Checker ───────────────────────────────────────────────────────────────────
@@ -255,7 +263,9 @@ def check_price_alerts(price_map: dict, window_map: Optional[dict] = None,
                 expired.append({"id": alert_id, "coin": coin, "target": target})
                 continue
 
-            symbol = symbol_for(coin)
+            market = (row.get("market") or "spot")
+            symbol = price_key(coin, market)
+            label  = coin_label(coin, market)
             price  = _num(price_map.get(symbol))
             if price is None or price <= 0:
                 skipped += 1
@@ -274,7 +284,11 @@ def check_price_alerts(price_map: dict, window_map: Optional[dict] = None,
                     _db.price_alerts_update(alert_id, last_price=price)
                     continue
 
-                text = format_approach(coin, target, price, gap, row.get("note"))
+                # Already at the target (a plain "reaches" alert, or a jump past
+                # the band): say "reached" rather than "x% away".
+                text = (format_touch(label, target, price, row.get("note"))
+                        if is_touched and not on_touch
+                        else format_approach(label, target, price, gap, row.get("note")))
                 if not notify(text):
                     # Unconfigured or failed send: leave the row untouched so
                     # the next tick retries rather than losing the alert.
@@ -302,7 +316,7 @@ def check_price_alerts(price_map: dict, window_map: Optional[dict] = None,
                 if not is_touched:
                     _db.price_alerts_update(alert_id, last_price=price)
                     continue
-                if not notify(format_touch(coin, target, price)):
+                if not notify(format_touch(label, target, price)):
                     print(f"⚠️  Price alerts: {coin} target {target} touch not delivered")
                     continue
                 _db.price_alerts_update(
