@@ -104,12 +104,15 @@ impulse candle k = first k in (s, t] with
                    C_k > O_k  and  C_k − O_k ≥ disp_min × ATR_k          (displacement, default 0.8)
                    and  L_{k+1} − H_{k−1} ≥ fvg_min × ATR_k               (open gap around k, default 0.10)
 origin candle j  = last bearish candle (C < O) before k, at most 3 bars before min(s, k−1)
-zone             = [ min(L_j .. L_{k−1}) , max(O_j, C_j) ]
+zone             = [ L_j , max(O_j, C_j) ]          one candle: wick (far edge) .. body top (near edge)
+                   (zone_mode="base", the 2026-12-18 rule: [ min(L_j .. L_{k−1}) , max(O_j, C_j) ])
 imbalance        = [ H_{k−1} , L_{k+1} ]                                   (stored as gap_lo / gap_hi)
 no such k        → no zone
 ```
 
 The gap of the break candle itself (`k = t`) is only known after the next candle closes, so that zone is created one bar later. The old rule (largest gap anywhere in the impulse, no displacement check) is still available as `imbalance_mode="impulse"`, `disp_min=0`.
+
+**One candle, 4H** (2026-12-19). The zone is the origin candle alone — for demand its low to its body top, for supply its body bottom to its high — not the whole base before the impulse, so zones are tighter (median width 1.90 % → 1.28 % on the simulated data) and stops beyond them closer. **Daily zones are context only** (`htf_zone_location = False`): they are drawn and still serve as targets, but are no longer an entry location (G3) or a scenario entry area.
 
 Lifecycle: **touch** (= mitigation) when `L ≤ top`; **dead** when `C < bottom` (a body close through it). **Fresh** = no touch before the current pullback started. With `require_fresh` (default on) a zone that was already touched is **not a location** for G3 or for the scenario entry areas: its orders are used up (Common Mistakes, trap 5). Supply zones mirror all of this.
 
@@ -124,7 +127,7 @@ Evaluated on 4H bar `t`, using Daily data up to the **last closed Daily candle**
 | **G1 Bias** | 1 | Daily state = BULL |
 | **G2 Trigger** | 3 | Last internal high `I` is a lower high (`I < previous internal high`) and `C_{t−1} ≤ I < C_t`: the first close above the pullback's last LH. Each LH is evaluated once. |
 | **G3 Location** | 2 | Pullback low `P = min(L)` since `I` satisfies **any** of: inside a live, **fresh** demand zone (4H or Daily), Daily discount `0.50 ≤ r ≤ 0.886`, or within `0.5 × ATR` of a saved S/R level with `C_t` above it |
-| **G4 Stop** | 6 | `SL = P − 0.5 × ATR_4H`; `stop% = (E − SL)/E` must be **2–5%** |
+| **G4 Stop** | 6 | `SL = P − 0.5 × ATR_4H`; a stop tighter than 2 % is widened to 2 % (`stop_widened`); `stop% = (E − SL)/E` must then be **≤ 5%** |
 | **G5 Reward** | 6 | `R = (TP − E)/(E − SL) ≥ 3` |
 
 **Entry** `E = C_t` (the trigger close; a limit on the retest is fine in practice).
@@ -192,6 +195,9 @@ Grade: **A ≥ 70 · B 50–69 · C < 50.** The grade does **not** change risk; 
 | `ltf_swing_mult` | 2.0 | 15m swing size, × ATR_15m (§13) |
 | `ltf_stop_buf` | 0.5 | 15m stop buffer, × ATR_15m |
 | `ltf_tap_hours` | 24 | how far back the 15m tap of the area may be |
+| `zone_mode` | candle | `candle` (origin candle only, §5) or `base` (origin through the candle before the impulse) |
+| `htf_zone_location` | off | 1D zones as an entry location (off = context and targets only) |
+| `stop_floor` | on | widen a stop tighter than `stop_min_pct` to it (4H setups, scenarios, 15m) |
 
 The levels from Risk Management (2–5% stop, 3R) are taken as given. The structural ones (`swing_mult`, discount band, `fvg_min`) are starting values and need a real-data backtest before they are trusted.
 

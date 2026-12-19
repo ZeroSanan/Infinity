@@ -60,6 +60,12 @@ class PAMConfig:
     ltf_swing_mult: float = 2.0     # 15m swing = reversal >= 2.0 x ATR_15m (spec §13)
     ltf_stop_buf: float = 0.5       # 15m stop buffer, x ATR_15m
     ltf_tap_hours: int = 24         # the area tap must be within the last 24h (= 6 x 4H, as ARMED)
+    # ── 2026-12-19: one-candle zones ──
+    zone_mode: str = "candle"       # "candle": the zone is the origin candle only (body = near edge,
+                                    # wick = far edge); "base": origin through the candle before the
+                                    # impulse, lowest low / highest high (the 2026-12-18 rule)
+    htf_zone_location: bool = False # 1D zones are context (chart, targets) but not an entry location
+    stop_floor: bool = True         # a structural stop tighter than stop_min_pct is widened to it
 
 
 # ----------------------------------------------------------------------------
@@ -217,7 +223,10 @@ def structure(df, cfg: PAMConfig, mult, range_bars) -> Structure:
                 continue
             lo_j = max(min(s, k - 1) - cfg.origin_lookback, 0)
             j = next((j for j in range(k - 1, lo_j - 1, -1) if c[j] < o[j]), min(s, k - 1))
-            bot, top = l[min(j, s):k].min(), max(o[j], c[j])
+            if cfg.zone_mode == "candle":
+                bot, top = l[j], max(o[j], c[j])
+            else:
+                bot, top = l[min(j, s):k].min(), max(o[j], c[j])
             if top > bot:
                 return Zone("demand", t, j, bot, top, g, impulse=k, gap_lo=h[k - 1], gap_hi=l[k + 1])
         return None
@@ -231,7 +240,10 @@ def structure(df, cfg: PAMConfig, mult, range_bars) -> Structure:
                 continue
             lo_j = max(min(s, k - 1) - cfg.origin_lookback, 0)
             j = next((j for j in range(k - 1, lo_j - 1, -1) if c[j] > o[j]), min(s, k - 1))
-            bot, top = min(o[j], c[j]), h[min(j, s):k].max()
+            if cfg.zone_mode == "candle":
+                bot, top = min(o[j], c[j]), h[j]
+            else:
+                bot, top = min(o[j], c[j]), h[min(j, s):k].max()
             if top > bot:
                 return Zone("supply", t, j, bot, top, g, impulse=k, gap_lo=h[k + 1], gap_hi=l[k - 1])
         return None
@@ -343,6 +355,14 @@ def _unbroken_highs(piv, c, upto, above):
     return out
 
 
+def _floor_stop(E, SL, cfg):
+    """LONG side (SHORT runs mirrored): a stop tighter than stop_min_pct is widened to it, so the
+    Risk Management sizing table (2–5 %) applies; it stays beyond structure. Returns (stop, widened)."""
+    if cfg.stop_floor and E > SL and (E - SL) / abs(E) * 100 < cfg.stop_min_pct:
+        return E - abs(E) * cfg.stop_min_pct / 100, True
+    return SL, False
+
+
 def _eq_highs(piv, c, upto, above):
     """Unbroken equal highs (EQH) confirmed by bar `upto`: resting buy-side liquidity.
     The pool sits at the higher of the two equal highs; a close above it uses it up."""
@@ -397,7 +417,8 @@ def _detect_long(df4, cfg: PAMConfig, levels=()):
         r = (B - PL) / (B - A) if (np.isfinite(A) and np.isfinite(B) and B > A) else np.nan
         discount = bool(np.isfinite(r) and cfg.disc_lo <= r <= cfg.disc_hi)
         z4 = [z for z in E4.zones if z.kind == "demand" and z.created <= pl_i and z.alive(t) and PL <= z.top]
-        zD = [z for z in ED.zones if z.kind == "demand" and z.alive(di) and PL <= z.top]
+        zD = [z for z in ED.zones if z.kind == "demand" and z.alive(di) and PL <= z.top] \
+            if cfg.htf_zone_location else []
         # fresh = first visit: no touch before this pullback began (4H bar ifh.idx / its Daily candle)
         d0 = day_idx[ifh.idx] + 1
         f4, fD = [z for z in z4 if z.fresh(ifh.idx)], [z for z in zD if z.fresh(d0)]
@@ -409,7 +430,8 @@ def _detect_long(df4, cfg: PAMConfig, levels=()):
         if not (zones or discount or lvl): reasons.append("no_location")
 
         # Step 6 levels
-        E = c[t]; SL = PL - cfg.stop_buf * a[t]; risk = E - SL
+        E = c[t]; SL = PL - cfg.stop_buf * a[t]
+        SL, widened = _floor_stop(E, SL, cfg); risk = E - SL
         stop_pct = risk / abs(E) * 100
         if not (cfg.stop_min_pct <= stop_pct <= cfg.stop_max_pct):
             reasons.append(f"stop_pct={stop_pct:.2f}")
@@ -449,7 +471,7 @@ def _detect_long(df4, cfg: PAMConfig, levels=()):
         score = sum(comp.values())
 
         rows.append(dict(time=df4.index[t], bar=t, status="SIGNAL" if not reasons else "REJECTED",
-                         setup="pullback", order="market",
+                         setup="pullback", order="market", stop_widened=widened,
                          entry=E, stop=SL, tp=TP, tp_source=tp_src, stop_pct=stop_pct, R=R,
                          score=round(score, 1), retrace=r, in_zone=bool(zones), fresh_zone=bool(fresh),
                          at_level=bool(lvl), discount=discount, sweep=comp["sweep"] > 0,
@@ -501,7 +523,7 @@ def _sweep_long(df4, cfg, levels, E4, ED, dD, cD, day_idx):
         low = l[s_:t + 1].min()
         gap_top = l[k_ok + 1]
         E, otype = (gap_top, "limit") if c[t] > gap_top else (c[t], "market")
-        SL = low - cfg.stop_buf * a[t]; risk = E - SL
+        SL, widened = _floor_stop(E, low - cfg.stop_buf * a[t], cfg); risk = E - SL
         stop_pct = risk / abs(E) * 100
         if not (cfg.stop_min_pct <= stop_pct <= cfg.stop_max_pct):
             reasons.append(f"stop_pct={stop_pct:.2f}")
@@ -529,7 +551,7 @@ def _sweep_long(df4, cfg, levels, E4, ED, dD, cD, day_idx):
             er = 0
         comp["trend"] = float(max(er, 0) * 15)
         rows.append(dict(time=df4.index[t], bar=t, status="SIGNAL" if not reasons else "REJECTED",
-                         setup="sweep", order=otype, entry=E, stop=SL, tp=TP, tp_source=tp_src, stop_pct=stop_pct, R=R,
+                         setup="sweep", order=otype, stop_widened=widened, entry=E, stop=SL, tp=TP, tp_source=tp_src, stop_pct=stop_pct, R=R,
                          score=round(sum(comp.values()), 1), retrace=r, in_zone=bool(zs), fresh_zone=bool(zs),
                          at_level=False, discount=discount, sweep=True, swept_level=float(E4.event_level[s_]),
                          reasons=";".join(reasons), **{f"q_{k}": round(v, 1) for k, v in comp.items()}))
@@ -674,7 +696,7 @@ def _scenario_long(df4, cfg, levels, setups_side):
             f = z.fresh(start)
             if f or not cfg.require_fresh:
                 areas.append((z.bottom, z.top, "4H demand" + (" (fresh)" if f else "")))
-    for z in ED.zones:
+    for z in (ED.zones if cfg.htf_zone_location else []):
         if z.kind == "demand" and z.alive(di) and z.bottom <= price:
             f = z.fresh(dstart)
             if f or not cfg.require_fresh:
@@ -712,6 +734,8 @@ def _scenario_long(df4, cfg, levels, setups_side):
         E, SL = hi, lo - cfg.stop_buf * a
         out.update(status="WAITING", distance_pct=(price - hi) / abs(price) * 100,
                    note="needs a pullback into the area, then a 4H trigger (levels are estimates)")
+    SL, widened = _floor_stop(E, SL, cfg)
+    out["stop_widened"] = widened
     tg = _long_targets(E, A, B, ED, E4, di, t, cD, a, levels, c, cfg)
     if tg:
         p, s_ = min(tg, key=lambda x: x[0]); TP, TPs = _tp_from(p, E, cfg.tp_haircut * a), s_
@@ -842,8 +866,7 @@ def _ltf_long(df4, df15, cfg, levels, scen):
     else:
         E, otype = c[shift], "market"
     SL = low - cfg.ltf_stop_buf * E15.atr[shift]
-    if (E - SL) / abs(E) * 100 < cfg.stop_min_pct:
-        SL, out["stop_widened"] = E - abs(E) * cfg.stop_min_pct / 100, True
+    SL, out["stop_widened"] = _floor_stop(E, SL, PAMConfig(**{**cfg.__dict__, "stop_floor": True}))
     risk = E - SL
     tg = _long_targets(E, A, B, ED, E4, di, t4, cD, a4, levels, c4, cfg)
     if tg:

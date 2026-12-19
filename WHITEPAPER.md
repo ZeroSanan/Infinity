@@ -511,7 +511,7 @@ PAM turns the chart-reading steps of the trading playbook (Step 1 bias, Step 2 l
 - *Swings:* an ATR zigzag (reversal ≥ 2 × ATR(14)) on Daily and 4H. Each swing is labelled against the previous one of its kind: HH / HL / LH / LL, or EQH / EQL within 0.1 × ATR (resting liquidity). A swing is usable only from the bar that confirmed it.
 - *Breaks:* a close beyond the last unbroken swing. A wick beyond it without a close is a *sweep* (liquidity grab), not a break.
 - *State:* BULL, BULL_PENDING, RANGE, BEAR_PENDING, BEAR. A break with the trend is a BOS; the first break against it is a CHOCH and moves the state to PENDING; the next break the new way confirms the new trend. A trend persists until an opposite break.
-- *Zones:* a demand (supply) zone is created only by a BOS. Its **impulse candle** is the first candle after the swing with a body ≥ **0.8 × ATR** (displacement) that leaves an **open gap** ≥ 0.1 × ATR between the wicks of the candles before and after it; the zone is the base from the last opposite candle before that impulse (origin) down to its lowest low. No such candle → no zone. It is touched (mitigated) when price returns into it and dies on a body close through it; *fresh* means no touch before the current pullback, and **only fresh zones count as an entry location**.
+- *Zones:* a demand (supply) zone is created only by a BOS. Its **impulse candle** is the first candle after the swing with a body ≥ **0.8 × ATR** (displacement) that leaves an **open gap** ≥ 0.1 × ATR between the wicks of the candles before and after it; the zone is **that one 4H origin candle** — the last opposite candle before the impulse — from its wick (far edge) to its body (near edge): for demand its low to its body top, for supply its body bottom to its high (since 2026-12-19; before, it spanned the whole base). No such candle → no zone. **Daily zones are context only**: drawn and used as targets, never an entry location. It is touched (mitigated) when price returns into it and dies on a body close through it; *fresh* means no touch before the current pullback, and **only fresh zones count as an entry location**.
 
 **Setup gates** (LONG shown; SHORT is the same rules on the mirrored series, which is tested):
 
@@ -519,8 +519,8 @@ PAM turns the chart-reading steps of the trading playbook (Step 1 bias, Step 2 l
 |------|------|
 | G1 Bias | Daily state = BULL |
 | G2 Trigger | first 4H close back above the pullback's last lower high (internal fractal pivots) |
-| G3 Location | pullback low inside a live, **fresh** demand zone, or in the Daily discount band (0.50–0.886 retracement), or within 0.5 × ATR of your saved level |
-| G4 Stop | stop = pullback low − 0.5 × ATR(4H); stop distance must be **2–5 %** |
+| G3 Location | pullback low inside a live, **fresh** 4H demand zone, or in the Daily discount band (0.50–0.886 retracement), or within 0.5 × ATR of your saved level |
+| G4 Stop | stop = pullback low − 0.5 × ATR(4H); a stop tighter than 2 % is widened to 2 %; the distance must be **≤ 5 %** |
 | G5 Reward | target = the **nearest** opposing level (Daily leg high, unbroken swing high, supply zone, your level, unbroken **equal highs** = resting liquidity) − 0.1 × ATR, else a measured move; R must be **≥ 3** |
 
 Entry is the trigger close (`setup = "pullback"`, market order).
@@ -539,7 +539,7 @@ Entry is the trigger close (`setup = "pullback"`, market order).
 | **WAITING** | Daily is in that direction but price is away from every entry area; `distance_pct` is how far the nearest area is. Entry and stop are **estimates** (area top, area bottom − 0.5 × ATR) |
 | **BLOCKED** | Daily is not in that direction. `flip_level` is the Daily close that would change that: the latest unbroken Daily swing high (bull) or low (bear) |
 
-Entry areas are the same as gate G3: live 4H / 1D zones, the Daily discount (premium) band and saved levels. Each scenario carries the area with its source, the trigger or estimated entry, stop and stop %, target and its source, R, and `viable` (stop 2–5 % and R ≥ 3 — the SIGNAL gates). `lead` is the side with the most advanced status (ACTIVE > ARMED > WAITING, viable first); never a NO_TRADE or BLOCKED side, so none when neither qualifies. Targets exit 0.1 × ATR before the opposing level, but never on the wrong side of the entry: if the haircut would cross it, the target is the level itself (R ≈ 0, so the trade fails) — the same rule in `detect()`. The bear side runs on the mirrored series, so it is the bull logic exactly (tested). `chart_data(bars=120)` adds what a chart needs: the last 120 candles, 4H and 1D swings with labels, BOS / CHoCH events with the broken level, the 2 nearest live zones per timeframe and kind, and the automatic `sr_levels`.
+Entry areas are the same as gate G3: live fresh 4H zones, the Daily discount (premium) band and saved levels. Each scenario carries the area with its source, the trigger or estimated entry, stop and stop %, target and its source, R, and `viable` (stop 2–5 % and R ≥ 3 — the SIGNAL gates). `lead` is the side with the most advanced status (ACTIVE > ARMED > WAITING, viable first); never a NO_TRADE or BLOCKED side, so none when neither qualifies. Targets exit 0.1 × ATR before the opposing level, but never on the wrong side of the entry: if the haircut would cross it, the target is the level itself (R ≈ 0, so the trade fails) — the same rule in `detect()`. The bear side runs on the mirrored series, so it is the bull logic exactly (tested). `chart_data(bars=120)` adds what a chart needs: the last 120 candles, 4H and 1D swings with labels, BOS / CHoCH events with the broken level, the 2 nearest live zones per timeframe and kind, and the automatic `sr_levels`.
 
 **Automatic support and resistance** (spec §12). `sr_levels(df4)` finds the strongest levels around the last closed 4H price from the candles it is given (no look-ahead):
 
@@ -2013,12 +2013,13 @@ atr_multiple = |target %| / ATR %
 | PAM | Equal highs / lows | within 0.10 × ATR |
 | PAM | Zone imbalance minimum | 0.10 × ATR, at the impulse candle after the origin |
 | PAM | Zone displacement (impulse body) | ≥ 0.8 × ATR |
+| PAM | Zone shape | one 4H origin candle, wick to body; 1D zones context only |
 | PAM | Sweep reversal window | 6 bars after the sweep |
 | PAM | 15m swing size / stop buffer | 2.0 / 0.5 × ATR(15m) |
 | PAM | 15m stop floor / tap window | 2 % / 24 h |
 | PAM | Discount band / golden band | 0.50–0.886 / 0.618–0.786 retracement |
 | PAM | S/R level touch / stop buffer / TP haircut | 0.5 / 0.5 / 0.1 × ATR(4H) |
-| PAM | Stop distance (gate G4) | 2–5 % |
+| PAM | Stop distance (gate G4) | 2–5 % (tighter stops widened to 2 %) |
 | PAM | Reward (gate G5) | R ≥ 3 |
 | PAM | Grades | A ≥ 70 · B 50–69 · C < 50 |
 | PAM | Telegram alert maximum age | 12 h after the trigger bar closed (4H) · 2 h after the shift candle (15m) |
