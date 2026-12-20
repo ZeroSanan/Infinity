@@ -1397,8 +1397,14 @@ def _pam_compact(symbol: str, market: str = "spot") -> dict:
         side = lambda s: {"status": s["status"], "distance_pct": s.get("distance_pct"),
                           "R": s.get("R"), "viable": s.get("viable"),
                           "reason": s.get("reason") or ""}
+        zt = pam.zone_trades(df, levels=list(levels))
+        zone = None
+        if zt["best"]:
+            z = zt[zt["best"]]
+            zone = {"side": zt["best"], "status": z["status"], "trend": z["trend"], "R": z.get("R"),
+                    "viable": z.get("viable"), "distance_pct": z.get("distance_pct"), "reason": z.get("reason") or ""}
         return {"daily_state": sc["bull"]["daily_state"],   # bull side holds the real (unmirrored) state
-                "bull": side(sc["bull"]), "bear": side(sc["bear"]), "lead": sc["lead"]}
+                "bull": side(sc["bull"]), "bear": side(sc["bear"]), "lead": sc["lead"], "zone": zone}
     return _pam_run(symbol, market, "compact", build)
 
 
@@ -1501,7 +1507,7 @@ def api_movers_pam():
             r = _pam_compact(sym, market)
         except Exception as exc:                 # _pam_compact already catches; belt and braces
             r = {"status": "error", "message": str(exc)}
-        out = {k: r.get(k) for k in ("status", "daily_state", "bull", "bear", "lead")}
+        out = {k: r.get(k) for k in ("status", "daily_state", "bull", "bear", "lead", "zone")}
         if r.get("status") != "ok":
             out["message"] = r.get("message")
         return sym, out

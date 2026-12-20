@@ -40,6 +40,8 @@ class PAMConfig:
     fvg_min: float = 0.10           # min imbalance size, x ATR
     origin_lookback: int = 3        # bars searched for the zone origin candle
     disc_lo: float = 0.50           # discount band (retracement of Daily leg)
+    scenario_discount_area: bool = False   # scenarios: the 50–88.6 % Daily band as an entry area (off = zones and your levels only)
+    zone_trades: bool = True        # zone-to-zone trades (spec §14): buy demand / sell supply, any Daily trend
     disc_hi: float = 0.886
     level_tol: float = 0.5          # user S/R level touch tolerance, x ATR_4H
     stop_buf: float = 0.5           # stop buffer, x ATR_4H
@@ -701,12 +703,12 @@ def _scenario_long(df4, cfg, levels, setups_side):
             f = z.fresh(dstart)
             if f or not cfg.require_fresh:
                 areas.append((z.bottom, z.top, "1D demand" + (" (fresh)" if f else "")))
-    if np.isfinite(A) and np.isfinite(B) and B > A:
+    if cfg.scenario_discount_area and np.isfinite(A) and np.isfinite(B) and B > A:
         lo, hi = B - cfg.disc_hi * (B - A), B - cfg.disc_lo * (B - A)
         if lo <= price: areas.append((lo, hi, "discount 50–88.6%"))
     areas += [(v - cfg.level_tol * a, v + cfg.level_tol * a, "your level") for v in levels if v - cfg.level_tol * a <= price]
     if not areas:
-        out.update(status="WAITING", note="trend agrees but there is no entry area below price")
+        out.update(status="WAITING", note="trend agrees but there is no fresh zone or level of yours below price")
         return out
     recent_low = l[max(0, t - 5):t + 1].min()
     near = cfg.area_near_atr * a
@@ -759,6 +761,12 @@ def _scenario_long(df4, cfg, levels, setups_side):
     return out
 
 
+def _swap_words(txt):
+    """Mirror a source label: highs <-> lows, supply <-> demand."""
+    sw = {"high": "low", "low": "high", "highs": "lows", "lows": "highs", "supply": "demand", "demand": "supply"}
+    return " ".join(sw.get(w, w) for w in txt.split(" "))
+
+
 def _flip_scenario(s):
     neg = lambda v: None if v is None else -v
     s = dict(s)
@@ -766,6 +774,8 @@ def _flip_scenario(s):
         s[k] = neg(s.get(k))
     if s.get("area"):
         a = s["area"]; s["area"] = dict(lo=-a["hi"], hi=-a["lo"], source=a["source"].replace("demand", "supply"))
+    if s.get("tp_source"):
+        s["tp_source"] = _swap_words(s["tp_source"])
     s["daily_state"] = {"BULL": "BEAR", "BEAR": "BULL", "BULL_PENDING": "BEAR_PENDING",
                         "BEAR_PENDING": "BULL_PENDING"}.get(s["daily_state"], s["daily_state"])
     s["note"] = (s.get("note") or "").replace("bullish", "bearish").replace("close above the flip", "close below the flip") \
@@ -789,6 +799,92 @@ def scenarios(df4: pd.DataFrame, cfg: PAMConfig | None = None, levels=(), setups
     bear = _flip_scenario(_scenario_long(mirror(df4), cfg, [-v for v in levels], bear_rows))
     best = min((("bull", bull), ("bear", bear)), key=lambda x: (SCEN_ORDER[x[1]["status"]], not x[1].get("viable")))
     return dict(bull=bull, bear=bear, lead=best[0] if best[1]["status"] not in ("BLOCKED", "NO_TRADE") else None)
+
+
+# ----------------------------------------------------------------------------
+# Zone-to-zone trades (spec §14): buy a fresh 4H demand zone, sell at the nearest
+# opposing level above it (supply zone, unbroken swing high, equal highs, your level),
+# in ANY Daily trend. The reward ratio decides, not the bias: stop 2–5 %, R >= 3.
+#   AT_ZONE   price is at the zone and the trade passes (limit at the zone top)
+#   NO_TRADE  price is at the zone but the trade fails stop / R (reason)
+#   WAITING   the nearest fresh zone is below price (distance_pct); numbers are the plan
+#   NONE      no fresh 4H demand zone below price
+# ----------------------------------------------------------------------------
+ZONE_ORDER = {"AT_ZONE": 0, "WAITING": 1, "NO_TRADE": 2, "NONE": 3}
+
+
+def _zone_long(df4, cfg, levels):
+    o, h, l, c = (df4[k].to_numpy(float) for k in ("open", "high", "low", "close"))
+    t = len(c) - 1
+    E4 = structure(df4, cfg, cfg.swing_mult_ltf, cfg.range_bars_ltf)
+    dD = _daily_complete(df4)
+    ED = structure(dD, cfg, cfg.swing_mult_htf, cfg.range_bars_htf)
+    cD, di, a = dD["close"].to_numpy(float), len(dD) - 1, E4.atr[t]
+    price, bias = c[t], int(ED.state[di]) if len(dD) else RANGE
+    trend = "with trend" if bias == BULL else "counter-trend" if bias in (BEAR, BEAR_P) else "no clear trend"
+    out = dict(status="NONE", daily_state=STATE_NAME[bias], trend=trend, price=price, area=None, entry=None,
+               order=None, stop=None, tp=None, tp_source=None, stop_pct=None, R=None, viable=None,
+               distance_pct=None, note="no fresh 4H demand zone below price", reason="")
+    if not np.isfinite(a) or a <= 0:
+        return out
+    near, since = cfg.area_near_atr * a, max(0, t - 5)     # touches in the last 6 bars = this visit
+    cand = [z for z in E4.zones if z.kind == "demand" and z.alive(t) and z.bottom <= price and z.fresh(since)]
+    if not cand:
+        return out
+    z = max(cand, key=lambda q: q.top)                     # the first zone price meets on the way down
+    out["area"] = dict(lo=z.bottom, hi=z.top, source="4H demand (fresh)")
+    recent_low = l[since:t + 1].min()
+    at = recent_low <= z.top and z.bottom - cfg.stop_buf * a <= price <= z.top + near
+    if price <= z.top:
+        E, order = price, "market"
+    else:
+        E, order = z.top, "limit"
+    SL, widened = _floor_stop(E, z.bottom - cfg.stop_buf * a, cfg)
+    tg = [(zz.bottom, "4H supply") for zz in E4.zones if zz.kind == "supply" and zz.alive(t) and zz.bottom > E]
+    tg += [(p, "4H swing high") for p in _unbroken_highs(E4.pivots, c, t, E)]
+    tg += [(zz.bottom, "1D supply") for zz in ED.zones if zz.kind == "supply" and zz.alive(di) and zz.bottom > E]
+    tg += [(p, "daily swing high") for p in _unbroken_highs(ED.pivots, cD, di, E)]
+    tg += [(v, "your level") for v in levels if v > E]
+    if cfg.liquidity_targets:
+        tg += [(p, "4H equal highs") for p in _eq_highs(E4.pivots, c, t, E)]
+        tg += [(p, "1D equal highs") for p in _eq_highs(ED.pivots, cD, di, E)]
+    risk = E - SL
+    if tg:
+        p, src = min(tg, key=lambda x: x[0])
+        TP = _tp_from(p, E, cfg.tp_haircut * a)
+        R = (TP - E) / risk if risk > 0 else np.nan
+    else:
+        TP, src, R = np.nan, None, np.nan
+    sp = risk / abs(E) * 100
+    why = []
+    if sp > cfg.stop_max_pct:
+        why.append(f"stop {sp:.1f}% (needs {cfg.stop_min_pct:g}–{cfg.stop_max_pct:g}%)")
+    if not (np.isfinite(R) and R >= cfg.min_rr):
+        why.append(f"reward {R:.1f}R (needs {cfg.min_rr:g}R)" if np.isfinite(R) else "no level above to sell at")
+    out.update(entry=E, order=order, stop=SL, stop_widened=widened, tp=TP if np.isfinite(TP) else None,
+               tp_source=src, stop_pct=sp, R=R if np.isfinite(R) else None, viable=not why, reason="; ".join(why))
+    if at:
+        out.update(status="AT_ZONE" if not why else "NO_TRADE",
+                   note=("buy the zone, sell at the nearest level above" if not why
+                         else "at the zone, but the trade fails the risk rules"))
+    else:
+        out.update(status="WAITING", distance_pct=(price - z.top) / abs(price) * 100,
+                   note="waiting for price to come down into the zone (limit at the zone top)")
+    return out
+
+
+def zone_trades(df4: pd.DataFrame, cfg: PAMConfig | None = None, levels=()) -> dict:
+    """Zone-to-zone long and short at the last closed 4H bar (spec §14), plus `best`:
+    the side to show first (AT_ZONE > WAITING > NO_TRADE, viable first), None if neither has a zone."""
+    cfg = cfg or PAMConfig()
+    lng = _zone_long(df4, cfg, list(levels))
+    sht = _flip_scenario(_zone_long(mirror(df4), cfg, [-v for v in levels]))
+    sht["note"] = {"AT_ZONE": "sell the zone, buy back at the nearest level below",
+                   "NO_TRADE": "at the zone, but the trade fails the risk rules",
+                   "WAITING": "waiting for price to rally into the zone (limit at the zone bottom)",
+                   "NONE": "no fresh 4H supply zone above price"}[sht["status"]]
+    best = min((("zlong", lng), ("zshort", sht)), key=lambda x: (ZONE_ORDER[x[1]["status"]], not x[1].get("viable")))
+    return dict(zlong=lng, zshort=sht, best=best[0] if best[1]["status"] != "NONE" else None)
 
 
 # ----------------------------------------------------------------------------
@@ -949,6 +1045,7 @@ def chart_data(df4: pd.DataFrame, cfg: PAMConfig | None = None, levels=(), bars:
     return dict(candles=candles, pivots=piv4 + pivD, events=ev, zones=zones, levels=list(levels),
                 daily_state=STATE_NAME[int(ED.state[-1])], h4_state=STATE_NAME[int(E4.state[-1])],
                 scenarios=scenarios(df4, cfg, levels, setups),
+                zone_trades=zone_trades(df4, cfg, levels) if cfg.zone_trades else None,
                 sr_levels=sr if sr is not None else sr_levels(df4, cfg))
 
 

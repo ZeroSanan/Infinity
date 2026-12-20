@@ -198,6 +198,8 @@ Grade: **A ≥ 70 · B 50–69 · C < 50.** The grade does **not** change risk; 
 | `zone_mode` | candle | `candle` (origin candle only, §5) or `base` (origin through the candle before the impulse) |
 | `htf_zone_location` | off | 1D zones as an entry location (off = context and targets only) |
 | `stop_floor` | on | widen a stop tighter than `stop_min_pct` to it (4H setups, scenarios, 15m) |
+| `scenario_discount_area` | off | the Daily 50–88.6 % band as a scenario entry area (§11) |
+| `zone_trades` | on | zone-to-zone trades (§14) |
 
 The levels from Risk Management (2–5% stop, 3R) are taken as given. The structural ones (`swing_mult`, discount band, `fvg_min`) are starting values and need a real-data backtest before they are trusted.
 
@@ -237,8 +239,10 @@ Not done: **any evidence of edge.** Simulated prices have no structure to exploi
 | **WAITING** | Daily BULL, price is away from every entry area; entry and stop are estimates; `distance_pct = (price − area top) / price`; `viable` and `reason` are still computed |
 | **BLOCKED** | Daily is not BULL. `flip_level` = latest Daily swing high not yet broken by a close: a Daily close above it is the bullish CHoCH (or the confirmation when the Daily is BULL_PENDING) |
 
-**Entry areas** (at or below price): live 4H and 1D demand zones, the Daily
-discount band `[B − 0.886(B − A), B − 0.5(B − A)]`, and saved levels ± 0.5 × ATR.
+**Entry areas** (at or below price): live fresh 4H demand zones and your levels ± 0.5 × ATR.
+Since 2026-12-20 the Daily discount band `[B − 0.886(B − A), B − 0.5(B − A)]` is **not** a
+scenario area (`scenario_discount_area = False`): it is often 10–25 % wide, so a plan built on it
+had a stop of 20 % or more. It still counts for gate G3 of a 4H signal.
 A zone or level that price is at (the ARMED test above) wins; otherwise the highest area (the first
 one price will meet).
 
@@ -358,3 +362,35 @@ Widening to 2 % keeps Risk Management §2–3 intact (the stop stays beyond stru
 **Where it is used:** `GET /api/pam/<symbol>/ltf` (fetches 15m candles only when a side is at an area), the 15m block of the Price Action card, and the `pam_ltf` job: 1 minute after every 15m close, a new `CONFIRMED` entry for one of the five coins is sent to Telegram once and stored in `pam_signals` with `setup = 'ltf'`.
 
 **Validation:** mechanics only, on simulated 15m data rolled up into 4H — gates, no-repaint, symmetry, stop floor. No evidence of edge yet; compare paper-trading results of 15m entries with 4H entries before trusting it.
+
+---
+
+## 14. Zone-to-zone trades
+
+Added 2026-12-20 at the trader's request: *"buy the demand, sell at the nearest supply"*, even
+when the Daily trend is the other way (a bounce off a fresh 4H demand zone in a downtrend). The
+Daily bias does **not** gate it; the **reward ratio** does. `zone_trades(df4, cfg, levels)`
+returns `zlong`, `zshort` (the mirror, tested) and `best`. LONG shown:
+
+| Step | Rule |
+|---|---|
+| Zone | the highest live 4H demand zone at or below price that is **fresh** (no touch before the last 6 bars, so the current visit is allowed) |
+| Entry | limit at the zone top; if price is already inside the zone, at market |
+| Stop | zone bottom − 0.5 × ATR_4H, widened to 2 % if tighter |
+| Target | the **nearest** level above the entry: live 4H / 1D supply zone (bottom), unbroken 4H / Daily swing high, 4H / 1D equal highs, your level; − 0.1 × ATR haircut, never behind the entry |
+| Gates | stop ≤ 5 %, R ≥ 3 (the Risk Management rules, unchanged) |
+
+Status: `AT_ZONE` (price touched the zone in the last 6 bars and is within 1.5 × ATR of it, and
+the trade passes), `NO_TRADE` (at the zone, fails: `reason`), `WAITING` (zone below price,
+`distance_pct`; the numbers are the plan), `NONE` (no fresh zone). `trend` labels it **with
+trend** (Daily BULL for a long), **counter-trend** (Daily BEAR / BEAR_PENDING for a long) or
+**no clear trend**.
+
+It is shown on the Movers chart (a *Zone* button and *Zone buy / Zone sell* cards; Paper buy /
+sell then fills in its entry, stop and target) and as a chip in the Movers list. It sends no
+Telegram alert and is not a SIGNAL: counter-trend bounces are short-lived, so judge it on the
+chart and size it by Risk Management like any trade.
+
+**Validation:** mechanics only (simulated data): AT_ZONE ⟹ stop 2–5 % and R ≥ 3 with the entry
+inside the zone, short = long on the mirrored series, counter-trend AT_ZONE cases occur. No
+evidence of edge yet.

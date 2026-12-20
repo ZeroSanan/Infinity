@@ -194,7 +194,7 @@ def test_equal_highs_are_targets():
 def test_ltf_statuses(ltf_cases):
     _, _, cases = ltf_cases
     seen = set()
-    assert len(cases) > 10
+    assert len(cases) >= 8      # scenarios use zones / your levels only since 2026-12-20 (no discount band)
     for _, _, _, sc, x in cases:
         for k in ("bull", "bear"):
             st = x[k]["status"]

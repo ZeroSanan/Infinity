@@ -1574,6 +1574,9 @@
   .tv-info { display:flex; flex-wrap:wrap; gap:4px 14px; font-size:12.5px; color:var(--text2); margin:0 2px 8px; font-variant-numeric:tabular-nums; }
   .tv-info b { color:var(--text); }
   .tv-info .st { color:var(--red); } .tv-info .tp { color:var(--green); }
+  .mvz-cards { margin-top:10px; }
+  .mvz-trend { font-size:10.5px; font-weight:700; letter-spacing:.3px; text-transform:uppercase; color:var(--muted); margin-left:4px; }
+  .mvz-trend.ct { color:#c26a00; }
   .tv-foot { font-size:11px; color:var(--muted); margin-top:6px; }
   .tv-foot a { color:var(--muted); }
   .mvd-btn.tv-btn { font-weight:700; }
@@ -4191,13 +4194,17 @@ function mvSetupHtml(entry){
     const c = `<span class="mvs-na" title="${esc(d.message || 'Price action unavailable')}">—</span>`;
     return { full: c, mobile: '', setup: false };
   }
-  const full = `<div class="mv-setup">${mvChip('bull', d.bull, d.daily_state)}${mvChip('bear', d.bear, d.daily_state)}</div>`;
+  const z = d.zone, zAt = z && z.status === 'AT_ZONE';
+  const zChip = z && z.status !== 'NONE' ? mvZoneChip(z.side, z) : '';
+  const full = `<div class="mv-setup">${mvChip('bull', d.bull, d.daily_state)}${mvChip('bear', d.bear, d.daily_state)}${zChip}</div>`;
   const nt = ['bull', 'bear'].find(k => d[k] && d[k].status === 'NO_TRADE');
-  const mobile = d.lead ? mvChip(d.lead, d[d.lead], d.daily_state)
-               : nt ? mvChip(nt, d[nt], d.daily_state)
-               : '<span class="mvs-chip mvs-blocked" title="Both sides blocked by the Daily trend">No setup</span>';
   const live = s => s && (s.status === 'ACTIVE' || s.status === 'ARMED');
-  return { full, mobile, setup: live(d.bull) || live(d.bear) };
+  const mobile = d.lead && live(d[d.lead]) ? mvChip(d.lead, d[d.lead], d.daily_state)
+               : zAt ? zChip
+               : d.lead ? mvChip(d.lead, d[d.lead], d.daily_state)
+               : zChip || (nt ? mvChip(nt, d[nt], d.daily_state)
+               : '<span class="mvs-chip mvs-blocked" title="Both sides blocked by the Daily trend">No setup</span>');
+  return { full, mobile, setup: live(d.bull) || live(d.bear) || !!zAt };
 }
 
 // A table wider than its card first tightens its spacing, then drops range →
@@ -4324,10 +4331,12 @@ async function mvDetailLoad(){
 
 function mvDetailActions(o, d){
   const ok = d && d.status === 'ok';
-  const side = o.side || (ok ? mvDefaultSide(d.chart.scenarios) : 'bull');
+  const side = o.side || (ok ? mvDefaultSide(d.chart.scenarios, d.chart.zone_trades) : 'bull');
   const seg = ok ? `<div class="mv-seg" role="group" aria-label="Scenario lines">
       <button class="${side === 'bull' ? 'active' : ''}" onclick="mvDetailSide('bull')">Bull</button>
-      <button class="${side === 'bear' ? 'active' : ''}" onclick="mvDetailSide('bear')">Bear</button></div>` : '';
+      <button class="${side === 'bear' ? 'active' : ''}" onclick="mvDetailSide('bear')">Bear</button>${
+        ok && d.chart.zone_trades && d.chart.zone_trades.best
+          ? `<button class="${side === 'zlong' || side === 'zshort' ? 'active' : ''}" onclick="mvDetailSide('${side === 'zlong' || side === 'zshort' ? side : d.chart.zone_trades.best}')" title="Zone-to-zone trade">Zone</button>` : ''}</div>` : '';
   return `<div class="mvd-actions">${ok ? ptButtons('movers') : ''}${alButton(o)}${seg}<button class="mvd-btn tv-btn" type="button" data-base="${esc(o.base)}" data-market="${o.market === 'futures' ? 'futures' : 'spot'}" onclick="tvOpen(this.dataset.base, this.dataset.market, this)">📈 TradingView</button><button class="mvd-btn" type="button" data-url="${esc(o.url)}" onclick="window.open(this.dataset.url, '_blank', 'noopener')">Binance ↗</button></div>`;
 }
 
@@ -4347,7 +4356,7 @@ function mvDetailRender(){
     alMount();
     return;
   }
-  const c = d.chart, side = o.side || mvDefaultSide(c.scenarios);
+  const c = d.chart, side = o.side || mvDefaultSide(c.scenarios, c.zone_trades);
   const close = new Date(d.last_candle_close);
   const closeTxt = close.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'UTC' }) + ' UTC';
   box.innerHTML =
@@ -4361,6 +4370,7 @@ function mvDetailRender(){
      <div class="pt-host"></div>
      <div class="al-host"></div>
      <div class="mvd-cards">${mvScenarioCard('bull', c.scenarios.bull, side)}${mvScenarioCard('bear', c.scenarios.bear, side)}</div>
+     ${mvZoneCards(c, side)}
      ${mvNearLevelsHtml(c, d.manual_levels)}
      ${mvHistoryHtml(d.history, o.change)}`;
   const holder = box.querySelector('.mvd-chart');
@@ -4387,7 +4397,7 @@ function mvModalOpen(opener){
 }
 function mvModalRender(){
   const o = mvOpen; if (!mvModal || !o || !o.d || o.d.status !== 'ok') return;
-  const d = o.d, c = d.chart, side = o.side || mvDefaultSide(c.scenarios);
+  const d = o.d, c = d.chart, side = o.side || mvDefaultSide(c.scenarios, c.zone_trades);
   const box = mvModal.wrap.querySelector('.mvm');
   const top = box.scrollTop;
   const chg = isFinite(o.change) ? ` · <span style="color:${o.change >= 0 ? 'var(--green)' : 'var(--red)'}">${o.change >= 0 ? '+' : ''}${o.change.toFixed(2)}%</span>` : '';
@@ -4401,6 +4411,7 @@ function mvModalRender(){
      <div class="mvd-chart"></div>
      ${MVD_LEGEND}
      <div class="mvd-cards">${mvScenarioCard('bull', c.scenarios.bull, side)}${mvScenarioCard('bear', c.scenarios.bear, side)}</div>
+     ${mvZoneCards(c, side)}
      ${mvNearLevelsHtml(c, d.manual_levels)}`;
   const holder = box.querySelector('.mvd-chart');
   const W = holder.clientWidth || 900;
@@ -4485,7 +4496,10 @@ function mvModalClose(){
 }
 
 // Panel opens on `lead`; with none (lead is never NO_TRADE), on a NO_TRADE side so its "why" shows
-function mvDefaultSide(sc){
+function mvDefaultSide(sc, zt){
+  const live = k => sc && sc[k] && (sc[k].status === 'ACTIVE' || sc[k].status === 'ARMED');
+  if (sc && sc.lead && live(sc.lead)) return sc.lead;
+  if (zt && zt.best && zt[zt.best].status === 'AT_ZONE') return zt.best;     // a zone trade ready now
   return (sc && (sc.lead || ['bull', 'bear'].find(k => sc[k] && sc[k].status === 'NO_TRADE'))) || 'bull';
 }
 function mvPctTxt(v, d = 1){ return v == null ? '—' : fmt(v, d) + '%'; }
@@ -4527,6 +4541,41 @@ function mvScenarioCard(side, s, sel){
     ${why}
     ${kv.length ? `<div class="mvd-kv${noTrade ? ' mvd-dim' : ''}">${kv.map(([k, v]) => `<span>${k}</span><span>${v}</span>`).join('')}</div>` : ''}
   </div>`;
+}
+
+// Zone-to-zone trades (spec §14): buy a fresh 4H demand / sell a fresh 4H supply and
+// exit at the nearest level the other way, in any Daily trend; the reward ratio decides.
+function mvZoneChip(k, z, short){
+  const B = k === 'zlong' ? 'Zone buy' : 'Zone sell';
+  const t = esc(`${B}: ${z.status.toLowerCase().replace('_', ' ')} · ${z.trend}${z.R != null ? ` · ${fmt(z.R, 1)}R` : ''}${z.reason ? ' · ' + z.reason : ''}`);
+  const cls = k === 'zlong' ? 'bull' : 'bear';
+  switch (z.status) {
+    case 'AT_ZONE':  return `<span class="mvs-chip mvs-armed mvs-${cls}" title="${t}">${B}${z.R != null ? ' ' + fmt(z.R, 1) + 'R' : ''}</span>`;
+    case 'WAITING':  return `<span class="mvs-chip mvs-wait" title="${t}">${B} ${z.distance_pct != null ? fmt(Math.abs(z.distance_pct), 1) + '% away' : 'waiting'}</span>`;
+    case 'NO_TRADE': return `<span class="mvs-chip mvs-notrade" title="${t}">${short ? 'Zone' : B}: no trade</span>`;
+    default:         return '';
+  }
+}
+function mvZoneCards(c, sel){
+  const zt = c.zone_trades; if (!zt) return '';
+  const cards = ['zlong', 'zshort'].filter(k => zt[k] && zt[k].status !== 'NONE').map(k => {
+    const z = zt[k], P = mvFmtPrice, long = k === 'zlong', kv = [];
+    kv.push(['Zone', `${P(z.area.lo)}–${P(z.area.hi)} <small>${esc(z.area.source)}</small>`]);
+    kv.push([long ? 'Buy' : 'Sell', `${P(z.entry)} <small>${z.order === 'limit' ? 'limit' : 'at market'}</small>`]);
+    kv.push(['Stop', `${P(z.stop)} <small>(${mvPctTxt(z.stop_pct, 2)}${z.stop_widened ? ', widened to 2%' : ''})</small>`]);
+    if (z.tp != null) kv.push(['Target', `${P(z.tp)} <small>${esc(z.tp_source || '')}</small>`]);
+    kv.push(['Reward', z.viable ? `${fmt(z.R, 1)}R · <span class="mvd-ok">passes</span>`
+                                : `${z.R != null ? fmt(z.R, 1) + 'R' : '—'} · <span class="mvd-bad">${esc(z.reason || 'fails')}</span>`]);
+    const note = z.note ? z.note.charAt(0).toUpperCase() + z.note.slice(1) + '.' : '';
+    const ct = z.trend === 'counter-trend';
+    return `<div class="mvd-card ${k === sel ? 'sel' : ''}" onclick="mvDetailSide('${k}')">
+      <div class="mvd-card-h">${long ? 'Zone buy' : 'Zone sell'} ${mvZoneChip(k, z, true)}
+        <span class="mvz-trend ${ct ? 'ct' : ''}" title="${ct ? 'Against the Daily trend: a bounce, not a trend trade' : ''}">${esc(z.trend)}</span></div>
+      ${note ? `<div class="mvd-note">${esc(note)}${k === sel ? ' Paper ' + (long ? 'buy' : 'sell') + ' fills in these numbers.' : ''}</div>` : ''}
+      <div class="mvd-kv${z.status === 'NO_TRADE' ? ' mvd-dim' : ''}">${kv.map(([a, b]) => `<span>${a}</span><span>${b}</span>`).join('')}</div>
+    </div>`;
+  });
+  return cards.length ? `<div class="mvd-cards mvz-cards">${cards.join('')}</div>` : '';
 }
 
 function mvHistoryHtml(h, change){
@@ -4584,8 +4633,17 @@ function mvChartSvg(c, side, W, Hfix, manual, extra){
   const cs = c.candles, n = cs.length;
   if (!n) return '';
   let lo = Math.min(...cs.map(k => k[3])), hi = Math.max(...cs.map(k => k[2]));
-  const s = c.scenarios[side], lines = [];
-  if (s) {
+  const zs = side === 'zlong' || side === 'zshort';
+  const s = zs ? (c.zone_trades || {})[side] : c.scenarios[side], lines = [];
+  if (s && zs) {
+    if (s.status !== 'NONE') {
+      const fl = s.status === 'NO_TRADE' ? ' (fails)' : '', op = fl ? 0.4 : 1;
+      const w = side === 'zlong' ? 'Buy' : 'Sell';
+      if (s.entry != null) lines.push({ p: s.entry, col: 'var(--blue)', dash: '5 4', op, lbl: (s.status === 'WAITING' ? `${w} limit est.` : s.order === 'limit' ? `${w} limit` : w) + fl });
+      if (s.stop != null) lines.push({ p: s.stop, col: '#d70015', dash: '', op, lbl: 'Stop' + fl, stop: true });
+      if (s.tp != null) lines.push({ p: s.tp, col: '#1f9d42', dash: '', op, lbl: 'Target' + fl });
+    }
+  } else if (s) {
     // NO_TRADE: the trade that fails the risk rules, drawn faint and labelled "(fails)"
     const trig = (s.status === 'ARMED' || s.status === 'NO_TRADE') && s.trigger != null;
     const fl = s.status === 'NO_TRADE' ? ' (fails)' : '', op = fl ? 0.4 : 1;
@@ -4820,7 +4878,18 @@ async function ptOpen(ctx, side){
   if (ctx === 'movers') {
     const cs = mvOpen.d && mvOpen.d.chart && mvOpen.d.chart.candles;
     if (cs && cs.length) pt.price = cs[cs.length - 1][4];
-    mvOpen.side = side === 'LONG' ? 'bull' : 'bear';     // show that side's scenario on the chart
+    const zk = side === 'LONG' ? 'zlong' : 'zshort';
+    const ch = mvOpen.d && mvOpen.d.chart;
+    const cur = mvOpen.side || (ch ? mvDefaultSide(ch.scenarios, ch.zone_trades) : null);
+    const zt = cur === zk && ch && ch.zone_trades && ch.zone_trades[zk];
+    if (zt) mvOpen.side = zk;
+    if (zt && zt.entry != null && zt.stop != null && zt.tp != null) {
+      // a selected zone trade fills the ticket: limit at the zone, its stop and target
+      if (zt.order === 'limit') { pt.type = 'limit'; pt.entry = zt.entry; }
+      pt.stop = zt.stop; pt.tp = zt.tp;
+    } else {
+      mvOpen.side = side === 'LONG' ? 'bull' : 'bear';     // show that side's scenario on the chart
+    }
     mvDetailRender(); mvModalRender();
   } else {
     ptRender();
@@ -4869,7 +4938,7 @@ function ptRedrawChart(){
   const o = mvOpen; if (!o || !o.d || o.d.status !== 'ok') return;
   const holder = o.row.querySelector('.mvd-chart'); if (!holder) return;
   const svg = holder.querySelector('svg');
-  const html = mvChartSvg(o.d.chart, o.side || mvDefaultSide(o.d.chart.scenarios), holder.clientWidth || 600, null, o.d.manual_levels, ptExtra(o.sym, o.market));
+  const html = mvChartSvg(o.d.chart, o.side || mvDefaultSide(o.d.chart.scenarios, o.d.chart.zone_trades), holder.clientWidth || 600, null, o.d.manual_levels, ptExtra(o.sym, o.market));
   if (svg) svg.outerHTML = html; else holder.insertAdjacentHTML('afterbegin', html);
   if (mvModal) mvModalRender();
 }
