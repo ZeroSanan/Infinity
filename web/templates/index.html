@@ -1577,6 +1577,29 @@
   .mvz-cards { margin-top:10px; }
   .mvz-trend { font-size:10.5px; font-weight:700; letter-spacing:.3px; text-transform:uppercase; color:var(--muted); margin-left:4px; }
   .mvz-trend.ct { color:#c26a00; }
+  /* Upcoming events */
+  .evx-h { cursor:pointer; user-select:none; }
+  .evx-next { font-size:11.5px; font-weight:600; color:var(--text2); margin-left:8px; text-transform:none; letter-spacing:0; }
+  .evx-car { margin-left:auto; color:var(--muted); font-size:12px; }
+  .evx.closed .evx-car { transform:rotate(-90deg); }
+  .evx.closed #ev-body { display:none; }
+  .evx-day { padding:8px 16px 4px; font-size:11px; font-weight:700; letter-spacing:.4px; text-transform:uppercase; color:var(--muted); border-top:1px solid var(--border); }
+  .evx-row { display:flex; align-items:flex-start; gap:10px; padding:7px 16px; font-size:13px; }
+  .evx-t { flex:0 0 62px; font-variant-numeric:tabular-nums; color:var(--text2); }
+  .evx-t small { display:block; font-size:10.5px; color:var(--muted); }
+  .evx-dot { flex:0 0 8px; width:8px; height:8px; border-radius:50%; margin-top:5px; background:var(--muted); }
+  .evx-dot.high { background:#d70015; } .evx-dot.medium { background:#ff9500; } .evx-dot.low { background:#8e8e93; }
+  .evx-main { flex:1; min-width:0; }
+  .evx-main b { font-weight:600; color:var(--text); }
+  .evx-main small { display:block; color:var(--muted); font-size:11.5px; }
+  .evx-main small a { color:var(--muted); }
+  .evx-in { flex-shrink:0; font-size:11.5px; color:var(--text2); font-variant-numeric:tabular-nums; }
+  .evx-in.soon { color:#d70015; font-weight:700; }
+  .evx-past { opacity:.55; }
+  .evx-foot { padding:8px 16px 4px; font-size:11.5px; color:var(--muted); border-top:1px solid var(--border); }
+  .evx-add { display:flex; flex-wrap:wrap; gap:6px; padding:8px 16px 4px; }
+  .evx-add input, .evx-add select { padding:6px 8px; border:1px solid var(--border2); border-radius:var(--radius-sm); background:var(--surface); color:var(--text); font-size:13px; }
+  .evx-add input[name=title] { flex:2 1 180px; } .evx-add input[name=coin] { flex:0 1 90px; text-transform:uppercase; }
   .tv-foot { font-size:11px; color:var(--muted); margin-top:6px; }
   .tv-foot a { color:var(--muted); }
   .mvd-btn.tv-btn { font-weight:700; }
@@ -2511,6 +2534,11 @@
         </div>
         <button class="mv-filter" id="mv-filter" aria-pressed="false" onclick="mvSetSetupsOnly(!mvSetupsOnly)"
                 title="Show only coins with an active or armed Price Action setup">Setups only</button>
+      </div>
+      <div class="card mv-card mvw evx" id="ev-card">
+        <div class="mv-card-title evx-h" onclick="evToggle()" role="button" tabindex="0" aria-expanded="true">
+          <span>📅 Upcoming events</span><span class="evx-next" id="ev-next"></span><span class="evx-car" id="ev-car">▾</span></div>
+        <div id="ev-body"><div class="mvw-empty">Loading events…</div></div>
       </div>
       <div class="card mv-card mvw" id="mv-watch">
         <div class="mv-card-title"><span>🔔 Alerts &amp; watchlist</span>
@@ -7445,6 +7473,92 @@ async function alTestTelegram(){
   catch (e) { toast(String(e.message || e), 'err'); }
 }
 mvwLoadBases();
+
+// ── Upcoming events: FOMC, US data releases, earnings of the tokenized stocks and
+// events you add (an FDA date, a token unlock). A list only: nothing here changes a
+// signal or blocks a trade; you decide.
+let evData = null, evAdding = false;
+const EV_KEY = 'infinity.events.v1';
+function evPrefs(){ try { return JSON.parse(localStorage.getItem(EV_KEY) || '{}') || {}; } catch (e) { return {}; } }
+function evSavePrefs(p){ try { localStorage.setItem(EV_KEY, JSON.stringify(Object.assign(evPrefs(), p))); } catch (e) {} }
+function evToggle(){
+  const card = document.getElementById('ev-card'); if (!card) return;
+  const closed = !card.classList.contains('closed');
+  card.classList.toggle('closed', closed);
+  card.querySelector('.evx-h').setAttribute('aria-expanded', String(!closed));
+  evSavePrefs({ closed });
+}
+function evIn(h){
+  if (h < 0) return 'now / just passed';
+  if (h < 1) return `in ${Math.max(1, Math.round(h * 60))}m`;
+  if (h < 48) return `in ${Math.floor(h)}h ${Math.round((h % 1) * 60)}m`;
+  return `in ${Math.round(h / 24)} days`;
+}
+async function evLoad(){
+  try { evData = await api('/api/events?days=45'); } catch (e) { evData = { status: 'error', message: e.message }; }
+  evRender();
+}
+function evRender(){
+  const box = document.getElementById('ev-body'); if (!box) return;
+  const card = document.getElementById('ev-card');
+  if (card && evPrefs().closed) { card.classList.add('closed'); card.querySelector('.evx-h').setAttribute('aria-expanded', 'false'); }
+  const d = evData;
+  if (!d || d.status !== 'ok') { box.innerHTML = `<div class="mvw-empty">Events unavailable${d && d.message ? ': ' + esc(d.message) : ''}.</div>`; return; }
+  const ev = d.events || [];
+  const next = ev.find(e => e.in_hours >= 0 && e.impact === 'high');
+  const nx = document.getElementById('ev-next');
+  if (nx) nx.textContent = next ? `Next: ${next.title} ${evIn(next.in_hours)}` : '';
+  const dayFmt = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+  const tFmt = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', hour12: false });
+  let html = '', lastDay = '';
+  for (const e of ev) {
+    const at = new Date(e.at), day = dayFmt.format(at);
+    if (day !== lastDay) { html += `<div class="evx-day">${esc(day)}</div>`; lastDay = day; }
+    const utc = at.toISOString().slice(11, 16);
+    const src = e.url ? `<a href="${esc(e.url)}" target="_blank" rel="noopener">${esc(e.source)}</a>` : esc(e.source || '');
+    html += `<div class="evx-row${e.in_hours < 0 ? ' evx-past' : ''}">
+      <div class="evx-t">${e.time_known ? esc(tFmt.format(at)) + `<small>${esc(utc)} UTC</small>` : '<small>time TBA</small>'}</div>
+      <span class="evx-dot ${esc(e.impact || '')}" title="${esc(e.impact || '')} impact"></span>
+      <div class="evx-main"><b>${esc(e.title)}</b>${e.coin ? ` <span class="mvw-mkt">${esc(e.coin)}</span>` : ''}
+        <small>${e.detail ? esc(e.detail) + ' · ' : ''}${src}</small></div>
+      <span class="evx-in${e.in_hours >= 0 && e.in_hours < 2 ? ' soon' : ''}">${evIn(e.in_hours)}</span>
+      ${e.kind === 'manual' ? `<button class="mvw-x" type="button" title="Delete" onclick="evDelete(${Number(e.id)})">✕</button>` : ''}
+    </div>`;
+  }
+  if (!ev.length) html = '<div class="mvw-empty">No scheduled events in the next 45 days.</div>';
+  const notes = Object.entries(d.sources || {}).filter(([, v]) => v && v.status !== 'ok')
+    .map(([k, v]) => `${k === 'fred' ? 'US data dates' : k === 'earnings' ? 'Earnings' : k}: ${esc(v.message || v.status)}`);
+  html += evAdding ? `<form class="evx-add" onsubmit="event.preventDefault();evAdd(this)">
+      <input name="title" placeholder="Event, e.g. FDA decision, token unlock" required maxlength="120">
+      <input name="date" type="date" required> <input name="time" type="time" title="Your local time (optional)">
+      <input name="coin" placeholder="Coin" maxlength="20">
+      <select name="impact"><option value="high">High</option><option value="medium" selected>Medium</option><option value="low">Low</option></select>
+      <button class="mvd-btn" type="submit">Add</button><button class="mvd-btn" type="button" onclick="evAdding=false;evRender()">Cancel</button></form>`
+    : '';
+  html += `<div class="evx-foot">Times in your time zone. ${notes.length ? notes.join(' · ') + ' · ' : ''}
+    ${evAdding ? '' : '<button class="mvd-btn" type="button" style="margin-left:4px" onclick="evAdding=true;evRender()">+ Add your own event</button>'}</div>`;
+  box.innerHTML = html;
+}
+async function evAdd(f){
+  const v = k => (f.elements[k] && f.elements[k].value || '').trim();
+  const local = new Date(`${v('date')}T${v('time') || '00:00'}`);
+  if (isNaN(local)) { toast('Pick a date', 'err'); return; }
+  const iso = local.toISOString();
+  const body = { title: v('title'), coin: v('coin'), impact: v('impact'),
+                 date: v('time') ? iso.slice(0, 10) : v('date'), time: v('time') ? iso.slice(11, 16) : '' };
+  try { await lvlRequest('/api/events', 'POST', body); evAdding = false; toast('Event added'); }
+  catch (e) { toast(String(e.message || e), 'err'); return; }
+  evLoad();
+}
+async function evDelete(id){
+  if (!confirm('Delete this event?')) return;
+  try { await lvlRequest(`/api/events/${Number(id)}`, 'DELETE'); } catch (e) { toast(String(e.message || e), 'err'); }
+  evLoad();
+}
+evLoad();
+setInterval(() => { if (!document.hidden) { if (evData && evData.events) { const now = Date.now();
+  evData.events.forEach(e => { e.in_hours = (new Date(e.at) - now) / 3600e3; }); if (!evAdding) evRender(); } } }, 60000);
+setInterval(() => { if (!document.hidden) evLoad(); }, 30 * 60000);
 
 // ── Server data preload & one-time localStorage migration ─────────────────────
 

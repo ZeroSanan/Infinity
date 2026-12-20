@@ -121,6 +121,18 @@ CREATE TABLE IF NOT EXISTS signal_config (
     value_json  TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS manual_events (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    title       TEXT NOT NULL,
+    at_utc      TEXT NOT NULL,              -- ISO-8601 UTC, e.g. 2027-01-27T19:00:00Z
+    time_known  INTEGER NOT NULL DEFAULT 1, -- 0: only the day is known
+    coin        TEXT,                       -- optional base, e.g. SPCXB
+    impact      TEXT NOT NULL DEFAULT 'medium',
+    note        TEXT,
+    created_at  TEXT NOT NULL,
+    updated_at  TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS price_alerts (
     id                   INTEGER PRIMARY KEY AUTOINCREMENT,
     coin                 TEXT NOT NULL,
@@ -829,6 +841,30 @@ def price_alerts_delete(alert_id: int) -> bool:
     with _conn() as c:
         cur = c.execute("DELETE FROM price_alerts WHERE id=?", (alert_id,))
         return cur.rowcount > 0
+
+
+# ── Manual events (the Events list) ──────────────────────────────────────────
+
+def manual_events_all() -> list:
+    with _conn() as c:
+        rows = c.execute("SELECT * FROM manual_events ORDER BY at_utc").fetchall()
+    return [dict(r) for r in rows]
+
+
+def manual_event_insert(title: str, at_utc: str, time_known: bool = True, coin=None,
+                        impact: str = "medium", note=None) -> dict:
+    now = _now()
+    with _conn() as c:
+        cur = c.execute(
+            "INSERT INTO manual_events (title, at_utc, time_known, coin, impact, note, created_at, updated_at) "
+            "VALUES (?,?,?,?,?,?,?,?)", (title, at_utc, 1 if time_known else 0, coin, impact, note, now, now))
+        row = c.execute("SELECT * FROM manual_events WHERE id=?", (cur.lastrowid,)).fetchone()
+    return dict(row)
+
+
+def manual_event_delete(event_id: int) -> bool:
+    with _conn() as c:
+        return c.execute("DELETE FROM manual_events WHERE id=?", (event_id,)).rowcount > 0
 
 
 # ── Mover events ──────────────────────────────────────────────────────────────

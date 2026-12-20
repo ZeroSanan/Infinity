@@ -797,6 +797,7 @@ Responses are parsed by a hand-rolled Markdown renderer (`aiMd` / `renderAiRespo
 | `paper_trades` | `id` | Paper trades: order, sizing, status, fill and exit, R, P&L, warnings and the system snapshot at placement (§13C.7). |
 | `paper_events` | `id` | Placed / fill / close / expire / cancel / edit history per paper trade. |
 | `paper_config` | `config_key` | Paper settings: starting equity, current run, Telegram, limit expiry. |
+| `manual_events` | `id` | Events you add to the Upcoming events list: title, time (UTC), coin, impact, note (§13A.7). |
 
 Every table except the mover, paper and `pam_signals` tables carries `updated_at` in ISO-8601 UTC (`%Y-%m-%dT%H:%M:%SZ`). Timestamps are the basis of every staleness badge in the UI.
 
@@ -1320,6 +1321,19 @@ Limits: the widget is TradingView's own chart, so Infinity's zones, levels, scen
 
 ---
 
+### 13A.7 Upcoming events
+
+A collapsible **📅 Upcoming events** card at the top of the Movers tab lists what is scheduled in the next 45 days, grouped by day, in the viewer's time zone (with UTC underneath), with a dot for impact (red high, orange medium, grey low), a countdown and the source. The header shows the next high-impact event. **It is a list only:** it changes no signal, scenario, alert or paper ticket; the trader decides (Risk Management §10 stays a manual rule).
+
+| Source | What | How |
+|---|---|---|
+| Federal Reserve | FOMC rate decisions, 14:00 ET | `core/events.py::FOMC_DECISIONS` — the revised 2027 schedule of 12 Nov 2026 (26–27 Oct 2027 is a strategy meeting with no decision; the last meeting is 16–17 Nov). Update the list when the Fed publishes the next year |
+| FRED release calendar | US CPI, jobs report (NFP), PCE, GDP, 08:30 ET | `fred/release/dates` with `include_release_dates_with_no_data=true` (future dates), release ids 10, 50, 54, 53; needs `FRED_API_KEY` |
+| Finnhub | Earnings of the companies behind the tokenized stocks (Tesla, Nvidia, Apple, …; ETFs and private companies have none) | `calendar/earnings` for the next 30 days, filtered by `EARNINGS_TICKERS`; optional `FINNHUB_API_KEY` |
+| You | Anything else: an FDA decision, a token unlock, a listing | **+ Add your own event** (title, date, optional local time, coin, impact); stored in `manual_events`, ✕ deletes |
+
+`GET /api/events?days=45` returns `{events: [{kind, title, impact, at (UTC), time_known, detail, coin, source, url, in_hours}], sources: {fomc, fred, earnings, manual: {status, message}}}`. Each source is cached 6 h and fails on its own (a failing source keeps its last list and is retried after 10 min; the card says which source is missing). `POST /api/events {title, date, time?, coin?, impact?, note?}` (date and time in UTC; the page converts from local time), `DELETE /api/events/<id>`.
+
 ## 13B. Mover Events — Mean-Reversion Recorder
 
 The Movers tab shows *today's* big movers. This feature remembers them, then records what price did 1h, 4h, 24h, 3d and 7d later, so "big pumps fade" can be measured rather than assumed. Logic lives in `core/mover_events.py`; it touches no signal layer, the checklist, or Telegram.
@@ -1525,6 +1539,7 @@ The dashboard installs on an iPhone as a home-screen app — no App Store, no Xc
 | `TWELVE_DATA_API_KEY` | Recommended | DXY and VIX. Free tier. Without it, or when the plan does not include the symbol, both fall back to manual entry. |
 | `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` | For alerts | Alert delivery for the Tiered Signal System (§5), price alerts (§13), PAM signals and 15m confirmations (§11.3). Chat ID accepts a comma-separated list. |
 | `PRICE_ALERT_DEFAULT_PCT` | No | Default band around a price-alert target. Default 1.0. |
+| `FINNHUB_API_KEY` | No | Earnings dates in the Upcoming events list (§13A.7). Without it, earnings are left out. |
 | `MOVER_THRESHOLD_PCT` | No | Minimum \|24h change\| for a mover event, live and backfill. Default 25. |
 | `MOVER_MIN_VOL` | No | Minimum 24h quote volume (USD) for a mover event. Default 5000000. |
 | `MOVERS_EXCLUDE_BASES` | No | Extra base assets to drop from Movers and Mover Events, e.g. newly listed bStocks: `ABCB,XYZB`. |

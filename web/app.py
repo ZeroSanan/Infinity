@@ -2037,6 +2037,123 @@ def _layer1_dxy() -> dict:
     }
 
 
+# ── Events list (scheduled macro data, FOMC, earnings, your own events) ──────────
+# A plain list for the trader: it changes no signal, scenario or alert.
+_EVENTS_TTL = 6 * 3600
+_events_cache: dict = {}          # source -> {"data": ..., "ts": time}
+
+
+def _events_cached(name: str, fn):
+    """Per-source cache; a failing source keeps its last good data and reports the error."""
+    ent = _events_cache.get(name)
+    if ent and time.time() - ent["ts"] < _EVENTS_TTL:
+        return ent["data"], ent.get("error")
+    try:
+        data = fn()
+        _events_cache[name] = {"data": data, "ts": time.time(), "error": None}
+        return data, None
+    except Exception as exc:
+        print(f"⚠️  Events: {name} unavailable: {exc}")
+        old = ent["data"] if ent else None
+        _events_cache[name] = {"data": old, "ts": time.time() - _EVENTS_TTL + 600, "error": str(exc)}  # retry in 10 min
+        return old, str(exc)
+
+
+def _fred_release_dates() -> Optional[dict]:
+    """{release_id: [future YYYY-MM-DD, ...]} from the FRED release calendar; None without a key."""
+    key = os.getenv("FRED_API_KEY", "")
+    if not key:
+        return None
+    import requests
+    from core import events as ev
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    out = {}
+    for rid in ev.FRED_RELEASES:
+        data = requests.get("https://api.stlouisfed.org/fred/release/dates",
+                            params={"release_id": rid, "api_key": key, "file_type": "json",
+                                    "include_release_dates_with_no_data": "true", "sort_order": "desc",
+                                    "limit": 40, "realtime_start": today}, timeout=8).json()
+        if "release_dates" not in data:
+            raise ValueError(data.get("error_message") or f"no dates for release {rid}")
+        out[rid] = sorted({d["date"] for d in data["release_dates"] if d.get("date", "") >= today})
+    return out
+
+
+def _finnhub_earnings() -> Optional[list]:
+    """Finnhub earnings for the next 30 days (all companies, filtered later); None without a key."""
+    key = os.getenv("FINNHUB_API_KEY", "")
+    if not key:
+        return None
+    import requests
+    now = datetime.now(timezone.utc)
+    r = requests.get("https://finnhub.io/api/v1/calendar/earnings",
+                     params={"from": now.strftime("%Y-%m-%d"), "to": (now + timedelta(days=30)).strftime("%Y-%m-%d"),
+                             "token": key}, timeout=10)
+    r.raise_for_status()
+    return (r.json() or {}).get("earningsCalendar") or []
+
+
+@app.route("/api/events")
+def api_events():
+    """GET /api/events?days=14 — upcoming events, soonest first, plus the state of each source."""
+    from core import events as ev
+    try:
+        days = max(1, min(60, int(request.args.get("days", 14))))
+    except ValueError:
+        days = 14
+    out, sources = list(ev.fomc_events()), {"fomc": {"status": "ok"}}
+    fred, err = _events_cached("fred", _fred_release_dates)
+    sources["fred"] = ({"status": "no_key", "message": "FRED_API_KEY is not set"} if fred is None and not err
+                       else {"status": "error" if err else "ok", "message": err})
+    out += ev.fred_events(fred or {})
+    earn, err = _events_cached("earnings", _finnhub_earnings)
+    sources["earnings"] = ({"status": "no_key", "message": "set FINNHUB_API_KEY to list earnings"}
+                           if earn is None and not err else {"status": "error" if err else "ok", "message": err})
+    out += ev.earnings_events(earn or [])
+    try:
+        out += ev.manual_events(_db.manual_events_all())
+        sources["manual"] = {"status": "ok"}
+    except Exception as exc:
+        sources["manual"] = {"status": "error", "message": str(exc)}
+    now = datetime.now(timezone.utc)
+    return jsonify({"status": "ok", "now": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "days": days,
+                    "events": ev.upcoming(out, now, days), "sources": sources})
+
+
+@app.route("/api/events", methods=["POST"])
+def api_events_add():
+    """POST /api/events {title, date: YYYY-MM-DD, time?: HH:MM (UTC), coin?, impact?, note?}"""
+    p = request.get_json(silent=True) or {}
+    title = str(p.get("title") or "").strip()[:120]
+    if not title:
+        return jsonify({"ok": False, "error": "title is required"}), 400
+    try:
+        d = datetime.strptime(str(p.get("date") or ""), "%Y-%m-%d")
+    except ValueError:
+        return jsonify({"ok": False, "error": "date must be YYYY-MM-DD"}), 400
+    tm = str(p.get("time") or "").strip()
+    if tm:
+        try:
+            hh, mm = (int(x) for x in tm.split(":"))
+            d = d.replace(hour=hh, minute=mm)
+        except ValueError:
+            return jsonify({"ok": False, "error": "time must be HH:MM"}), 400
+    impact = str(p.get("impact") or "medium").lower()
+    if impact not in ("high", "medium", "low"):
+        return jsonify({"ok": False, "error": "impact must be high, medium or low"}), 400
+    coin = (str(p.get("coin") or "").strip().upper()[:20]) or None
+    note = (str(p.get("note") or "").strip()[:280]) or None
+    row = _db.manual_event_insert(title, d.strftime("%Y-%m-%dT%H:%M:%SZ"), bool(tm), coin, impact, note)
+    return jsonify({"ok": True, "event": row}), 201
+
+
+@app.route("/api/events/<int:event_id>", methods=["DELETE"])
+def api_events_delete(event_id):
+    if not _db.manual_event_delete(event_id):
+        return jsonify({"ok": False, "error": "no such event"}), 404
+    return jsonify({"ok": True})
+
+
 def _fred_observations(series_id: str, limit: int) -> Optional[list]:
     """Fetch FRED observations as [(date, value), ...] in descending date
     order, skipping missing ('.') values. Returns None if FRED_API_KEY unset."""
