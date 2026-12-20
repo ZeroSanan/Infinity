@@ -1559,6 +1559,19 @@
   .mvm .mvd-svg text { font-size:11px; }
   .mvm .mvd-svg .d1 { font-size:12px; }
   body.mvm-lock { overflow:hidden; }
+  /* TradingView chart popup */
+  .tv-pop { width:min(1400px, 100%); height:100%; display:flex; flex-direction:column; background:var(--surface2); border-radius:var(--radius);
+    box-shadow:0 12px 48px rgba(0,0,0,.3); padding:10px 12px 12px; }
+  .tv-pop .mvm-head { margin-bottom:8px; }
+  .tv-tf { display:inline-flex; border:1px solid var(--border2); border-radius:8px; overflow:hidden; }
+  .tv-tf button { border:none; background:var(--surface); color:var(--text2); font-size:12px; font-weight:600; padding:5px 10px; cursor:pointer; }
+  .tv-tf button.on { background:var(--text); color:var(--surface); }
+  .tv-box { flex:1; min-height:0; border-radius:8px; overflow:hidden; background:var(--surface); }
+  .tv-box .tradingview-widget-container, .tv-box .tradingview-widget-container__widget { width:100%; height:100%; }
+  .tv-foot { font-size:11px; color:var(--muted); margin-top:6px; }
+  .tv-foot a { color:var(--muted); }
+  .mvd-btn.tv-btn { font-weight:700; }
+  @media (max-width:600px) { .mvm-backdrop.tv-wrap { padding:0; } .tv-pop { border-radius:0; padding:8px; } }
   .mvd-chart svg { display:block; width:100%; }
   .mvd-svg text { font-family:inherit; font-size:10px; fill:var(--muted); }
   .mvd-svg .ax { font-variant-numeric:tabular-nums; }
@@ -2311,7 +2324,7 @@
         <span class="ms-signal-card-title">📐 PRICE ACTION</span>
         <div class="ms-signal-card-actions">
           <span class="pam-note" id="pam-updated"></span>
-          <span class="pt-btns"><button class="pt-btn pt-buy" type="button" onclick="ptOpen('signals','LONG')">Paper buy</button><button class="pt-btn pt-sell" type="button" onclick="ptOpen('signals','SHORT')">Paper sell</button></span>
+          <span class="pt-btns"><button class="pt-btn pt-buy" type="button" onclick="ptOpen('signals','LONG')">Paper buy</button><button class="pt-btn pt-sell" type="button" onclick="ptOpen('signals','SHORT')">Paper sell</button><button class="mvd-btn tv-btn" type="button" onclick="tvOpen(MS_SYMBOLS[msCoin].replace(/USDT$/, ''), 'spot', this)">📈 TradingView</button></span>
           <button class="ms-info-btn" onclick="openMsModal(MS_MODAL.pam.title, MS_MODAL.pam.body)" aria-label="About Price Action" title="About Price Action">ⓘ</button>
         </div>
       </div>
@@ -2566,7 +2579,7 @@
 const fmt    = (n,d=2) => n==null ? '—' : Number(n).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
 const fmtPct = (n,d=2) => n==null ? '—' : `${n>0?'+':''}${fmt(n,d)}%`;
 const fmtP   = (n) => n==null ? '—' : '$' + fmt(n, n >= 1000 ? 0 : 2);
-const esc    = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+const esc    = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 
 async function api(path, method='GET', body=null){
   const opts = { method, headers: { 'Content-Type': 'application/json' } };
@@ -4290,7 +4303,7 @@ function mvDetailActions(o, d){
   const seg = ok ? `<div class="mv-seg" role="group" aria-label="Scenario lines">
       <button class="${side === 'bull' ? 'active' : ''}" onclick="mvDetailSide('bull')">Bull</button>
       <button class="${side === 'bear' ? 'active' : ''}" onclick="mvDetailSide('bear')">Bear</button></div>` : '';
-  return `<div class="mvd-actions">${ok ? ptButtons('movers') : ''}${alButton(o)}${seg}<button class="mvd-btn" onclick="window.open(${esc(JSON.stringify(o.url))}, '_blank', 'noopener')">Open on Binance ↗</button></div>`;
+  return `<div class="mvd-actions">${ok ? ptButtons('movers') : ''}${alButton(o)}${seg}<button class="mvd-btn tv-btn" type="button" data-base="${esc(o.base)}" data-market="${o.market === 'futures' ? 'futures' : 'spot'}" onclick="tvOpen(this.dataset.base, this.dataset.market, this)">📈 TradingView</button><button class="mvd-btn" type="button" data-url="${esc(o.url)}" onclick="window.open(this.dataset.url, '_blank', 'noopener')">Binance ↗</button></div>`;
 }
 
 function mvDetailSide(side){ if (!mvOpen) return; mvOpen.side = side; mvDetailRender(); mvModalRender(); }
@@ -4370,6 +4383,71 @@ function mvModalRender(){
   holder.innerHTML = mvChartSvg(c, side, W, H, d.manual_levels, ptExtra(o.sym, o.market));
   box.scrollTop = top;
 }
+// ── TradingView chart popup (free Advanced Chart widget: full TradingView chart,
+// indicators and drawing tools, Binance data). Nothing is sent to TradingView but
+// the symbol. Drawings are not saved between openings.
+let tvPop = null;
+const TV_TF = [['15', '15m'], ['60', '1h'], ['240', '4H'], ['D', '1D'], ['W', '1W']];
+function tvSymbol(base, market){ return `BINANCE:${String(base).toUpperCase()}USDT${market === 'futures' ? '.P' : ''}`; }
+function tvTheme(){
+  const bg = getComputedStyle(document.body).backgroundColor.match(/\d+/g);
+  return bg && (Number(bg[0]) + Number(bg[1]) + Number(bg[2])) / 3 < 100 ? 'dark' : 'light';
+}
+function tvOpen(base, market, opener){
+  if (!base) return;
+  if (mvModal) mvModalClose();
+  tvClose();
+  let tf = '240';
+  try { tf = localStorage.getItem('infinity.tv.tf') || tf; } catch (e) {}
+  const wrap = document.createElement('div');
+  wrap.className = 'mvm-backdrop tv-wrap';
+  wrap.innerHTML = `<div class="tv-pop" role="dialog" aria-modal="true" aria-label="${esc(base)} TradingView chart">
+    <div class="mvm-head">
+      <div class="mvm-title">${esc(base)}/USDT<small>${market === 'futures' ? 'Futures (perpetual)' : 'Spot'} · TradingView</small></div>
+      <div class="tv-tf" role="group" aria-label="Timeframe">${TV_TF.map(([v, l]) => `<button type="button" data-tf="${v}" class="${v === tf ? 'on' : ''}">${l}</button>`).join('')}</div>
+      <button class="mvm-close" type="button" aria-label="Close" title="Close (Esc)" onclick="tvClose()" style="margin-left:auto">✕</button>
+    </div>
+    <div class="tv-box"></div>
+    <div class="tv-foot">Chart by <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView</a> · Binance ${market === 'futures' ? 'perpetual' : 'spot'} prices. Drawings are not kept after closing.</div>
+  </div>`;
+  wrap.addEventListener('click', e => {
+    if (e.target === wrap) { tvClose(); return; }
+    const b = e.target.closest && e.target.closest('[data-tf]');
+    if (b) {
+      wrap.querySelectorAll('[data-tf]').forEach(x => x.classList.toggle('on', x === b));
+      try { localStorage.setItem('infinity.tv.tf', b.dataset.tf); } catch (err) {}
+      tvMount(wrap, base, market, b.dataset.tf);
+    }
+  });
+  document.body.appendChild(wrap);
+  document.body.classList.add('mvm-lock');
+  tvPop = { wrap, opener: opener || null };
+  tvMount(wrap, base, market, tf);
+  const btn = wrap.querySelector('.mvm-close'); if (btn) btn.focus();
+}
+function tvMount(wrap, base, market, tf){
+  const box = wrap.querySelector('.tv-box');
+  box.innerHTML = '<div class="tradingview-widget-container"><div class="tradingview-widget-container__widget"></div></div>';
+  const sc = document.createElement('script');
+  sc.type = 'text/javascript';
+  sc.async = true;
+  sc.src = 'https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js';
+  sc.text = JSON.stringify({
+    autosize: true, symbol: tvSymbol(base, market), interval: tf, timezone: 'Etc/UTC',
+    theme: tvTheme(), style: '1', locale: 'en', allow_symbol_change: true,
+    hide_side_toolbar: false, withdateranges: true, save_image: false, calendar: false,
+    support_host: 'https://www.tradingview.com'
+  });
+  box.firstChild.appendChild(sc);
+}
+function tvClose(){
+  if (!tvPop) return;
+  const t = tvPop; tvPop = null;
+  t.wrap.remove();
+  if (!mvModal) document.body.classList.remove('mvm-lock');
+  if (t.opener && document.body.contains(t.opener)) t.opener.focus();
+}
+
 function mvModalClose(){
   if (!mvModal) return;
   const m = mvModal; mvModal = null;
@@ -5172,6 +5250,7 @@ document.addEventListener('click', e => {
   if (tr) mvToggleDetail(tr);
 });
 document.addEventListener('keydown', e => {
+  if (tvPop) { if (e.key === 'Escape') { e.preventDefault(); tvClose(); } return; }
   if (mvModal) {
     if (e.key === 'Escape') { e.preventDefault(); mvModalClose(); return; }
     if (e.key === 'Tab') {                       // keep focus inside the popup
