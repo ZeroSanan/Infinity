@@ -1452,6 +1452,9 @@
   .mv-side-seg { display:none; width:100%; margin-bottom:12px; }
   .mv-side-seg button { flex:1; padding:8px; font-size:13px; }
   .mv-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:16px; }
+  .mv-grid.mv-one { grid-template-columns:minmax(0,1fr); }
+  .mv-card-sub { font-weight:500; font-size:11px; color:var(--muted); margin-left:8px; letter-spacing:0; text-transform:none; }
+  .mv-tools.mv-one-mode .mv-side-seg { display:none !important; }
   .mv-card { padding:16px 0 8px; }
   .mv-card-title { display:flex; align-items:center; gap:8px; padding:0 16px 10px; font-size:14px; font-weight:700; }
   .mv-card-title .mv-dot { width:8px; height:8px; border-radius:50%; }
@@ -1689,7 +1692,7 @@
   .pt-foot { margin-bottom:0; }
   /* ── Movers: alerts & watchlist, alert form ── */
   .mvw { padding:14px 0 6px; margin-bottom:12px; }
-  .mv-card.mvw .mv-card-title { display:flex; flex-wrap:wrap; }
+  .mv-card.mvw .mv-card-title, .mv-card.all .mv-card-title { display:flex; flex-wrap:wrap; align-items:center; }
   .mvw .mvw-alerts { white-space:normal; margin-top:5px; }
   .mvw .mv-table td.mvw-coin { text-align:left; white-space:normal; }
   .mvw .mv-table td.mvw-rm { width:1%; padding-left:0; }
@@ -2500,7 +2503,8 @@
         </div>
         <div class="mv-seg" id="mv-uni-seg" role="group" aria-label="Asset type">
           <button class="active" data-uni="crypto" onclick="mvSetUniverse('crypto')">Crypto</button>
-          <button data-uni="stocks" onclick="mvSetUniverse('stocks')" title="Tokenized stocks (SpaceX, Anthropic, Tesla…) and gold">Stocks &amp; gold</button>
+          <button data-uni="top" onclick="mvSetUniverse('top')" title="The 25 most valuable coins by market cap">Top 25</button>
+          <button data-uni="stocks" onclick="mvSetUniverse('stocks')" title="Every tokenized stock (SpaceX, Anthropic, Tesla…) and gold">Stocks &amp; gold</button>
         </div>
         <button class="mv-filter" id="mv-filter" aria-pressed="false" onclick="mvSetSetupsOnly(!mvSetupsOnly)"
                 title="Show only coins with an active or armed Price Action setup">Setups only</button>
@@ -3907,7 +3911,8 @@ let mvDetailSeq   = 0;
 
 // Stocks view: bStocks trade on spot only, and the list is short, so no volume floor
 const mvReqMarket = () => mvUniverse === 'stocks' ? 'spot' : mvMarket;
-const mvReqMinVol = () => mvUniverse === 'stocks' ? 0 : mvMinVol;
+const mvReqMinVol = () => mvUniverse === 'crypto' ? mvMinVol : 0;   // top 25 and stocks: every row, no volume floor
+const mvOneList   = () => mvUniverse !== 'crypto';                     // one list instead of gainers / losers
 const mvKey = () => `${mvReqMarket()}|${mvReqMinVol()}|${mvUniverse}`;
 
 // ── Saved options (localStorage; private mode or a full quota must not break the tab)
@@ -3934,7 +3939,7 @@ function mvLoadPrefs(){
   }
   if (['1h','4h','24h','3d','7d'].includes(p.horizon)) mvhHorizon = p.horizon;
   if (typeof p.setupsOnly === 'boolean') mvSetupsOnly = p.setupsOnly;
-  if (p.universe === 'crypto' || p.universe === 'stocks') mvUniverse = p.universe;
+  if (['crypto', 'stocks', 'top'].includes(p.universe)) mvUniverse = p.universe;
 }
 function mvSyncControls(){
   document.getElementById('mv-market-sel').value = mvMarket;
@@ -3948,7 +3953,8 @@ function mvSyncControls(){
   document.getElementById('mv-live').hidden = !live;
   document.getElementById('mv-history').hidden = live;
   document.getElementById('mv-market-chip').hidden = !live || mvUniverse === 'stocks';
-  document.getElementById('mv-vol-chip').hidden = !live || mvUniverse === 'stocks';
+  document.getElementById('mv-vol-chip').hidden = !live || mvUniverse !== 'crypto';
+  const tools = document.querySelector('#mv-live .mv-tools'); if (tools) tools.classList.toggle('mv-one-mode', mvOneList());
   document.querySelectorAll('#mv-uni-seg button').forEach(b => b.classList.toggle('active', b.dataset.uni === mvUniverse));
   document.querySelectorAll('#mv-info [data-for]').forEach(d => { d.hidden = d.dataset.for !== mvView; });
   const grid = document.querySelector('#mv-body .mv-grid');
@@ -3990,7 +3996,9 @@ function mvPairUrl(base){
 
 function mvRows(rows, side){
   const stocks = mvShownKey && mvShownKey.endsWith('|stocks');
-  if (!rows.length) return `<div class="mv-empty">No ${side === 'gain' ? 'gainers' : 'losers'} ${stocks ? 'among tokenized stocks and gold right now' : 'above this volume threshold'}.</div>`;
+  if (!rows.length) return side === 'all'
+    ? `<div class="mv-empty">Nothing to show on this market right now.</div>`
+    : `<div class="mv-empty">No ${side === 'gain' ? 'gainers' : 'losers'} ${stocks ? 'among tokenized stocks and gold right now' : 'above this volume threshold'}.</div>`;
   const body = rows.map((r, i) => {
     const tracked = MV_TRACKED.has(r.base);
     const pos = r.range_pos;
@@ -3999,11 +4007,11 @@ function mvRows(rows, side){
     return `<tr class="${tracked ? 'mv-tracked' : ''}" tabindex="0" data-url="${esc(mvPairUrl(r.base))}"
               data-sym="${esc(r.symbol)}" data-base="${esc(r.base)}" data-change="${r.change_pct}" aria-expanded="false"
               title="Show the price-action chart for ${esc(r.base)}">
-      <td class="mv-c-rank">${i + 1}</td>
+      <td class="mv-c-rank">${r.rank || i + 1}</td>
       <td class="mv-l"><span class="mv-coin">${esc(r.name || r.base)}</span><span class="mv-quote">${r.name ? ' ' + esc(r.base) : '/USDT'}</span>${tracked ? '<span class="mv-badge">TRACKED</span>' : ''}
         <span class="mv-vol-sub">Vol ${mvFmtVol(r.quote_volume)}</span><span class="mv-setup-m">${mvSetupSkel(true)}</span></td>
       <td>${mvFmtPrice(r.last_price)}</td>
-      <td><span class="mv-pill ${r.change_pct > 0 ? 'up' : 'down'}">${mvFmtPct(r.change_pct)}</span></td>
+      <td><span class="mv-pill ${r.change_pct >= 0 ? 'up' : 'down'}">${mvFmtPct(r.change_pct)}</span></td>
       <td class="mv-c-vol">${mvFmtVol(r.quote_volume)}</td>
       <td class="mv-c-range">${range}</td>
       <td class="mv-c-setup">${mvSetupSkel(false)}</td>
@@ -4012,19 +4020,30 @@ function mvRows(rows, side){
   return `<div class="mv-scroll"><table class="mv-table">
     <thead><tr><th class="mv-c-rank">#</th><th class="mv-l">Coin</th><th>Price</th><th>24h %</th><th class="mv-c-vol">Volume</th><th class="mv-c-range">24h Range</th><th class="mv-l mv-c-setup">Setup</th></tr></thead>
     <tbody>${body}</tbody></table></div>
-    <div class="mv-empty mv-filter-empty" hidden>No active or armed setups among these ${side === 'gain' ? 'gainers' : 'losers'}.
+    <div class="mv-empty mv-filter-empty" hidden>No active or armed setups among these ${side === 'gain' ? 'gainers' : side === 'lose' ? 'losers' : 'coins'}.
       <button class="mvd-btn" style="margin-left:6px" onclick="mvSetSetupsOnly(false)">Show all</button></div>`;
 }
 
-function mvCard(side, inner){
+function mvCard(side, inner, sub){
+  if (side === 'all') {
+    const title = mvUniverse === 'top' ? 'Top 25 by market cap' : 'All stocks &amp; gold';
+    return `<div class="card mv-card all"><div class="mv-card-title"><span class="mv-dot"></span>${title}${sub ? `<span class="mv-card-sub">${sub}</span>` : ''}</div>${inner}</div>`;
+  }
   const stocks = mvUniverse === 'stocks';
   const title = side === 'gain' ? (stocks ? 'Stocks & Gold — Up' : 'Top Gainers') : (stocks ? 'Stocks & Gold — Down' : 'Top Losers');
   return `<div class="card mv-card ${side}"><div class="mv-card-title"><span class="mv-dot"></span>${title}</div>${inner}</div>`;
 }
 
 function mvRenderData(data){
-  document.getElementById('mv-body').innerHTML =
-    `<div class="mv-grid" data-side="${mvSide}">${mvCard('gain', mvRows(data.gainers || [], 'gain'))}${mvCard('lose', mvRows(data.losers || [], 'lose'))}</div>`;
+  if (Array.isArray(data.all)) {
+    const sub = data.universe_kind === 'top'
+      ? (data.rank_source === 'volume' ? 'ranked by 24h volume (market cap unavailable)' : `by market cap · ${data.market === 'futures' ? 'futures' : 'spot'}`)
+      : 'sorted by 24h %';
+    document.getElementById('mv-body').innerHTML = `<div class="mv-grid mv-one">${mvCard('all', mvRows(data.all, 'all'), sub)}</div>`;
+  } else {
+    document.getElementById('mv-body').innerHTML =
+      `<div class="mv-grid" data-side="${mvSide}">${mvCard('gain', mvRows(data.gainers || [], 'gain'))}${mvCard('lose', mvRows(data.losers || [], 'lose'))}</div>`;
+  }
   mvUpdateLabel();
   mvReattachDetail('movers');
   mvFitTables();
@@ -4035,7 +4054,9 @@ function mvRenderSkeleton(){
   mvCloseDetail();
   const row = '<tr><td colspan="7" style="padding:14px 16px"><div class="mv-skel"></div></td></tr>';
   const skel = `<table class="mv-table"><tbody style="pointer-events:none">${row.repeat(8)}</tbody></table>`;
-  document.getElementById('mv-body').innerHTML = `<div class="mv-grid" data-side="${mvSide}">${mvCard('gain', skel)}${mvCard('lose', skel)}</div>`;
+  document.getElementById('mv-body').innerHTML = mvOneList()
+    ? `<div class="mv-grid mv-one">${mvCard('all', skel)}</div>`
+    : `<div class="mv-grid" data-side="${mvSide}">${mvCard('gain', skel)}${mvCard('lose', skel)}</div>`;
   document.getElementById('mv-updated').textContent = 'Loading…';
 }
 

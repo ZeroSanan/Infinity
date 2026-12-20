@@ -651,7 +651,38 @@ def _movers_fetch_tickers(market: str) -> tuple[list, float]:
         return rows, ts
 
 
-_MOVERS_UNIVERSES = ("crypto", "stocks")
+_MOVERS_UNIVERSES = ("crypto", "stocks", "top")
+_TOP_N = 25
+# Wrapped, staked, bridged and gold tokens: they track another asset, so they are
+# not "coins" in a market-cap top list (gold is in the Stocks & gold view).
+_TOP_SKIP = {"WBTC", "WETH", "STETH", "WSTETH", "WEETH", "WBETH", "CBBTC", "CBETH", "RETH",
+             "BSC-USD", "XAUT", "PAXG", "LBTC", "SOLVBTC", "BNSOL", "JITOSOL", "MSOL", "EZETH",
+             "RSETH", "METH", "SUSDE", "SUSDS", "USDS", "USDE", "USD1", "BUIDL", "USYC", "USTB"}
+_top_mcap_cache: dict = {"bases": None, "ts": 0.0}
+_TOP_MCAP_TTL = 6 * 3600
+
+
+def _top_mcap_bases() -> list:
+    """Coin symbols by market cap, largest first (CoinGecko, top 150). Cached 6 h;
+    the last good list is kept if a refresh fails. Raises only with no list at all."""
+    now = time.time()
+    if _top_mcap_cache["bases"] and now - _top_mcap_cache["ts"] < _TOP_MCAP_TTL:
+        return _top_mcap_cache["bases"]
+    import requests
+    try:
+        resp = requests.get("https://api.coingecko.com/api/v3/coins/markets",
+                            params={"vs_currency": "usd", "order": "market_cap_desc",
+                                    "per_page": 150, "page": 1}, timeout=10)
+        resp.raise_for_status()
+        bases = [str(c.get("symbol", "")).upper() for c in resp.json() if c.get("symbol")]
+        if not bases:
+            raise ValueError("empty market-cap list")
+        _top_mcap_cache.update(bases=bases, ts=now)
+    except Exception as exc:
+        if not _top_mcap_cache["bases"]:
+            raise
+        print(f"⚠️  Movers top 25: CoinGecko refresh failed, keeping the last list: {exc}")
+    return _top_mcap_cache["bases"]
 
 
 def _movers_row(t: dict, market: str, universe: str = "crypto") -> Optional[dict]:
@@ -703,7 +734,7 @@ def _get_movers_data(market: str, limit: int = _MOVERS_DEFAULT_LIMIT,
         return {"status": "error", "message": "market must be 'spot' or 'futures'"}
     universe = (universe or "crypto").lower()
     if universe not in _MOVERS_UNIVERSES:
-        return {"status": "error", "message": "universe must be 'crypto' or 'stocks'"}
+        return {"status": "error", "message": "universe must be 'crypto', 'stocks' or 'top'"}
     limit = max(1, min(_MOVERS_MAX_LIMIT, int(limit)))
     min_vol = max(0.0, float(min_vol))
     try:
@@ -713,9 +744,48 @@ def _get_movers_data(market: str, limit: int = _MOVERS_DEFAULT_LIMIT,
 
     rows = []
     for t in tickers:
-        r = _movers_row(t, market, universe)
+        r = _movers_row(t, market, "stocks" if universe == "stocks" else "crypto")
         if r is not None and r["quote_volume"] >= min_vol:
             rows.append(r)
+
+    if universe in ("top", "stocks"):
+        # One list, every row: the top 25 coins by market cap (rank order), or every
+        # tokenized stock and gold (by 24h change). No gainers / losers split.
+        rank_source = None
+        if universe == "top":
+            by_base = {r["base"]: r for r in rows}
+            picked = []
+            try:
+                for b in _top_mcap_bases():
+                    if b in by_base and b not in _TOP_SKIP and by_base[b] not in picked:
+                        picked.append(by_base[b])
+                        if len(picked) == _TOP_N:
+                            break
+                rank_source = "market_cap"
+            except Exception as exc:
+                print(f"⚠️  Movers top 25: no market-cap list, using 24h volume: {exc}")
+            if not picked:
+                picked = sorted((r for r in rows if r["base"] not in _TOP_SKIP),
+                                key=lambda r: r["quote_volume"], reverse=True)[:_TOP_N]
+                rank_source = "volume"
+            for i, r in enumerate(picked, 1):
+                r["rank"] = i
+            listed = picked
+        else:
+            listed = sorted(rows, key=lambda r: r["change_pct"], reverse=True)
+        return {
+            "status": "ok",
+            "market": market,
+            "universe_kind": universe,
+            "updated_at": int(ts * 1000),
+            "min_vol": min_vol,
+            "limit": len(listed),
+            "universe": len(rows),
+            "rank_source": rank_source,
+            "all": listed,
+            "gainers": [r for r in listed if r["change_pct"] > 0],
+            "losers": sorted((r for r in listed if r["change_pct"] < 0), key=lambda r: r["change_pct"]),
+        }
 
     rows.sort(key=lambda r: r["change_pct"], reverse=True)
     gainers = [r for r in rows if r["change_pct"] > 0][:limit]
