@@ -1568,9 +1568,13 @@
   .tv-tf button.on { background:var(--text); color:var(--surface); }
   .tv-box { flex:1; min-height:0; border-radius:8px; overflow:hidden; background:var(--surface); }
   .tv-box .tradingview-widget-container, .tv-box .tradingview-widget-container__widget { width:100%; height:100%; }
+  .tv-info { display:flex; flex-wrap:wrap; gap:4px 14px; font-size:12.5px; color:var(--text2); margin:0 2px 8px; font-variant-numeric:tabular-nums; }
+  .tv-info b { color:var(--text); }
+  .tv-info .st { color:var(--red); } .tv-info .tp { color:var(--green); }
   .tv-foot { font-size:11px; color:var(--muted); margin-top:6px; }
   .tv-foot a { color:var(--muted); }
   .mvd-btn.tv-btn { font-weight:700; }
+  .pp-tv-sm { padding:2px 7px; margin-left:6px; font-size:12px; vertical-align:middle; }
   @media (max-width:600px) { .mvm-backdrop.tv-wrap { padding:0; } .tv-pop { border-radius:0; padding:8px; } }
   .mvd-chart svg { display:block; width:100%; }
   .mvd-svg text { font-family:inherit; font-size:10px; fill:var(--muted); }
@@ -4393,7 +4397,7 @@ function tvTheme(){
   const bg = getComputedStyle(document.body).backgroundColor.match(/\d+/g);
   return bg && (Number(bg[0]) + Number(bg[1]) + Number(bg[2])) / 3 < 100 ? 'dark' : 'light';
 }
-function tvOpen(base, market, opener){
+function tvOpen(base, market, opener, info){
   if (!base) return;
   if (mvModal) mvModalClose();
   tvClose();
@@ -4407,6 +4411,7 @@ function tvOpen(base, market, opener){
       <div class="tv-tf" role="group" aria-label="Timeframe">${TV_TF.map(([v, l]) => `<button type="button" data-tf="${v}" class="${v === tf ? 'on' : ''}">${l}</button>`).join('')}</div>
       <button class="mvm-close" type="button" aria-label="Close" title="Close (Esc)" onclick="tvClose()" style="margin-left:auto">✕</button>
     </div>
+    ${info ? `<div class="tv-info">${info}</div>` : ''}
     <div class="tv-box"></div>
     <div class="tv-foot">Chart by <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView</a> · Binance ${market === 'futures' ? 'perpetual' : 'spot'} prices. Drawings are not kept after closing.</div>
   </div>`;
@@ -5067,6 +5072,19 @@ async function ppLoadOpen(){
   const u = document.getElementById('pp-upd');
   if (u) u.textContent = `Live P&L updated ${new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' })} · refreshes every 30 s`;
 }
+// TradingView chart of a paper trade's coin, with its prices listed above the chart
+// (the TradingView widget cannot draw our entry / stop / target lines itself).
+let ppHistRows = [];
+function ppTv(id, btn){
+  const t = ppOpenRows.concat(ppHistRows).find(x => Number(x.id) === Number(id)); if (!t) return;
+  const P = mvFmtPrice, long = t.side === 'LONG', pend = t.status === 'pending', lv = t.live || {};
+  const parts = [`<span class="pp-side ${long ? 'long' : 'short'}">${long ? 'LONG' : 'SHORT'}</span>`,
+    pend ? `<span>Limit <b>${esc(P(t.limit_price))}</b></span>` : `<span>Entry <b>${esc(P(t.entry))}</b></span>`,
+    `<span class="st">Stop <b>${esc(P(t.stop))}</b></span>`, `<span class="tp">Target <b>${esc(P(t.tp))}</b></span>`];
+  if (t.status === 'open' && lv.r != null) parts.push(`<span>Now <b class="${ppCls(lv.r)}">${ppR(lv.r)}</b> <span class="${ppCls(lv.pnl_usd)}">${ppUsd(lv.pnl_usd)}</span></span>`);
+  if (t.status === 'closed') parts.push(`<span>Exit <b>${esc(P(t.exit_price))}</b> <b class="${ppCls(t.r_multiple)}">${ppR(t.r_multiple)}</b></span>`);
+  tvOpen(ppCoin(t.symbol), t.market === 'futures' ? 'futures' : 'spot', btn, parts.join(''));
+}
 function ppRenderOpen(){
   const box = document.getElementById('pp-open');
   const rows = ppOpenRows;
@@ -5089,6 +5107,7 @@ function ppRenderOpen(){
       <td data-l="${pend ? 'Waiting' : 'Open for'}">${ppAge(pend ? t.created_ms : t.filled_ms)}</td>
       <td data-l="System at entry">${ppStatusChip(t)}</td>
       <td class="pp-wide"><div class="pp-acts">
+        <button class="mvd-btn tv-btn" type="button" onclick="ppTv(${t.id}, this)">📈 Chart</button>
         ${pend ? '' : `<button class="mvd-btn" type="button" onclick="ppClose(${t.id})">Close</button>`}
         <button class="mvd-btn" type="button" onclick="ppEdit(${t.id})">Edit</button>
         ${pend ? `<button class="mvd-btn pp-danger" type="button" onclick="ppCancel(${t.id})">Cancel</button>` : ''}</div></td></tr>`;
@@ -5217,10 +5236,12 @@ async function ppLoadHist(){
   if (note) note.textContent = `${closed.length} closed${other ? ` · ${other} cancelled / expired` : ''}`;
   if (!closed.length) { box.innerHTML = '<div class="pp-empty">No closed paper trades in this run yet.</div>'; return; }
   const P = mvFmtPrice, why = { tp: 'Target', sl: 'Stop', manual: 'Manual' };
+  ppHistRows = closed;
   box.innerHTML = `<div class="pp-scroll"><table class="pp-tbl pp-cards"><thead><tr><th>Closed (UTC)</th><th>Coin</th><th>Side</th><th class="num">Entry</th><th class="num">Exit</th><th>Reason</th><th class="num">R</th><th class="num">$</th><th>System at entry</th><th>Note</th></tr></thead><tbody>${
     closed.map(t => `<tr>
       <td data-l="Closed">${ppDate(t.closed_ms)}</td>
-      <td class="pp-coin" data-l="Coin"><b>${esc(ppCoin(t.symbol))}</b><small>${esc(t.market)}</small></td>
+      <td class="pp-coin" data-l="Coin"><b>${esc(ppCoin(t.symbol))}</b><small>${esc(t.market)}</small>
+        <button class="mvd-btn tv-btn pp-tv-sm" type="button" onclick="ppTv(${t.id}, this)" title="TradingView chart">📈</button></td>
       <td data-l="Side"><span class="pp-side ${t.side === 'LONG' ? 'long' : 'short'}">${t.side}</span></td>
       <td class="num" data-l="Entry">${P(t.entry)}</td>
       <td class="num" data-l="Exit">${P(t.exit_price)}</td>

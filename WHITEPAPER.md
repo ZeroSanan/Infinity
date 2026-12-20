@@ -1309,7 +1309,7 @@ New listings and failed reads show a message in the panel (with **Retry** for fa
 
 ### 13A.6 TradingView chart
 
-A **📈 TradingView** button on every Movers chart panel (and on the Signals Price Action card) opens the coin in a full TradingView chart inside the dashboard, so there is no need to leave for Binance. It is TradingView's free **Advanced Chart widget** (`s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js`), loaded only when the popup opens: full candles, indicators and drawing tools on Binance data, symbol `BINANCE:XXXUSDT` for spot and `BINANCE:XXXUSDT.P` for the perpetual. Timeframe buttons 15m / 1h / 4H / 1D / 1W (default 4H, the last choice is remembered in `localStorage`); light or dark follows the page. Full screen on phones; ✕, Esc or a tap outside closes it.
+A **📈 TradingView** button on every Movers chart panel (and on the Signals Price Action card and each paper trade, §13C.8) opens the coin in a full TradingView chart inside the dashboard, so there is no need to leave for Binance. It is TradingView's free **Advanced Chart widget** (`s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js`), loaded only when the popup opens: full candles, indicators and drawing tools on Binance data, symbol `BINANCE:XXXUSDT` for spot and `BINANCE:XXXUSDT.P` for the perpetual. Timeframe buttons 15m / 1h / 4H / 1D / 1W (default 4H, the last choice is remembered in `localStorage`); light or dark follows the page. Full screen on phones; ✕, Esc or a tap outside closes it.
 
 Limits: the widget is TradingView's own chart, so Infinity's zones, levels, scenarios and alert lines are **not** drawn on it (they stay on the Infinity chart), drawings are not saved after closing, and the chart needs the browser to reach tradingview.com. A coin TradingView does not list under `BINANCE:` shows TradingView's "invalid symbol" message; the symbol search in the chart can switch it.
 
@@ -1460,7 +1460,7 @@ A **run** is a numbered practice period. *Reset run* starts the next number; old
 ### 13C.8 UI
 
 - **Order ticket.** *Paper long* / *Paper short* buttons on a Movers coin (panel and popup) and on the Signals Price Action card. The ticket shows the sizing, the warnings and what the system says about that side; the chart shows the draft entry, stop and target in purple, and a tap on the chart sets the selected price. Open and pending paper trades are drawn on the same charts, with a marker on the fill candle.
-- **🧪 Paper tab.** Open and pending trades with live R and P&L, edit / close / cancel; results for the selected run (tiles, equity curve, the grouped tables); the run's history; the Telegram switch, *Export CSV* and *Reset run*. It refreshes every 30 s while shown.
+- **🧪 Paper tab.** Open and pending trades with live R and P&L, **📈 Chart** (the coin's TradingView chart, §13A.6, with the trade's side, entry, stop, target and live R listed above it), edit / close / cancel; closed trades have a 📈 button too; results for the selected run (tiles, equity curve, the grouped tables); the run's history; the Telegram switch, *Export CSV* and *Reset run*. It refreshes every 30 s while shown.
 
 ### 13C.9 Known limits
 
