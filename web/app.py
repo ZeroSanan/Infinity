@@ -4233,8 +4233,11 @@ _signal_scheduler.start()
 
 def start():
     port = int(os.getenv("DASHBOARD_PORT", 5050))
-    print(f"\n🌐  Dashboard → http://localhost:{port}\n")
-    app.run(host="0.0.0.0", port=port, debug=False, use_reloader=False)
+    # DASHBOARD_HOST=127.0.0.1 keeps the app reachable only through the HTTPS proxy
+    # in front of it (deploy/setup-domain.sh); the default stays open for old setups.
+    host = os.getenv("DASHBOARD_HOST", "0.0.0.0")
+    print(f"\n🌐  Dashboard → http://{host}:{port}\n")
+    app.run(host=host, port=port, debug=False, use_reloader=False)
 
 
 if __name__ == "__main__":

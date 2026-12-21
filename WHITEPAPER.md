@@ -1545,6 +1545,7 @@ The dashboard installs on an iPhone as a home-screen app — no App Store, no Xc
 | `MOVERS_EXCLUDE_BASES` | No | Extra base assets to drop from Movers and Mover Events, e.g. newly listed bStocks: `ABCB,XYZB`. |
 | `MOVERS_STOCK_BASES` | No | Newly listed tokenized stocks to show in the Movers *Stocks & gold* view (and keep out of the crypto lists), e.g. `ABCB,XYZB` (§13A.2). |
 | `DASHBOARD_PORT` | No | Default 5050 |
+| `DASHBOARD_HOST` | No | Address the app listens on. Default `0.0.0.0`; `127.0.0.1` behind the HTTPS proxy (§15) |
 | `DEPLOY_TOKEN` | For webhook | Shared secret for `POST /deploy` |
 
 No Binance key exists or is needed: every Binance call is public and unauthenticated.
@@ -1566,7 +1567,7 @@ Missing-key handling is graceful throughout: a fetcher with no key returns `{"st
 | **XSS** | AI output and all user-entered manual values are HTML-escaped (`esc` / `aiEsc`) before insertion. |
 | **Outbound** | Only to documented public APIs, Anthropic, and Telegram. All calls carry explicit timeouts (8 s market data, 10 s Telegram) so a hung upstream cannot exhaust request threads. |
 
-**Deployment recommendation:** terminate TLS and enforce authentication at a reverse proxy (nginx/Caddy with basic auth or an identity provider), bind the Flask process to `127.0.0.1`, and never expose port 5050 directly.
+**Deployment recommendation:** terminate TLS and enforce authentication at a reverse proxy, bind the Flask process to `127.0.0.1`, and never expose port 5050 directly. `deploy/setup-domain.sh <domain>` does this in one step: it checks the domain's A record points at the server, installs **Caddy** (automatic HTTPS), asks for a username and password (stored as a bcrypt hash in `/etc/caddy/Caddyfile`), protects every route with basic auth except the web-app manifest, the icons and the token-gated `/deploy`, sets `DASHBOARD_HOST=127.0.0.1` in `.env` and closes port 5050 in `ufw` when it is active. It stops without changes if another program already holds port 80 or 443.
 
 ---
 
