@@ -1158,7 +1158,7 @@ Current: 99,100 (0.90% away, below target)
 
 **🔔 Alerts & watchlist** card above the gainers / losers:
 
-- A search box for **any** coin or tokenized stock (with a Spot / Futures choice and suggestions from `/api/movers/quotes`). **Open chart** adds it to the watchlist (kept in the browser, `localStorage`) and opens its chart.
+- A **type-to-search** box for **any** coin or tokenized stock: as you type, a dropdown lists matching Binance USDT pairs from both markets (by ticker, by company name for stocks, and `gold` → XAUT / PAXG), the typed part highlighted, each with **Spot** / **Futures** buttons for the markets it trades on. Tapping a row opens spot when it trades there, else futures; arrows + Enter work too. The pick is added to the watchlist (kept in the browser, `localStorage`) and its chart opens. `/api/movers/quotes?market=` without `symbols` returns `bases` and stock `names` for the list.
 - One row per coin with an active alert or on the watchlist: name, market, price, 24h %, and its alerts as orange chips with the distance from price and ✕ to delete. Tapping a row opens the same chart panel as a gainer / loser row.
 - **Fired & deleted** history, collapsed. **✈ Test Telegram** button.
 

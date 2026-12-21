@@ -1726,6 +1726,21 @@
   .mvw-tg { margin-left:auto; font-size:11px; padding:4px 9px; }
   .mvw-search { display:flex; flex-wrap:wrap; gap:8px; padding:0 16px 10px; }
   .mvw-search input { flex:1 1 160px; min-width:0; padding:7px 9px; border:1px solid var(--border2); border-radius:var(--radius-sm); background:var(--surface); color:var(--text); font-size:14px; text-transform:uppercase; }
+  .cbx { position:relative; flex:1 1 220px; min-width:0; }
+  .cbx input { width:100%; box-sizing:border-box; text-transform:none !important; font-size:16px !important; padding:9px 11px !important; }
+  .cbx-list { position:absolute; z-index:40; left:0; right:0; top:calc(100% + 4px); max-height:min(360px, 55vh); overflow-y:auto; -webkit-overflow-scrolling:touch;
+    background:var(--surface); border:1px solid var(--border2); border-radius:var(--radius); box-shadow:0 10px 30px rgba(0,0,0,.18); }
+  .cbx-opt { display:flex; align-items:center; gap:8px; padding:9px 12px; cursor:pointer; border-bottom:1px solid var(--border); }
+  .cbx-opt:last-child { border-bottom:none; }
+  .cbx-opt.on, .cbx-opt:hover { background:var(--surface2); }
+  .cbx-opt b { font-weight:700; color:var(--text); }
+  .cbx-opt mark { background:none; color:var(--blue); }
+  .cbx-name { color:var(--text2); font-size:12.5px; flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .cbx-mk { display:flex; gap:4px; margin-left:auto; flex-shrink:0; }
+  .cbx-mk button { border:1px solid var(--border2); background:var(--surface); color:var(--text2); border-radius:6px; font-size:11.5px; font-weight:600; padding:4px 8px; cursor:pointer; }
+  .cbx-mk button.on { border-color:var(--blue); color:var(--blue); }
+  .cbx-mk button:hover { background:var(--blue); color:#fff; border-color:var(--blue); }
+  .cbx-empty { padding:10px 12px; font-size:12.5px; color:var(--muted); }
   .mvw-search select { padding:6px 8px; border:1px solid var(--border2); border-radius:var(--radius-sm); background:var(--surface); color:var(--text); font-size:13px; }
   .mvw-empty { padding:4px 16px 10px; font-size:12px; color:var(--muted); }
   .mvw-mkt { font-size:10px; font-weight:700; letter-spacing:.4px; color:var(--muted); text-transform:uppercase; margin-left:4px; }
@@ -2545,11 +2560,12 @@
         <div class="mv-card-title"><span>🔔 Alerts &amp; watchlist</span>
           <button class="mvd-btn mvw-tg" type="button" onclick="alTestTelegram()" title="Send a test message to your Telegram chat">✈ Test Telegram</button></div>
         <div class="mvw-search">
-          <input id="mvw-coin" list="mvw-bases" placeholder="Any coin or stock: XAUT, BTC, SPCXB…" autocomplete="off" autocapitalize="characters" spellcheck="false"
-                 onkeydown="if(event.key==='Enter'){event.preventDefault();mvwAdd();}">
-          <datalist id="mvw-bases"></datalist>
-          <select id="mvw-market" aria-label="Market" onchange="mvwLoadBases()"><option value="spot">Spot</option><option value="futures">Futures</option></select>
-          <button class="mvd-btn" type="button" onclick="mvwAdd()">Open chart</button>
+          <div class="cbx">
+            <input id="mvw-coin" role="combobox" aria-expanded="false" aria-controls="mvw-list" aria-autocomplete="list"
+                   placeholder="🔍 Type a coin or stock: BTC, gold, SpaceX…" autocomplete="off" autocapitalize="characters" spellcheck="false"
+                   oninput="cbxShow()" onfocus="cbxShow()" onkeydown="cbxKey(event)">
+            <div class="cbx-list" id="mvw-list" role="listbox" hidden></div>
+          </div>
         </div>
         <div id="mvw-body"><div class="mvw-empty">Loading alerts…</div></div>
       </div>
@@ -7329,18 +7345,101 @@ function mvwRender(){
   mvReattachDetail('watch');
 }
 
+// ── Type-to-search coin picker: every Binance USDT pair (spot and futures) and the
+// tokenized stocks by company name. Tap a row (spot when it trades there, else futures)
+// or its Spot / Futures button; arrows + Enter work too.
+let cbxAll = null, cbxRows = [], cbxSel = 0;
+const CBX_ALIAS = { GOLD: ['XAUT', 'PAXG'], BITCOIN: ['BTC'], ETHEREUM: ['ETH'], SOLANA: ['SOL'], ZCASH: ['ZEC'] };
 async function mvwLoadBases(){
-  const m = (document.getElementById('mvw-market') || {}).value || 'spot';
-  try {
-    const d = await api(`/api/movers/quotes?market=${m}`);
-    const dl = document.getElementById('mvw-bases');
-    if (dl && d && d.bases) dl.innerHTML = d.bases.map(b => `<option value="${esc(b)}">`).join('');
-  } catch (e) { /* the box still accepts typed coins */ }
-}
-async function mvwAdd(){
+  const map = new Map();
+  for (const m of ['spot', 'futures']) {
+    try {
+      const d = await api(`/api/movers/quotes?market=${m}`);
+      (d && d.bases || []).forEach(b => {
+        const e = map.get(b) || { base: b, spot: false, futures: false, name: '' };
+        e[m] = true; if (d.names && d.names[b]) e.name = d.names[b]; map.set(b, e);
+      });
+    } catch (e) { /* the box still accepts a typed coin */ }
+  }
+  cbxAll = [...map.values()];
   const inp = document.getElementById('mvw-coin');
-  const market = document.getElementById('mvw-market').value === 'futures' ? 'futures' : 'spot';
-  const base = (inp.value || '').trim().toUpperCase().replace(/[\/_-]?USDT$/, '');
+  if (inp && document.activeElement === inp) cbxShow();
+}
+function cbxMatch(q){
+  q = q.trim().toUpperCase().replace(/[\/_-]?USDT$/, '');
+  if (!q || !cbxAll) return [];
+  const alias = new Set(Object.entries(CBX_ALIAS).filter(([k]) => k.startsWith(q)).flatMap(([, v]) => v));
+  const score = e => {
+    const n = e.name.toUpperCase();
+    if (e.base === q) return 0;
+    if (alias.has(e.base)) return 1;
+    if (e.base.startsWith(q)) return 2 + e.base.length / 100;
+    if (n.startsWith(q)) return 3;
+    if (n.includes(q)) return 4;
+    if (e.base.includes(q)) return 5 + e.base.length / 100;
+    return null;
+  };
+  return cbxAll.map(e => [score(e), e]).filter(([s]) => s !== null).sort((a, b) => a[0] - b[0] || a[1].base.localeCompare(b[1].base))
+               .slice(0, 40).map(([, e]) => e);
+}
+function cbxHi(txt, q){
+  const i = txt.toUpperCase().indexOf(q.trim().toUpperCase());
+  return i < 0 || !q.trim() ? esc(txt) : esc(txt.slice(0, i)) + '<mark>' + esc(txt.slice(i, i + q.trim().length)) + '</mark>' + esc(txt.slice(i + q.trim().length));
+}
+function cbxShow(){
+  const inp = document.getElementById('mvw-coin'), box = document.getElementById('mvw-list');
+  if (!inp || !box) return;
+  const q = inp.value;
+  if (!q.trim()) { cbxHide(); return; }
+  cbxRows = cbxMatch(q); cbxSel = 0;
+  const typed = q.trim().toUpperCase().replace(/[\/_-]?USDT$/, '');
+  box.innerHTML = cbxRows.length ? cbxRows.map((e, i) => `<div class="cbx-opt${i === 0 ? ' on' : ''}" role="option" data-i="${i}">
+      <b>${cbxHi(e.base, q)}</b><span class="cbx-name">${e.name ? cbxHi(e.name, q) : ''}</span>
+      <span class="cbx-mk">${e.spot ? `<button type="button" data-m="spot" class="${e.spot ? 'on' : ''}">Spot</button>` : ''}${e.futures ? `<button type="button" data-m="futures" class="${!e.spot ? 'on' : ''}">Futures</button>` : ''}</span>
+    </div>`).join('')
+    : `<div class="cbx-empty">${cbxAll ? `No Binance USDT pair matches “${esc(q.trim())}”.` : 'Loading the coin list…'}${/^[A-Z0-9]{1,20}$/.test(typed) ? ` Press Enter to try ${esc(typed)} anyway.` : ''}</div>`;
+  box.hidden = false; inp.setAttribute('aria-expanded', 'true');
+}
+function cbxHide(){
+  const box = document.getElementById('mvw-list'), inp = document.getElementById('mvw-coin');
+  if (box) box.hidden = true; if (inp) inp.setAttribute('aria-expanded', 'false');
+}
+function cbxPick(i, market){
+  const e = cbxRows[i]; if (!e) return;
+  cbxHide();
+  mvwAdd(e.base, market || (e.spot ? 'spot' : 'futures'));
+}
+function cbxKey(ev){
+  const box = document.getElementById('mvw-list');
+  if (ev.key === 'Escape') { cbxHide(); return; }
+  if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+    if (!cbxRows.length) return;
+    ev.preventDefault();
+    cbxSel = (cbxSel + (ev.key === 'ArrowDown' ? 1 : cbxRows.length - 1)) % cbxRows.length;
+    box.querySelectorAll('.cbx-opt').forEach((o, i) => o.classList.toggle('on', i === cbxSel));
+    const on = box.querySelector('.cbx-opt.on'); if (on) on.scrollIntoView({ block: 'nearest' });
+    return;
+  }
+  if (ev.key === 'Enter') {
+    ev.preventDefault();
+    if (cbxRows.length && !box.hidden) cbxPick(cbxSel);
+    else { cbxHide(); mvwAdd(); }
+  }
+}
+document.addEventListener('pointerdown', e => {
+  const opt = e.target.closest && e.target.closest('#mvw-list .cbx-opt');
+  if (opt) {
+    e.preventDefault();                                   // keep focus, no blur flicker
+    const b = e.target.closest('[data-m]');
+    cbxPick(Number(opt.dataset.i), b ? b.dataset.m : null);
+    return;
+  }
+  if (!(e.target.closest && e.target.closest('.cbx'))) cbxHide();
+});
+async function mvwAdd(pickBase, pickMarket){
+  const inp = document.getElementById('mvw-coin');
+  const market = pickMarket === 'futures' ? 'futures' : 'spot';
+  const base = (pickBase || inp.value || '').trim().toUpperCase().replace(/[\/_-]?USDT$/, '');
   if (!/^[A-Z0-9]{1,20}$/.test(base)) { toast('Type a coin, e.g. XAUT or BTC', 'err'); return; }
   let d;
   try { d = await api(`/api/movers/quotes?market=${market}&symbols=${base}USDT`); } catch (e) { d = null; }
@@ -7349,7 +7448,7 @@ async function mvwAdd(){
   if (q) mvwQuotes[`${market}|${base}`] = q;
   const key = `${market}|${base}`, list = mvwList();
   if (!list.includes(key)) { list.unshift(key); mvwSave(list.slice(0, 30)); }
-  inp.value = '';
+  inp.value = ''; inp.blur(); cbxHide();
   mvwRender();
   const tr = [...document.querySelectorAll('#mvw-body tr[data-sym]')].find(r => r.dataset.sym === base + 'USDT' && r.dataset.market === market);
   if (tr && !(mvOpen && mvOpen.row.previousElementSibling === tr)) mvToggleDetail(tr);

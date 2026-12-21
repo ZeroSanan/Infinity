@@ -833,7 +833,9 @@ def api_movers_quotes():
         live[sym] = t
     raw = (request.args.get("symbols") or "").strip()
     if not raw:
-        return jsonify({"status": "ok", "market": market, "bases": sorted(s[:-4] for s in live)})
+        bases = sorted(s[:-4] for s in live)
+        names = {b: mover_events.STOCK_NAMES[b] for b in bases if b in mover_events.STOCK_NAMES}
+        return jsonify({"status": "ok", "market": market, "bases": bases, "names": names})
     out = {}
     for sym in [x.strip().upper() for x in raw.split(",") if x.strip()][:50]:
         t = live.get(sym)
