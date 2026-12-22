@@ -33,6 +33,7 @@ from core.signal_evaluator import (
 from core import db as _db
 from core import price_alerts
 from core import mover_events
+from core import ios_install
 from core.telegram_notifier import send_telegram_message, is_configured as telegram_configured
 
 load_dotenv(os.path.join(os.path.dirname(__file__), "..", ".env"))
@@ -65,8 +66,9 @@ app.config.update(
 )
 # Paths that work without a login: the login page itself, what the Home Screen app
 # needs to install (no data), and the token-gated deploy webhook.
-_PUBLIC_PATHS = {"/login", "/logout", "/manifest.webmanifest", "/deploy"}
-_PUBLIC_PREFIXES = ("/static/icons/",)
+# /ios/upload checks its own token and /ios/dl/ a signed, one-hour link (core/ios_install.py).
+_PUBLIC_PATHS = {"/login", "/logout", "/manifest.webmanifest", "/deploy", "/ios/upload"}
+_PUBLIC_PREFIXES = ("/static/icons/", "/ios/dl/")
 _login_fail: dict = {}          # ip -> [failure times]
 _LOGIN_MAX_FAILS, _LOGIN_WINDOW = 5, 15 * 60
 
@@ -3650,6 +3652,59 @@ def webhook_deploy():
     threading.Thread(target=run_deploy, daemon=True).start()
     return jsonify({"ok": True, "message": "Deploy started"}), 200
 
+
+
+# ── Routes — iPhone / iPad app install (core/ios_install.py) ──────────────────
+
+def _ios_signer():
+    from itsdangerous import URLSafeTimedSerializer
+    return URLSafeTimedSerializer(app.secret_key, salt="ios-install")
+
+
+@app.route("/ios")
+def ios_page():
+    """Install page (behind the login)."""
+    from urllib.parse import quote
+    info = ios_install.current()
+    if not info:
+        return render_template("ios.html", app=None)
+    manifest = f"https://{request.host}/ios/dl/{_ios_signer().dumps(info['build'])}/manifest.plist"
+    uploaded = datetime.fromtimestamp(info["uploaded_at"], timezone.utc).strftime("%-d %b %H:%M")
+    return render_template("ios.html", app=info, uploaded=uploaded,
+                           link="itms-services://?action=download-manifest&url=" + quote(manifest, safe=""))
+
+
+@app.route("/ios/dl/<token>/<name>")
+def ios_download(token, name):
+    from flask import Response, send_file
+    from itsdangerous import BadSignature
+    try:
+        _ios_signer().loads(token, max_age=ios_install.LINK_MAX_AGE)
+    except BadSignature:                       # wrong or expired
+        return "Link expired", 404
+    info = ios_install.current()
+    if not info or name not in ("manifest.plist", "Infinity.ipa"):
+        return "Not found", 404
+    if name == "Infinity.ipa":
+        return send_file(os.path.abspath(ios_install.ipa_path()), mimetype="application/octet-stream")
+    return Response(ios_install.manifest(f"https://{request.host}/ios/dl/{token}/Infinity.ipa", info),
+                    mimetype="text/xml")
+
+
+@app.route("/ios/upload", methods=["POST"])
+def ios_upload():
+    """The GitHub build posts the signed .ipa as the raw body, with X-Upload-Token."""
+    expected = os.getenv("IOS_UPLOAD_TOKEN", "").strip()
+    token = request.headers.get("X-Upload-Token", "")
+    if len(expected) < 20 or not hmac.compare_digest(token.encode(), expected.encode()):
+        return jsonify({"ok": False, "error": "Unauthorized"}), 401
+    if not request.content_length or request.content_length > ios_install.MAX_BYTES:
+        return jsonify({"ok": False, "error": "missing or too large"}), 413
+    try:
+        info = ios_install.save(request.get_data(cache=False))
+    except ValueError as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
+    return jsonify({"ok": True, **info})
 
 
 # ── Price Action Model — Telegram signals ─────────────────────────────────────

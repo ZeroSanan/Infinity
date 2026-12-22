@@ -52,3 +52,6 @@ data/infinity.db-shm
 
 # Resistance/Support level watch list + notify state (generated at runtime)
 data/resistance_levels.json
+
+# Signed iPhone / iPad app uploaded by the GitHub build
+data/ios/

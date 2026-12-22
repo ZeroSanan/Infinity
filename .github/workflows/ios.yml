@@ -1,0 +1,51 @@
+name: iOS app
+
+# Every push that touches ios/ on this branch: compile and take simulator screenshots.
+# A commit message containing [ios release], or a manual run: also build the signed app
+# and upload it to the dashboard's /ios page. Setup: ios/README.md
+on:
+  push:
+    branches: [ios-app]
+    paths: ["ios/**", ".github/workflows/ios.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate project
+        run: brew install --quiet xcodegen && cd ios && xcodegen generate
+      - name: Build for the simulator
+        run: |
+          cd ios && set -o pipefail
+          xcodebuild build -project Infinity.xcodeproj -scheme Infinity -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build \
+            CODE_SIGN_IDENTITY=- ARCHS=arm64 > build.log 2>&1 || {
+              grep -E "error:|warning: unre" build.log | sort -u | head -40 | while read -r l; do echo "::error::$l"; done; tail -30 build.log; exit 1; }
+          grep -E "ios/.*warning:" build.log | sort -u | head -20 || true
+      - name: Screenshots
+        run: bash ios/scripts/screenshots.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: screenshots, path: ios/build/shots, retention-days: 14 }
+
+  release:
+    needs: check
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[ios release]')
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build, sign and upload
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          INFINITY_URL: ${{ secrets.INFINITY_URL }}
+          IOS_UPLOAD_TOKEN: ${{ secrets.IOS_UPLOAD_TOKEN }}
+        run: bash ios/scripts/release.sh

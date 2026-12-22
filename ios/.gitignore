@@ -1,0 +1,4 @@
+*.xcodeproj
+build/
+**/Info.plist
+*.entitlements

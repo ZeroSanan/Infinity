@@ -1539,6 +1539,10 @@ The dashboard installs on an iPhone as a home-screen app — no App Store, no Xc
 - No service worker: the app needs the server, so offline it shows Safari's connection error. Caching the page would only risk serving a stale build after a deploy.
 - It is the same unauthenticated dashboard (§15): anyone with the URL can open it.
 
+### 14.2b Native iPhone and iPad app
+
+`ios/` holds a SwiftUI app and a price-alerts widget that read the same `/api/*` routes with the dashboard login (`POST /login`, then the `infinity_session` cookie, kept in a keychain group shared with the widget). GitHub builds it on a hosted Mac (`.github/workflows/ios.yml`). A signed Ad Hoc build is uploaded to `POST /ios/upload` (token `IOS_UPLOAD_TOKEN`) and installed from the `/ios` page, whose links expire after one hour (`core/ios_install.py`). Setup: `ios/README.md`.
+
 ### 14.3 Environment variables
 
 | Variable | Required | Purpose |
@@ -1556,6 +1560,7 @@ The dashboard installs on an iPhone as a home-screen app — no App Store, no Xc
 | `DASHBOARD_PORT` | No | Default 5050 |
 | `DASHBOARD_USER` / `DASHBOARD_PASSWORD_HASH` / `SECRET_KEY` | For the login | Built-in sign-in (§15); set by `deploy/enable-login.sh`. `LOGIN_DAYS` (default 90) sets how long a device stays signed in |
 | `DASHBOARD_HOST` | No | Address the app listens on. Default `0.0.0.0`; `127.0.0.1` behind the HTTPS proxy (§15) |
+| `IOS_UPLOAD_TOKEN` | For the iPhone app | Lets the GitHub build upload the signed app (§14.2b) |
 | `DEPLOY_TOKEN` | For webhook | Shared secret for `POST /deploy` |
 
 No Binance key exists or is needed: every Binance call is public and unauthenticated.
