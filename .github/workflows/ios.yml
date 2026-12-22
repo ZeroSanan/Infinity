@@ -36,7 +36,7 @@ jobs:
 
   release:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[ios release]')
-    runs-on: macos-26
+    runs-on: macos-26-intel   # the Apple-chip machines are often fully booked
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
