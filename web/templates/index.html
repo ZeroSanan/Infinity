@@ -1604,6 +1604,9 @@
   .evx-add input, .evx-add select { padding:6px 8px; border:1px solid var(--border2); border-radius:var(--radius-sm); background:var(--surface); color:var(--text); font-size:13px; }
   .evx-add input[name=title] { flex:2 1 180px; } .evx-add input[name=coin] { flex:0 1 90px; text-transform:uppercase; }
   .tv-acct { text-decoration:none; font-size:12px; }
+  .mv-ahead { display:flex; flex-wrap:wrap; align-items:center; gap:4px; font-size:11.5px; color:var(--muted); margin:4px 0 2px; }
+  .mv-ahead button { border:1px solid var(--border2); background:var(--surface); color:var(--text2); border-radius:6px; font-size:11px; padding:2px 7px; cursor:pointer; }
+  .mv-ahead button.on { border-color:var(--text); color:var(--text); font-weight:700; }
   /* Drawings */
   .dr-btn.on { background:#0fa3b1; color:#fff; border-color:#0fa3b1; }
   .dr-bar { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin:0 0 8px; }
@@ -4475,7 +4478,7 @@ function mvDetailRender(){
        ${mvDetailActions(o, d)}
      </div>
      <div class="mvd-chart"></div>
-     ${MVD_LEGEND}
+     ${MVD_LEGEND}${mvAheadHtml()}
      <div class="pt-host"></div>
      <div class="al-host"></div>
      <div class="mvd-cards">${mvScenarioCard('bull', c.scenarios.bull, side)}${mvScenarioCard('bear', c.scenarios.bear, side)}</div>
@@ -4520,7 +4523,7 @@ function mvModalRender(){
      </div>
      ${drBarHtml()}
      <div class="mvd-chart"></div>
-     ${MVD_LEGEND}
+     ${MVD_LEGEND}${mvAheadHtml()}
      <div class="dr-host">${drListHtml(o.sym, o.market)}</div>
      <div class="mvd-cards">${mvScenarioCard('bull', c.scenarios.bull, side)}${mvScenarioCard('bear', c.scenarios.bear, side)}</div>
      ${mvZoneCards(c, side)}
@@ -4741,6 +4744,18 @@ function mvNearLevelsHtml(c, manual){
 }
 
 // extra = {paper: [open / pending paper trades of this coin], draft: {side, entry, stop, tp}} (optional)
+// Empty days after the last candle (0 / 2 / 5 / 10 days of 4H bars), remembered per device.
+let mvAhead = (() => { try { const r = localStorage.getItem('infinity.chart.ahead'); const v = Number(r); return r !== null && [0, 2, 5, 10].includes(v) ? v : 5; } catch (e) { return 5; } })();
+function mvFutureBars(){ return mvAhead * 6; }
+function mvAheadHtml(){
+  return `<div class="mv-ahead">Space ahead: ${[0, 2, 5, 10].map(d => `<button type="button" class="${d === mvAhead ? 'on' : ''}" onclick="mvSetAhead(${d})">${d ? d + ' days' : 'none'}</button>`).join('')}</div>`;
+}
+function mvSetAhead(d){
+  mvAhead = d;
+  try { localStorage.setItem('infinity.chart.ahead', String(d)); } catch (e) {}
+  if (mvOpen && mvOpen.d && mvOpen.d.status === 'ok') { mvDetailRender(); if (mvModal) mvModalRender(); }
+}
+
 function mvChartSvg(c, side, W, Hfix, manual, extra){
   W = Math.max(280, Math.round(W));
   const narrow = W < 520;
@@ -4806,7 +4821,9 @@ function mvChartSvg(c, side, W, Hfix, manual, extra){
   const pad = (hi - lo) * 0.06; lo -= pad; hi += pad;
   const y = p => padT + (hi - p) / (hi - lo) * plotH;
   const inY = p => p >= lo && p <= hi;
-  const step = plotW / n, x = i => (i + 0.5) * step;
+  // empty space after the last candle for the days ahead (drawings and trend lines can go there)
+  const nf = mvFutureBars(n), nAll = n + nf;
+  const step = plotW / nAll, x = i => (i + 0.5) * step;
   const idx = t => { if (t <= cs[0][0]) return 0; let a = 0, b = n - 1; if (t >= cs[b][0]) return b;
                      while (a < b) { const m = (a + b) >> 1; if (cs[m][0] < t) a = m + 1; else b = m; } return a; };
   const D = 24 * 3600e3, f = v => v.toFixed(1);
@@ -4890,7 +4907,7 @@ function mvChartSvg(c, side, W, Hfix, manual, extra){
       userTags.push({ y: yy, col: '#0fa3b1', txt: mvFmtPrice(dw.p1), lbl: mark + (dw.text ? dw.text.slice(0, 14) : 'mine'), op });
     } else if (dw.kind === 'trend' && dw.p2 > 0 && dw.t2 != null && dw.t2 !== dw.t1) {
       const xa = xt(dw.t1), xb = xt(dw.t2), sl = (dw.p2 - dw.p1) / (dw.t2 - dw.t1);
-      const tEnd = cs[n - 1][0] + dtB, pEnd = dw.p1 + sl * (tEnd - dw.t1), xe = xt(tEnd);
+      const tEnd = cs[n - 1][0] + dtB * (nf + 1), pEnd = dw.p1 + sl * (tEnd - dw.t1), xe = xt(tEnd);
       out.push(`<line x1="${f(xa)}" y1="${f(y(dw.p1))}" x2="${f(xb)}" y2="${f(y(dw.p2))}" stroke="#0fa3b1" stroke-width="1.8" clip-path="url(#__CLIP__)">${tip}</line>`);
       out.push(`<line x1="${f(xb)}" y1="${f(y(dw.p2))}" x2="${f(xe)}" y2="${f(y(pEnd))}" stroke="#0fa3b1" stroke-width="1.2" stroke-dasharray="4 3" clip-path="url(#__CLIP__)" />`);
       if (dw.text && xa >= 0 && xa <= plotW) out.push(`<text x="${f(Math.min(plotW - 60, xa + 3))}" y="${f(yC(dw.p1) - 4)}" style="fill:#0b7f8a;font-size:9px;font-weight:700">${esc((mark + dw.text).slice(0, 40))}</text>`);
@@ -4981,12 +4998,17 @@ function mvChartSvg(c, side, W, Hfix, manual, extra){
   }
   // dates
   const dfmt = t => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+  if (nf > 0) {        // where the candles end and the empty days ahead begin
+    const xn = x(n - 1) + step / 2;
+    out.push(`<line x1="${f(xn)}" x2="${f(xn)}" y1="${padT}" y2="${padT + plotH}" stroke="var(--border2)" stroke-dasharray="2 4" />`);
+    out.push(`<text x="${f(plotW - 2)}" y="${H - 4}" text-anchor="end" style="fill:var(--muted)">${dfmt(cs[n - 1][0] + dtB * nf)}</text>`);
+  }
   [0, Math.floor(n / 2), n - 1].forEach((i, k) =>
-    out.push(`<text x="${f(k === 0 ? 2 : k === 2 ? plotW - 2 : x(i))}" y="${H - 4}" text-anchor="${k === 0 ? 'start' : k === 2 ? 'end' : 'middle'}">${dfmt(cs[i][0])}</text>`));
+    out.push(`<text x="${f(k === 0 ? 2 : k === 2 ? (nf > 0 ? x(i) : plotW - 2) : x(i))}" y="${H - 4}" text-anchor="${k === 0 ? 'start' : k === 2 && !nf ? 'end' : 'middle'}">${dfmt(cs[i][0])}</text>`));
   // data-* lets a tap be turned into a price (paper ticket: tap to set stop / target)
   const clip = 'mvclip' + Math.random().toString(36).slice(2, 8);
   const body = out.join('').split('__CLIP__').join(clip);
-  return `<svg class="mvd-svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" data-lo="${lo}" data-hi="${hi}" data-pt="${padT}" data-ph="${plotH}" data-pw="${plotW}" data-t0="${cs[0][0]}" data-dt="${dtB}" data-step="${step}" data-n="${n}" data-last="${last}" role="img" aria-label="4H chart with price-action levels"><defs><clipPath id="${clip}"><rect x="0" y="${padT}" width="${plotW}" height="${plotH}" /></clipPath></defs>${body}</svg>`;
+  return `<svg class="mvd-svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" data-lo="${lo}" data-hi="${hi}" data-pt="${padT}" data-ph="${plotH}" data-pw="${plotW}" data-t0="${cs[0][0]}" data-dt="${dtB}" data-step="${step}" data-n="${nAll}" data-last="${last}" role="img" aria-label="4H chart with price-action levels"><defs><clipPath id="${clip}"><rect x="0" y="${padT}" width="${plotW}" height="${plotH}" /></clipPath></defs>${body}</svg>`;
 }
 
 // ── Paper trading ticket (Movers detail panel and the Signals Price Action card) ──
