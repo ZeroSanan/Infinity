@@ -48,8 +48,7 @@ if env("ASC_ISSUER_ID") and not re.fullmatch(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9
     fail("ASC_ISSUER_ID should look like 12345678-1234-1234-1234-123456789012")
 if env("APPLE_TEAM_ID") and not re.fullmatch(r"[A-Z0-9]{10}", env("APPLE_TEAM_ID")):
     fail("APPLE_TEAM_ID should be 10 capital letters and digits")
-if env("ASC_KEY_ID") and env("ASC_KEY_ID") == env("APPLE_TEAM_ID"):
-    fail("ASC_KEY_ID holds the Team ID; it should be the Key ID next to the API key")
+same = bool(env("ASC_KEY_ID")) and env("ASC_KEY_ID") == env("APPLE_TEAM_ID")   # which one is wrong? Apple decides below
 
 key = None
 if env("ASC_PRIVATE_KEY"):
@@ -70,7 +69,11 @@ if key and not bad:
                      key, algorithm="ES256", headers={"kid": env("ASC_KEY_ID")})
     auth = {"Authorization": "Bearer " + tok}
     st, body = call("https://api.appstoreconnect.apple.com/v1/devices?limit=200", auth)
-    if st == 401:
+    if same and st in (200, 403):
+        fail("ASC_KEY_ID is right, but APPLE_TEAM_ID holds the same value; APPLE_TEAM_ID must be the Team ID")
+    elif same and st == 401:
+        fail("ASC_KEY_ID and APPLE_TEAM_ID hold the same value and Apple doesn't know it as a Key ID; ASC_KEY_ID must be the Key ID")
+    elif st == 401:
         fail("Apple refused the key (401): ASC_KEY_ID, ASC_ISSUER_ID and ASC_PRIVATE_KEY don't belong together, or the key was revoked")
     elif st != 200:
         fail(f"Apple answered {st} for the device list: the key may lack the Admin role, or an Apple agreement is waiting for you")
