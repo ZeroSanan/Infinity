@@ -797,6 +797,7 @@ Responses are parsed by a hand-rolled Markdown renderer (`aiMd` / `renderAiRespo
 | `paper_trades` | `id` | Paper trades: order, sizing, status, fill and exit, R, P&L, warnings and the system snapshot at placement (§13C.7). |
 | `paper_events` | `id` | Placed / fill / close / expire / cancel / edit history per paper trade. |
 | `paper_config` | `config_key` | Paper settings: starting equity, current run, Telegram, limit expiry. |
+| `drawings` | `id` | Your chart drawings (zone, level, trend, note) per coin and market, with the price when drawn and your right / wrong mark (§13A.8). |
 | `manual_events` | `id` | Events you add to the Upcoming events list: title, time (UTC), coin, impact, note (§13A.7). |
 
 Every table except the mover, paper and `pam_signals` tables carries `updated_at` in ISO-8601 UTC (`%Y-%m-%dT%H:%M:%SZ`). Timestamps are the basis of every staleness badge in the UI.
@@ -1333,6 +1334,14 @@ A collapsible **📅 Upcoming events** card at the top of the Movers tab lists w
 | You | Anything else: an FDA decision, a token unlock, a listing | **+ Add your own event** (title, date, optional local time, coin, impact); stored in `manual_events`, ✕ deletes |
 
 `GET /api/events?days=45` returns `{events: [{kind, title, impact, at (UTC), time_known, detail, coin, source, url, in_hours}], sources: {fomc, fred, earnings, manual: {status, message}}}`. Each source is cached 6 h and fails on its own (a failing source keeps its last list and is retried after 10 min; the card says which source is missing). `POST /api/events {title, date, time?, coin?, impact?, note?}` (date and time in UTC; the page converts from local time), `DELETE /api/events/<id>`.
+
+### 13A.8 Drawings and Journal
+
+Your own analysis on the Movers chart, kept and reviewed. **✏️ Draw** (chart panel) opens the large chart with tools: **Zone** (two taps: its two edges; drawn from that candle to the right edge), **Level** (one tap), **Trend** (two taps on different candles; drawn between them and extended dashed to the latest candle), **Note ↑ / Note ↓ / Note** (one tap, then a text; the arrow is your expected direction). Each drawing asks for an optional label ("4H demand", "liq cluster"). The tool stays selected for the next drawing; Cancel or Esc stops. Drawings are teal on every chart of that coin and market (a ✓ / ✗ in the label once marked; wrong ones faded) and listed under the chart as **Your drawings**, with ✓ right, ✗ wrong and 🗑.
+
+**Movers → Journal** lists every drawing of the last 7 / 30 / 90 days (filter All / Open / Right / Wrong), newest first and grouped by day, with what price did since it was drawn, from the closed 4H candles of that coin (PAM cache): high, low and now against the price when drawn, whether price **reached** the zone, level or trend line, and for a note with a direction whether price **went your way**. The header counts open / right / wrong and the % right. Tapping the coin opens its chart.
+
+Table `drawings` (symbol, market, kind, p1, p2, t1, t2 (4H candle open, ms), dir, text, price_at, status `open|right|wrong`, created / reviewed times). Routes: `GET /api/drawings?symbol=&market=`, `GET /api/drawings/journal?status=&days=`, `POST /api/drawings`, `PUT /api/drawings/<id>` (`status`, `text`), `DELETE /api/drawings/<id>`. The TradingView popup (§13A.6) adds **Open in my TradingView ↗** (tradingview.com or the app, signed in), where TradingView itself keeps any drawings made there.
 
 ## 13B. Mover Events — Mean-Reversion Recorder
 

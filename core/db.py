@@ -121,6 +121,26 @@ CREATE TABLE IF NOT EXISTS signal_config (
     value_json  TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS drawings (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    symbol      TEXT NOT NULL,              -- e.g. BTCUSDT
+    market      TEXT NOT NULL DEFAULT 'spot',
+    kind        TEXT NOT NULL,              -- zone | level | trend | note
+    p1          REAL NOT NULL,
+    p2          REAL,                       -- zone: other edge; trend: second point
+    t1          INTEGER NOT NULL,           -- epoch ms (4H candle open) of the first point
+    t2          INTEGER,                    -- trend: second point
+    dir         TEXT,                       -- note: up | down | NULL
+    text        TEXT,
+    price_at    REAL,                       -- last close when drawn
+    status      TEXT NOT NULL DEFAULT 'open',   -- open | right | wrong
+    created_ms  INTEGER NOT NULL,
+    created_at  TEXT NOT NULL,
+    reviewed_at TEXT,
+    updated_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_drawings_symbol ON drawings(symbol, market);
+
 CREATE TABLE IF NOT EXISTS manual_events (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     title       TEXT NOT NULL,
@@ -841,6 +861,56 @@ def price_alerts_delete(alert_id: int) -> bool:
     with _conn() as c:
         cur = c.execute("DELETE FROM price_alerts WHERE id=?", (alert_id,))
         return cur.rowcount > 0
+
+
+# ── Drawings (your chart analysis, kept for review) ──────────────────────────
+_DRAW_EDIT = {"status", "text", "p1", "p2", "t1", "t2", "dir"}
+
+
+def drawings_list(symbol=None, market=None, status=None, since_ms=None, limit=500) -> list:
+    q, a = "SELECT * FROM drawings WHERE 1=1", []
+    if symbol: q += " AND symbol=?"; a.append(symbol)
+    if market: q += " AND market=?"; a.append(market)
+    if status: q += " AND status=?"; a.append(status)
+    if since_ms: q += " AND created_ms>=?"; a.append(int(since_ms))
+    q += " ORDER BY created_ms DESC LIMIT ?"; a.append(int(limit))
+    with _conn() as c:
+        return [dict(r) for r in c.execute(q, a).fetchall()]
+
+
+def drawing_get(did: int):
+    with _conn() as c:
+        r = c.execute("SELECT * FROM drawings WHERE id=?", (did,)).fetchone()
+    return dict(r) if r else None
+
+
+def drawing_insert(d: dict) -> dict:
+    now = _now()
+    cols = ["symbol", "market", "kind", "p1", "p2", "t1", "t2", "dir", "text", "price_at", "created_ms"]
+    with _conn() as c:
+        cur = c.execute(
+            f"INSERT INTO drawings ({','.join(cols)}, status, created_at, updated_at) "
+            f"VALUES ({','.join('?' * len(cols))}, 'open', ?, ?)", [d.get(k) for k in cols] + [now, now])
+        did = cur.lastrowid
+    return drawing_get(did)
+
+
+def drawing_update(did: int, **fields):
+    f = {k: v for k, v in fields.items() if k in _DRAW_EDIT}
+    if not f:
+        return drawing_get(did)
+    now = _now()
+    if "status" in f:
+        f["reviewed_at"] = now if f["status"] in ("right", "wrong") else None
+    sets = ", ".join(f"{k}=?" for k in f) + ", updated_at=?"
+    with _conn() as c:
+        n = c.execute(f"UPDATE drawings SET {sets} WHERE id=?", list(f.values()) + [now, did]).rowcount
+    return drawing_get(did) if n else None
+
+
+def drawing_delete(did: int) -> bool:
+    with _conn() as c:
+        return c.execute("DELETE FROM drawings WHERE id=?", (did,)).rowcount > 0
 
 
 # ── Manual events (the Events list) ──────────────────────────────────────────

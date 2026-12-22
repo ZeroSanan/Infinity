@@ -1603,6 +1603,37 @@
   .evx-add { display:flex; flex-wrap:wrap; gap:6px; padding:8px 16px 4px; }
   .evx-add input, .evx-add select { padding:6px 8px; border:1px solid var(--border2); border-radius:var(--radius-sm); background:var(--surface); color:var(--text); font-size:13px; }
   .evx-add input[name=title] { flex:2 1 180px; } .evx-add input[name=coin] { flex:0 1 90px; text-transform:uppercase; }
+  .tv-acct { text-decoration:none; font-size:12px; }
+  /* Drawings */
+  .dr-btn.on { background:#0fa3b1; color:#fff; border-color:#0fa3b1; }
+  .dr-bar { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin:0 0 8px; }
+  .dr-bar b { font-size:12px; color:var(--text2); margin-right:2px; }
+  .dr-bar button { border:1px solid var(--border2); background:var(--surface); color:var(--text); border-radius:8px; font-size:12.5px; font-weight:600; padding:6px 10px; cursor:pointer; }
+  .dr-bar button.on { background:#0fa3b1; border-color:#0fa3b1; color:#fff; }
+  .dr-hint { font-size:12px; color:#0b7f8a; font-weight:600; }
+  .mvm .mvd-chart.drawing svg { cursor:crosshair; outline:2px solid rgba(15,163,177,.5); outline-offset:-2px; border-radius:6px; }
+  .dr-list { margin:10px 0 4px; border:1px solid var(--border); border-radius:var(--radius); overflow:hidden; }
+  .dr-list-h { display:flex; align-items:center; gap:8px; padding:8px 12px; font-size:12px; font-weight:700; color:var(--text2); background:var(--surface2); }
+  .dr-row { display:flex; align-items:center; flex-wrap:wrap; gap:4px 10px; padding:8px 12px; border-top:1px solid var(--border); font-size:12.5px; }
+  .dr-row .dr-k { font-weight:700; color:#0b7f8a; min-width:64px; }
+  .dr-row .dr-p { font-variant-numeric:tabular-nums; }
+  .dr-row .dr-t { color:var(--text2); flex:1 1 140px; min-width:0; }
+  .dr-row small { color:var(--muted); }
+  .dr-acts { display:flex; gap:4px; margin-left:auto; }
+  .dr-acts button { border:1px solid var(--border2); background:var(--surface); border-radius:6px; font-size:12px; padding:3px 8px; cursor:pointer; color:var(--text2); }
+  .dr-acts button.ok.on { background:#1f9d42; border-color:#1f9d42; color:#fff; }
+  .dr-acts button.no.on { background:#d70015; border-color:#d70015; color:#fff; }
+  .dr-st { font-size:10.5px; font-weight:700; padding:2px 6px; border-radius:5px; }
+  .dr-st.right { background:rgba(31,157,66,.14); color:#1f9d42; } .dr-st.wrong { background:rgba(215,0,21,.12); color:#d70015; } .dr-st.open { background:var(--surface2); color:var(--muted); }
+  .jn-top { display:flex; flex-wrap:wrap; align-items:center; gap:10px; }
+  .jn-stats { font-size:12.5px; color:var(--text2); margin-left:auto; }
+  .jn-help { font-size:12px; color:var(--muted); margin:10px 0; }
+  .jn-day { padding:10px 0 4px; font-size:11px; font-weight:700; letter-spacing:.4px; text-transform:uppercase; color:var(--muted); }
+  .jn-item { border:1px solid var(--border); border-radius:var(--radius); margin:0 0 8px; overflow:hidden; }
+  .jn-item .dr-row:first-child { border-top:none; }
+  .jn-coin { font-weight:700; color:var(--blue); cursor:pointer; background:none; border:none; padding:0; font-size:13px; }
+  .jn-out { font-size:12px; color:var(--text2); padding:0 12px 9px; font-variant-numeric:tabular-nums; }
+  .jn-out .pos { color:#1f9d42; } .jn-out .neg { color:#d70015; }
   .tv-foot { font-size:11px; color:var(--muted); margin-top:6px; }
   .tv-foot a { color:var(--muted); }
   .mvd-btn.tv-btn { font-weight:700; }
@@ -2518,6 +2549,7 @@
       <div class="mv-seg" id="mv-view-seg" role="group" aria-label="Movers view">
         <button class="active" data-view="live" onclick="mvSetView('live')">Live</button>
         <button data-view="history" onclick="mvSetView('history')">History</button>
+        <button data-view="journal" onclick="mvSetView('journal')">Journal</button>
       </div>
       <div class="mv-bar-right">
         <span class="mv-chip" id="mv-market-chip"><select id="mv-market-sel" aria-label="Market" onchange="mvSetMarket(this.value)">
@@ -2576,6 +2608,20 @@
       </div>
       <div id="mv-body"></div>
     </div><!-- /mv-live -->
+
+    <div id="mv-journal" hidden>
+      <div class="card card-padded jn">
+        <div class="jn-top">
+          <div class="mv-seg" id="jn-filter" role="group" aria-label="Show">
+            <button class="active" data-v="">All</button><button data-v="open">Open</button><button data-v="right">Right</button><button data-v="wrong">Wrong</button></div>
+          <div class="mv-seg" id="jn-days" role="group" aria-label="Period">
+            <button data-v="7">7 days</button><button class="active" data-v="30">30 days</button><button data-v="90">90 days</button></div>
+          <span class="jn-stats" id="jn-stats"></span>
+        </div>
+        <p class="jn-help">Your drawings from the Movers charts (✏️ Draw), newest first, with what price did since you drew them. Mark each idea ✓ right or ✗ wrong; tap a coin to open its chart.</p>
+        <div id="jn-body"><div class="mvw-empty">Loading…</div></div>
+      </div>
+    </div>
 
     <div id="mv-history" hidden>
       <div class="card card-padded">
@@ -3994,7 +4040,7 @@ function mvLoadPrefs(){
   if (p.market === 'spot' || p.market === 'futures') mvMarket = p.market;
   if ([1e6, 5e6, 2e7, 5e7].includes(Number(p.minVol))) mvMinVol = Number(p.minVol);
   if (p.side === 'gain' || p.side === 'lose') mvSide = p.side;
-  if (p.view === 'live' || p.view === 'history') mvView = p.view;
+  if (['live', 'history', 'journal'].includes(p.view)) mvView = p.view;
   if (p.hist && typeof p.hist === 'object') {
     for (const k of Object.keys(mvhF)) {
       const seg = document.querySelector(`#mv-history [data-mvh="${k}"]`);
@@ -4015,7 +4061,8 @@ function mvSyncControls(){
     seg.querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.v === mvhF[seg.dataset.mvh])));
   const live = mvView === 'live';
   document.getElementById('mv-live').hidden = !live;
-  document.getElementById('mv-history').hidden = live;
+  document.getElementById('mv-history').hidden = mvView !== 'history';
+  document.getElementById('mv-journal').hidden = mvView !== 'journal';
   document.getElementById('mv-market-chip').hidden = !live || mvUniverse === 'stocks';
   document.getElementById('mv-vol-chip').hidden = !live || mvUniverse !== 'crypto';
   const tools = document.querySelector('#mv-live .mv-tools'); if (tools) tools.classList.toggle('mv-one-mode', mvOneList());
@@ -4398,7 +4445,7 @@ function mvDetailActions(o, d){
       <button class="${side === 'bear' ? 'active' : ''}" onclick="mvDetailSide('bear')">Bear</button>${
         ok && d.chart.zone_trades && d.chart.zone_trades.best
           ? `<button class="${side === 'zlong' || side === 'zshort' ? 'active' : ''}" onclick="mvDetailSide('${side === 'zlong' || side === 'zshort' ? side : d.chart.zone_trades.best}')" title="Zone-to-zone trade">Zone</button>` : ''}</div>` : '';
-  return `<div class="mvd-actions">${ok ? ptButtons('movers') : ''}${alButton(o)}${seg}<button class="mvd-btn tv-btn" type="button" data-base="${esc(o.base)}" data-market="${o.market === 'futures' ? 'futures' : 'spot'}" onclick="tvOpen(this.dataset.base, this.dataset.market, this)">📈 TradingView</button><button class="mvd-btn" type="button" data-url="${esc(o.url)}" onclick="window.open(this.dataset.url, '_blank', 'noopener')">Binance ↗</button></div>`;
+  return `<div class="mvd-actions">${ok ? ptButtons('movers') : ''}${alButton(o)}${ok ? `<button class="mvd-btn dr-btn" type="button" onclick="drOpen()" title="Draw zones, levels, trend lines and notes">✏️ Draw</button>` : ''}${seg}<button class="mvd-btn tv-btn" type="button" data-base="${esc(o.base)}" data-market="${o.market === 'futures' ? 'futures' : 'spot'}" onclick="tvOpen(this.dataset.base, this.dataset.market, this)">📈 TradingView</button><button class="mvd-btn" type="button" data-url="${esc(o.url)}" onclick="window.open(this.dataset.url, '_blank', 'noopener')">Binance ↗</button></div>`;
 }
 
 function mvDetailSide(side){ if (!mvOpen) return; mvOpen.side = side; mvDetailRender(); mvModalRender(); }
@@ -4418,6 +4465,7 @@ function mvDetailRender(){
     return;
   }
   const c = d.chart, side = o.side || mvDefaultSide(c.scenarios, c.zone_trades);
+  if (!drw[drKey(o.sym, o.market)]) drLoad(o.sym, o.market);
   const close = new Date(d.last_candle_close);
   const closeTxt = close.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'UTC' }) + ' UTC';
   box.innerHTML =
@@ -4432,6 +4480,7 @@ function mvDetailRender(){
      <div class="al-host"></div>
      <div class="mvd-cards">${mvScenarioCard('bull', c.scenarios.bull, side)}${mvScenarioCard('bear', c.scenarios.bear, side)}</div>
      ${mvZoneCards(c, side)}
+     <div class="dr-host">${drListHtml(o.sym, o.market)}</div>
      ${mvNearLevelsHtml(c, d.manual_levels)}
      ${mvHistoryHtml(d.history, o.change)}`;
   const holder = box.querySelector('.mvd-chart');
@@ -4469,8 +4518,10 @@ function mvModalRender(){
        ${mvDetailActions(o, d)}
        <button class="mvm-close" type="button" aria-label="Close" title="Close (Esc)" onclick="mvModalClose()">✕</button>
      </div>
+     ${drBarHtml()}
      <div class="mvd-chart"></div>
      ${MVD_LEGEND}
+     <div class="dr-host">${drListHtml(o.sym, o.market)}</div>
      <div class="mvd-cards">${mvScenarioCard('bull', c.scenarios.bull, side)}${mvScenarioCard('bear', c.scenarios.bear, side)}</div>
      ${mvZoneCards(c, side)}
      ${mvNearLevelsHtml(c, d.manual_levels)}`;
@@ -4478,6 +4529,7 @@ function mvModalRender(){
   const W = holder.clientWidth || 900;
   const H = Math.round(Math.max(260, Math.min(640, window.innerHeight - 290, W * (W < 600 ? 1 : 0.62))));
   holder.innerHTML = mvChartSvg(c, side, W, H, d.manual_levels, ptExtra(o.sym, o.market));
+  holder.classList.toggle('drawing', !!(drMode && drMode.tool));
   box.scrollTop = top;
 }
 // ── TradingView chart popup (free Advanced Chart widget: full TradingView chart,
@@ -4502,11 +4554,13 @@ function tvOpen(base, market, opener, info){
     <div class="mvm-head">
       <div class="mvm-title">${esc(base)}/USDT<small>${market === 'futures' ? 'Futures (perpetual)' : 'Spot'} · TradingView</small></div>
       <div class="tv-tf" role="group" aria-label="Timeframe">${TV_TF.map(([v, l]) => `<button type="button" data-tf="${v}" class="${v === tf ? 'on' : ''}">${l}</button>`).join('')}</div>
+      <a class="mvd-btn tv-acct" href="https://www.tradingview.com/chart/?symbol=${encodeURIComponent(tvSymbol(base, market))}" target="_blank" rel="noopener"
+         title="Open on tradingview.com or the TradingView app, signed in: your drawings there are kept by TradingView">Open in my TradingView ↗</a>
       <button class="mvm-close" type="button" aria-label="Close" title="Close (Esc)" onclick="tvClose()" style="margin-left:auto">✕</button>
     </div>
     ${info ? `<div class="tv-info">${info}</div>` : ''}
     <div class="tv-box"></div>
-    <div class="tv-foot">Chart by <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView</a> · Binance ${market === 'futures' ? 'perpetual' : 'spot'} prices. Drawings are not kept after closing.</div>
+    <div class="tv-foot">Chart by <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView</a> · Binance ${market === 'futures' ? 'perpetual' : 'spot'} prices. Drawings here are not kept: use ✏️ Draw on the Infinity chart, or "Open in my TradingView".</div>
   </div>`;
   wrap.addEventListener('click', e => {
     if (e.target === wrap) { tvClose(); return; }
@@ -4549,6 +4603,7 @@ function tvClose(){
 function mvModalClose(){
   if (!mvModal) return;
   const m = mvModal; mvModal = null;
+  if (drMode) { drMode = null; setTimeout(drRefresh, 0); }
   m.wrap.remove();
   document.body.classList.remove('mvm-lock');
   const back = m.opener && document.body.contains(m.opener) ? m.opener
@@ -4732,7 +4787,9 @@ function mvChartSvg(c, side, W, Hfix, manual, extra){
   const ALERTS = (extra && extra.alerts) || [];
   for (const a of ALERTS) lines.push({ p: a.target_price, col: '#ff9500', dash: '', w: 1.5, lbl: '🔔 Alert' });
   if (extra && extra.alertDraft > 0) lines.push({ p: extra.alertDraft, col: '#ff9500', dash: '4 3', w: 1.5, lbl: '🔔 New alert' });
+  const DRW = (extra && extra.drawings) || [], DRD = extra && extra.drDraft;
   const span = (hi - lo) || hi * 0.01 || 1, capLo = lo - 0.6 * span, capHi = hi + 0.6 * span;
+  for (const dw of DRW) for (const v of [dw.p1, dw.p2]) if (v > 0 && v >= capLo && v <= capHi) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
   // A stop far outside the candles does not stretch the axis: it gets an edge arrow instead
   const stopLo = lo - 0.25 * span, stopHi = hi + 0.25 * span;
   for (const L of lines)
@@ -4810,6 +4867,52 @@ function mvChartSvg(c, side, W, Hfix, manual, extra){
     out.push(`<line x1="${f(xa)}" x2="${f(xb)}" y1="${f(yy)}" y2="${f(yy)}" stroke="${col}" stroke-width="${e.tf === '1D' ? 1.4 : 1}" stroke-dasharray="2 3" />`);
     evLbls.push([Math.max(2, Math.min(plotW - 40, (xa + xb) / 2 - 12)), upEv ? yy - 3 : yy + 10, tag, upEv ? 'lbl-up' : 'lbl-dn']);
   }
+  // your drawings (teal): zones, levels, trend lines, notes; ✓ right / faded when wrong
+  const dtB = n > 1 ? (cs[n - 1][0] - cs[0][0]) / (n - 1) : 4 * 3600e3;
+  const xt = t => ((t - cs[0][0]) / dtB + 0.5) * step;
+  const clampX = v => Math.max(0, Math.min(plotW, v));
+  const yC = p => Math.max(padT, Math.min(padT + plotH, y(p)));
+  const userTags = [];
+  for (const dw of DRW) {
+    const op = dw.status === 'wrong' ? 0.35 : 1, mark = dw.status === 'right' ? '✓ ' : dw.status === 'wrong' ? '✗ ' : '';
+    const tip = `<title>${esc((dw.text ? dw.text + ' · ' : '') + 'drawn ' + new Date(dw.created_ms).toLocaleDateString())}</title>`;
+    out.push(`<g class="dr-g" opacity="${op}">`);
+    if (dw.kind === 'zone' && dw.p2 > 0) {
+      const a = Math.min(dw.p1, dw.p2), b = Math.max(dw.p1, dw.p2);
+      if (b >= lo && a <= hi) {
+        const x0 = clampX(xt(dw.t1) - step / 2), t = yC(b), bt = yC(a);
+        out.push(`<rect x="${f(x0)}" y="${f(t)}" width="${f(plotW - x0)}" height="${f(Math.max(1, bt - t))}" fill="rgba(15,163,177,.14)" stroke="#0fa3b1" stroke-width="1" stroke-dasharray="5 3">${tip}</rect>`);
+        out.push(`<text x="${f(x0 + 3)}" y="${f(t + 10)}" style="fill:#0b7f8a;font-size:9px;font-weight:700">${esc((mark + (dw.text || 'my zone')).slice(0, 40))}</text>`);
+      }
+    } else if (dw.kind === 'level' && inY(dw.p1)) {
+      const x0 = clampX(xt(dw.t1) - step / 2), yy = y(dw.p1);
+      out.push(`<line x1="${f(x0)}" x2="${plotW}" y1="${f(yy)}" y2="${f(yy)}" stroke="#0fa3b1" stroke-width="1.6">${tip}</line>`);
+      userTags.push({ y: yy, col: '#0fa3b1', txt: mvFmtPrice(dw.p1), lbl: mark + (dw.text ? dw.text.slice(0, 14) : 'mine'), op });
+    } else if (dw.kind === 'trend' && dw.p2 > 0 && dw.t2 != null && dw.t2 !== dw.t1) {
+      const xa = xt(dw.t1), xb = xt(dw.t2), sl = (dw.p2 - dw.p1) / (dw.t2 - dw.t1);
+      const tEnd = cs[n - 1][0] + dtB, pEnd = dw.p1 + sl * (tEnd - dw.t1), xe = xt(tEnd);
+      out.push(`<line x1="${f(xa)}" y1="${f(y(dw.p1))}" x2="${f(xb)}" y2="${f(y(dw.p2))}" stroke="#0fa3b1" stroke-width="1.8" clip-path="url(#__CLIP__)">${tip}</line>`);
+      out.push(`<line x1="${f(xb)}" y1="${f(y(dw.p2))}" x2="${f(xe)}" y2="${f(y(pEnd))}" stroke="#0fa3b1" stroke-width="1.2" stroke-dasharray="4 3" clip-path="url(#__CLIP__)" />`);
+      if (dw.text && xa >= 0 && xa <= plotW) out.push(`<text x="${f(Math.min(plotW - 60, xa + 3))}" y="${f(yC(dw.p1) - 4)}" style="fill:#0b7f8a;font-size:9px;font-weight:700">${esc((mark + dw.text).slice(0, 40))}</text>`);
+    } else if (dw.kind === 'note' && inY(dw.p1)) {
+      const xx = clampX(xt(dw.t1)), yy = y(dw.p1), up = dw.dir === 'up', dn = dw.dir === 'down';
+      const col = up ? '#1f9d42' : dn ? '#d70015' : '#0fa3b1';
+      if (up) out.push(`<path d="M${f(xx)} ${f(yy - 13)} l-6 10 h12 z" fill="${col}">${tip}</path>`);
+      else if (dn) out.push(`<path d="M${f(xx)} ${f(yy + 13)} l-6 -10 h12 z" fill="${col}">${tip}</path>`);
+      else out.push(`<circle cx="${f(xx)}" cy="${f(yy)}" r="3.5" fill="${col}">${tip}</circle>`);
+      const tx = Math.min(plotW - 4, xx + 8);
+      out.push(`<text x="${f(tx)}" y="${f(yy + 3)}" style="fill:${col};font-size:10px;font-weight:700" ${tx > plotW - 90 ? 'text-anchor="end"' : ''}>${esc((mark + (dw.text || (up ? 'up' : dn ? 'down' : 'note'))).slice(0, 48))}</text>`);
+    }
+    out.push('</g>');
+  }
+  // the drawing in progress: its first point(s)
+  if (DRD && DRD.pts && DRD.pts.length) {
+    for (const pnt of DRD.pts) {
+      const xx = clampX(xt(pnt.t)), yy = yC(pnt.p);
+      out.push(`<circle cx="${f(xx)}" cy="${f(yy)}" r="4.5" fill="#0fa3b1" stroke="var(--surface)" stroke-width="1.5" />`);
+      if (DRD.tool === 'zone') out.push(`<line x1="${f(clampX(xx - step / 2))}" x2="${plotW}" y1="${f(yy)}" y2="${f(yy)}" stroke="#0fa3b1" stroke-dasharray="3 3" />`);
+    }
+  }
   // filled paper trades: a marker at the fill (▲ buy, ▼ sell) on the 4H candle it happened in
   for (const t of PAPER) {
     if (t.status !== 'open' || t.filled_ms == null || t.filled_ms < t0 || !inY(t.entry)) continue;
@@ -4830,6 +4933,7 @@ function mvChartSvg(c, side, W, Hfix, manual, extra){
   }
   const last = cs[n - 1][4];
   tags.push({ y: y(last), col: 'var(--text)', txt: mvFmtPrice(last), lbl: 'Last' });
+  for (const t of userTags) tags.push(t);
   tags.sort((a, b) => a.y - b.y);
   for (let i = 1; i < tags.length; i++) if (tags[i].y - tags[i - 1].y < 14) tags[i].y = tags[i - 1].y + 14;
   for (const t of tags) t.y = Math.max(padT + 6, Math.min(H - 8, t.y));
@@ -4880,7 +4984,9 @@ function mvChartSvg(c, side, W, Hfix, manual, extra){
   [0, Math.floor(n / 2), n - 1].forEach((i, k) =>
     out.push(`<text x="${f(k === 0 ? 2 : k === 2 ? plotW - 2 : x(i))}" y="${H - 4}" text-anchor="${k === 0 ? 'start' : k === 2 ? 'end' : 'middle'}">${dfmt(cs[i][0])}</text>`));
   // data-* lets a tap be turned into a price (paper ticket: tap to set stop / target)
-  return `<svg class="mvd-svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" data-lo="${lo}" data-hi="${hi}" data-pt="${padT}" data-ph="${plotH}" data-pw="${plotW}" role="img" aria-label="4H chart with price-action levels">${out.join('')}</svg>`;
+  const clip = 'mvclip' + Math.random().toString(36).slice(2, 8);
+  const body = out.join('').split('__CLIP__').join(clip);
+  return `<svg class="mvd-svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" data-lo="${lo}" data-hi="${hi}" data-pt="${padT}" data-ph="${plotH}" data-pw="${plotW}" data-t0="${cs[0][0]}" data-dt="${dtB}" data-step="${step}" data-n="${n}" data-last="${last}" role="img" aria-label="4H chart with price-action levels"><defs><clipPath id="${clip}"><rect x="0" y="${padT}" width="${plotW}" height="${plotH}" /></clipPath></defs>${body}</svg>`;
 }
 
 // ── Paper trading ticket (Movers detail panel and the Signals Price Action card) ──
@@ -4906,7 +5012,8 @@ async function ptLoadTrades(sym, market){
 }
 // What a chart of this coin draws besides the model: paper trades, the ticket draft, your alerts.
 function ptExtra(sym, market){
-  const ex = { paper: ptTrades[ptKey(sym, market)] || [], alerts: alActiveFor(sym, market) };
+  const ex = { paper: ptTrades[ptKey(sym, market)] || [], alerts: alActiveFor(sym, market),
+              drawings: drFor(sym, market), drDraft: drMode && drMode.sym === sym && drMode.market === market ? drMode : null };
   if (al && al.sym === sym && al.market === market && al.target > 0) ex.alertDraft = al.target;
   if (pt && pt.sym === sym && pt.market === market)
     ex.draft = { side: pt.side, entry: pt.type === 'limit' ? pt.entry : null, stop: pt.stop, tp: pt.tp };
@@ -5413,6 +5520,8 @@ async function ppReset(){
 // ── Click / keyboard: a row opens or closes its detail panel; Esc closes ──
 document.addEventListener('click', e => {
   if (!e.target.closest) return;
+  const drSvg = drMode && drMode.tool && e.target.closest('.mvm .mvd-chart svg');
+  if (drSvg) { drTap(e, drSvg); return; }
   const ptSvg = pt && e.target.closest(pt.ctx === 'movers' ? '#page-movers .mv-detail-row .mvd-chart svg' : '#pt-host-signals .pt-chart svg');
   if (ptSvg) { ptChartTap(e, ptSvg); return; }
   const alSvg = al && e.target.closest('#page-movers .mv-detail-row .mvd-chart svg');
@@ -5423,6 +5532,7 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('keydown', e => {
   if (tvPop) { if (e.key === 'Escape') { e.preventDefault(); tvClose(); } return; }
+  if (drMode && drMode.tool && e.key === 'Escape') { e.preventDefault(); drTool(null); return; }
   if (mvModal) {
     if (e.key === 'Escape') { e.preventDefault(); mvModalClose(); return; }
     if (e.key === 'Tab') {                       // keep focus inside the popup
@@ -5456,6 +5566,7 @@ function mvSetView(v){
 }
 function mvEnterView(){
   if (mvView === 'live') mvStart();
+  else if (mvView === 'journal') { mvStop(); mvUpdateLabel(); jnLoad(); }
   else { mvStop(); mvUpdateLabel(); if (!mvhLoadedAt || Date.now() - mvhLoadedAt > MV_STALE_MS) mvhLoad(); }
 }
 
@@ -7675,6 +7786,175 @@ evLoad();
 setInterval(() => { if (!document.hidden) { if (evData && evData.events) { const now = Date.now();
   evData.events.forEach(e => { e.in_hours = (new Date(e.at) - now) / 3600e3; }); if (!evAdding) evRender(); } } }, 60000);
 setInterval(() => { if (!document.hidden) evLoad(); }, 30 * 60000);
+
+// ── Drawings: your own analysis on the Movers chart, saved per coin ─────────────
+// ✏️ Draw opens the large chart with tools: Zone (2 taps: its two edges), Level (1 tap),
+// Trend (2 taps), Note ↑ / ↓ / plain (1 tap, then a text). Everything is stored on the
+// server with the date and price, drawn on every chart of that coin, listed under the
+// chart, and reviewed in Movers → Journal (what price did since; mark ✓ right / ✗ wrong).
+const drw = {};                 // "market|SYM" -> drawings
+let drMode = null;              // {sym, market, tool, pts: [{t, p}]}
+const DR_TOOLS = [['zone', 'Zone'], ['level', 'Level'], ['trend', 'Trend'], ['note-up', 'Note ↑'], ['note-down', 'Note ↓'], ['note', 'Note']];
+const DR_NEED = { zone: 2, level: 1, trend: 2, 'note-up': 1, 'note-down': 1, note: 1 };
+const DR_HINT = { zone: ['Tap one edge of the zone', 'Now tap the other edge'], level: ['Tap the level'],
+                  trend: ['Tap the first point', 'Now tap the second point'], 'note-up': ['Tap where the note goes'],
+                  'note-down': ['Tap where the note goes'], note: ['Tap where the note goes'] };
+const drKey = (sym, market) => `${market}|${sym}`;
+function drFor(sym, market){ return drw[drKey(sym, market)] || []; }
+async function drLoad(sym, market){
+  try { drw[drKey(sym, market)] = (await lvlRequest(`/api/drawings?symbol=${encodeURIComponent(sym)}&market=${market}`)).drawings || []; }
+  catch (e) { drw[drKey(sym, market)] = drw[drKey(sym, market)] || []; }
+  drRefresh();
+}
+function drRefresh(){
+  if (!mvOpen) return;
+  document.querySelectorAll('.dr-host').forEach(h => { h.innerHTML = drListHtml(mvOpen.sym, mvOpen.market); });
+  if (mvOpen.d && mvOpen.d.status === 'ok') {
+    ptRedrawChart();
+    if (mvModal) {
+      const holder = mvModal.wrap.querySelector('.mvd-chart');
+      const svgOld = holder && holder.querySelector('svg');
+      if (holder && svgOld) {
+        const o = mvOpen, d = o.d, c = d.chart, side = o.side || mvDefaultSide(c.scenarios, c.zone_trades);
+        holder.innerHTML = mvChartSvg(c, side, holder.clientWidth || 900, Number(svgOld.getAttribute('height')), d.manual_levels, ptExtra(o.sym, o.market));
+      }
+    }
+  }
+}
+function drBarHtml(){
+  const t = drMode && drMode.tool;
+  const hint = t ? DR_HINT[t][Math.min(drMode.pts.length, DR_HINT[t].length - 1)] : 'Pick a tool, then tap the chart';
+  return `<div class="dr-bar"><b>✏️ Draw</b>${DR_TOOLS.map(([k, l]) => `<button type="button" class="${t === k ? 'on' : ''}" onclick="drTool('${k}')">${l}</button>`).join('')}
+    ${t ? `<button type="button" onclick="drTool(null)">Cancel</button>` : ''}<span class="dr-hint">${esc(hint)}</span></div>`;
+}
+function drOpen(){
+  if (!mvOpen) return;
+  if (!mvModal) mvModalOpen(mvOpen.row.querySelector('.mvd-expand'));
+  drTool('zone');
+}
+function drTool(tool){
+  if (!mvOpen) return;
+  drMode = tool ? { sym: mvOpen.sym, market: mvOpen.market, tool, pts: [] } : null;
+  drSyncBar();
+}
+function drSyncBar(){
+  if (!mvModal) return;
+  const bar = mvModal.wrap.querySelector('.dr-bar');
+  if (bar) bar.outerHTML = drBarHtml();
+  const ch = mvModal.wrap.querySelector('.mvd-chart'); if (ch) ch.classList.toggle('drawing', !!(drMode && drMode.tool));
+  drRefresh();
+}
+function drPoint(e, svg){
+  const r = svg.getBoundingClientRect(), vb = svg.viewBox.baseVal;
+  const xx = (e.clientX - r.left) * (vb.width / r.width), yy = (e.clientY - r.top) * (vb.height / r.height);
+  const lo = +svg.dataset.lo, hi = +svg.dataset.hi, top = +svg.dataset.pt, ph = +svg.dataset.ph, pw = +svg.dataset.pw;
+  if (!(ph > 0) || yy < top - 4 || yy > top + ph + 4 || xx > pw) return null;
+  const p = Number((hi - (Math.max(top, Math.min(top + ph, yy)) - top) / ph * (hi - lo)).toPrecision(6));
+  const n = +svg.dataset.n, step = +svg.dataset.step, i = Math.max(0, Math.min(n - 1, Math.floor(xx / step)));
+  const t = Math.round(+svg.dataset.t0 + i * +svg.dataset.dt);
+  return { t, p, last: +svg.dataset.last };
+}
+async function drTap(e, svg){
+  if (!drMode || !mvOpen) return;
+  const pt = drPoint(e, svg); if (!pt || !(pt.p > 0)) return;
+  drMode.pts.push(pt);
+  if (drMode.pts.length < DR_NEED[drMode.tool]) { drSyncBar(); return; }
+  const tool = drMode.tool, [a, b] = drMode.pts;
+  const kind = tool.startsWith('note') ? 'note' : tool;
+  let text = '';
+  if (kind === 'note') {
+    text = prompt(tool === 'note-up' ? 'Note (why up?)' : tool === 'note-down' ? 'Note (why down?)' : 'Note text', '') ;
+    if (text === null) { drMode.pts = []; drSyncBar(); return; }
+  } else {
+    const t2 = prompt(`Label for this ${kind} (optional, e.g. "4H demand", "liq cluster")`, '');
+    if (t2 === null) { drMode.pts = []; drSyncBar(); return; }
+    text = t2;
+  }
+  const body = { symbol: drMode.sym, market: drMode.market, kind, p1: a.p, t1: a.t, price_at: a.last, text,
+                 p2: b ? b.p : null, t2: kind === 'trend' && b ? b.t : null,
+                 dir: tool === 'note-up' ? 'up' : tool === 'note-down' ? 'down' : null };
+  if (kind === 'trend' && b && b.t === a.t) { toast('Tap the second point on a different candle', 'err'); drMode.pts = [a]; drSyncBar(); return; }
+  try { await lvlRequest('/api/drawings', 'POST', body); toast('Drawing saved'); }
+  catch (err) { toast(String(err.message || err), 'err'); }
+  drMode.pts = [];
+  await drLoad(drMode.sym, drMode.market);
+  drSyncBar();
+}
+function drDesc(dw){
+  const P = mvFmtPrice;
+  if (dw.kind === 'zone') return ['Zone', `${P(Math.min(dw.p1, dw.p2))} – ${P(Math.max(dw.p1, dw.p2))}`];
+  if (dw.kind === 'level') return ['Level', P(dw.p1)];
+  if (dw.kind === 'trend') return ['Trend', `${P(dw.p1)} → ${P(dw.p2)}`];
+  return [dw.dir === 'up' ? 'Note ↑' : dw.dir === 'down' ? 'Note ↓' : 'Note', P(dw.p1)];
+}
+function drRowHtml(dw, coin){
+  const [k, p] = drDesc(dw), d = new Date(dw.created_ms);
+  const when = d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) + ' ' + d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hour12: false });
+  return `<div class="dr-row">${coin || ''}<span class="dr-k">${k}</span><span class="dr-p">${esc(p)}</span>
+    <span class="dr-t">${dw.text ? esc(dw.text) : ''} <small>· ${esc(when)}${dw.price_at ? ' · price then ' + esc(mvFmtPrice(dw.price_at)) : ''}</small></span>
+    <span class="dr-acts">
+      <button type="button" class="ok ${dw.status === 'right' ? 'on' : ''}" title="Mark as right" onclick="drMark(${Number(dw.id)}, '${dw.status === 'right' ? 'open' : 'right'}')">✓</button>
+      <button type="button" class="no ${dw.status === 'wrong' ? 'on' : ''}" title="Mark as wrong" onclick="drMark(${Number(dw.id)}, '${dw.status === 'wrong' ? 'open' : 'wrong'}')">✗</button>
+      <button type="button" title="Delete" onclick="drDelete(${Number(dw.id)})">🗑</button></span></div>`;
+}
+function drListHtml(sym, market){
+  const L = drFor(sym, market);
+  if (!L.length) return '';
+  return `<div class="dr-list"><div class="dr-list-h">✏️ Your drawings (${L.length})<span style="margin-left:auto;font-weight:500">Review them in Journal</span></div>${L.map(dw => drRowHtml(dw)).join('')}</div>`;
+}
+async function drMark(id, status){
+  try { await lvlRequest(`/api/drawings/${Number(id)}`, 'PUT', { status }); } catch (e) { toast(String(e.message || e), 'err'); return; }
+  if (mvOpen) await drLoad(mvOpen.sym, mvOpen.market);
+  if (mvView === 'journal') jnLoad();
+}
+async function drDelete(id){
+  if (!confirm('Delete this drawing?')) return;
+  try { await lvlRequest(`/api/drawings/${Number(id)}`, 'DELETE'); } catch (e) { toast(String(e.message || e), 'err'); return; }
+  if (mvOpen) await drLoad(mvOpen.sym, mvOpen.market);
+  if (mvView === 'journal') jnLoad();
+}
+
+// ── Journal: every drawing with what price did since ──
+let jnF = { status: '', days: '30' };
+document.querySelectorAll('#jn-filter, #jn-days').forEach(seg => seg.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  seg.querySelectorAll('button').forEach(x => x.classList.toggle('active', x === b));
+  if (seg.id === 'jn-filter') jnF.status = b.dataset.v; else jnF.days = b.dataset.v;
+  jnLoad();
+}));
+async function jnLoad(){
+  const body = document.getElementById('jn-body'); if (!body) return;
+  let d;
+  try { d = await lvlRequest(`/api/drawings/journal?days=${jnF.days}${jnF.status ? '&status=' + jnF.status : ''}`); }
+  catch (e) { body.innerHTML = `<div class="mvw-empty">Journal unavailable: ${esc(e.message || e)}</div>`; return; }
+  const st = d.stats || {};
+  document.getElementById('jn-stats').innerHTML = st.total
+    ? `${st.total} drawings · ${st.open} open · <span style="color:#1f9d42">✓ ${st.right}</span> · <span style="color:#d70015">✗ ${st.wrong}</span>${st.right_pct != null ? ` · <b>${st.right_pct}% right</b>` : ''}` : '';
+  const rows = d.drawings || [];
+  if (!rows.length) { body.innerHTML = `<div class="mvw-empty">No drawings here yet. Open a coin on Live, press ✏️ Draw and mark your zones, levels and ideas.</div>`; return; }
+  const dayFmt = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+  const pc = v => v == null ? '—' : `<span class="${v > 0 ? 'pos' : v < 0 ? 'neg' : ''}">${v > 0 ? '+' : ''}${v.toFixed(2)}%</span>`;
+  let html = '', last = '';
+  for (const dw of rows) {
+    const day = dayFmt.format(new Date(dw.created_ms));
+    if (day !== last) { html += `<div class="jn-day">${esc(day)}</div>`; last = day; }
+    const base = dw.symbol.replace(/USDT$/, ''), o = dw.outcome;
+    const coin = `<button class="jn-coin" type="button" onclick="jnOpen('${esc(base)}', '${dw.market === 'futures' ? 'futures' : 'spot'}')">${esc(base)}${dw.market === 'futures' ? ' <small>futures</small>' : ''}</button>`;
+    let out = 'Outcome unavailable (no candles for this coin right now).';
+    if (o && o.candles === 0) out = 'Too early: no closed 4H candle since you drew it.';
+    else if (o) {
+      out = `Since drawn (${o.candles} × 4H): high ${pc(o.max_up_pct)} · low ${pc(o.max_down_pct)} · now ${pc(o.now_pct)}`;
+      if (o.touched != null) out += ` · price ${o.touched ? '<b>reached it</b>' : 'has not reached it'}`;
+      if (o.went_your_way != null) out += ` · ${o.went_your_way ? '<b class="pos">went your way</b>' : '<b class="neg">went against you</b>'}`;
+    }
+    html += `<div class="jn-item">${drRowHtml(dw, coin)}<div class="jn-out">${out}</div></div>`;
+  }
+  body.innerHTML = html;
+}
+function jnOpen(base, market){
+  mvSetView('live');
+  setTimeout(() => mvwAdd(base, market), 50);
+}
 
 // ── Server data preload & one-time localStorage migration ─────────────────────
 

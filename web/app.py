@@ -9,6 +9,7 @@ import calendar
 import json
 import math
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -2128,6 +2129,144 @@ def _layer1_dxy() -> dict:
         "color": color,
         "signal": signal,
     }
+
+
+# ── Drawings: your own zones, levels, trend lines and notes on the Movers chart ──
+# Saved per coin and market so they are there next time, then reviewed in the
+# Journal: what price did after you drew it, and your right / wrong mark.
+_DRAW_KINDS = ("zone", "level", "trend", "note")
+
+
+def _num_or_none(v):
+    try:
+        f = float(v)
+        return f if f == f and abs(f) != float("inf") else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _drawing_outcome(d: dict, df) -> Optional[dict]:
+    """What price did after the drawing, from the closed 4H candles from the one it was
+    drawn in onward: high / low / last vs the price when drawn, and whether price
+    reached the zone, level or line (a note with a direction: did it go that way)."""
+    if df is None or not len(df):
+        return None
+    import numpy as np
+    tms = np.asarray(df.index.as_unit("ms").asi8, dtype="int64")
+    m = tms >= int(d["created_ms"]) - 4 * 3600 * 1000
+    if not m.any():
+        return {"candles": 0}
+    t = tms[m]
+    h, l, c = (df[k].to_numpy(float)[m] for k in ("high", "low", "close"))
+    ref = d.get("price_at") or float(df["open"].to_numpy(float)[m][0])
+    out = {"candles": int(m.sum()), "max_up_pct": round((h.max() / ref - 1) * 100, 2),
+           "max_down_pct": round((l.min() / ref - 1) * 100, 2), "now_pct": round((c[-1] / ref - 1) * 100, 2),
+           "last": float(c[-1])}
+    k, p1, p2 = d["kind"], d["p1"], d.get("p2")
+    if k == "zone" and p2 is not None:
+        a, b = min(p1, p2), max(p1, p2)
+        out["touched"] = bool(((l <= b) & (h >= a)).any())
+    elif k == "level":
+        out["touched"] = bool(((l <= p1) & (h >= p1)).any())
+    elif k == "trend" and p2 is not None and d.get("t2") and d["t2"] != d["t1"]:
+        line = p1 + (p2 - p1) / (d["t2"] - d["t1"]) * (t - d["t1"])
+        out["touched"] = bool(((l <= line) & (h >= line)).any())
+    elif k == "note" and d.get("dir") in ("up", "down"):
+        out["went_your_way"] = bool(c[-1] > ref) if d["dir"] == "up" else bool(c[-1] < ref)
+    return out
+
+
+@app.route("/api/drawings")
+def api_drawings():
+    """GET /api/drawings?symbol=BTCUSDT&market=spot — that coin's drawings (newest first)."""
+    sym = (request.args.get("symbol") or "").strip().upper()
+    market = (request.args.get("market") or "spot").lower()
+    if not sym:
+        return jsonify({"ok": False, "error": "symbol is required"}), 400
+    return jsonify({"ok": True, "drawings": _db.drawings_list(symbol=sym, market=market)})
+
+
+@app.route("/api/drawings/journal")
+def api_drawings_journal():
+    """GET /api/drawings/journal?status=open|right|wrong&days=30 — every coin's drawings
+    with what price did afterwards (4H candles from the PAM cache; a coin whose candles
+    cannot be read gets outcome null) and right / wrong totals."""
+    status = request.args.get("status") or None
+    try:
+        days = max(1, min(365, int(request.args.get("days", 60))))
+    except ValueError:
+        days = 60
+    since = int((time.time() - days * 86400) * 1000)
+    rows = _db.drawings_list(status=status if status in ("open", "right", "wrong") else None, since_ms=since, limit=300)
+    frames = {}
+    for r in rows:
+        key = (r["symbol"], r["market"])
+        if key not in frames:
+            try:
+                frames[key] = _pam_frame(r["symbol"], r["market"])["df"]
+            except Exception as exc:
+                print(f"⚠️  Journal: no candles for {r['market']} {r['symbol']}: {exc}")
+                frames[key] = None
+        try:
+            r["outcome"] = _drawing_outcome(r, frames[key])
+        except Exception:
+            r["outcome"] = None
+    allr = _db.drawings_list(since_ms=since, limit=5000)
+    right = sum(1 for r in allr if r["status"] == "right"); wrong = sum(1 for r in allr if r["status"] == "wrong")
+    return jsonify({"ok": True, "drawings": rows, "days": days,
+                    "stats": {"total": len(allr), "open": sum(1 for r in allr if r["status"] == "open"),
+                              "right": right, "wrong": wrong,
+                              "right_pct": round(right / (right + wrong) * 100, 1) if right + wrong else None}})
+
+
+@app.route("/api/drawings", methods=["POST"])
+def api_drawings_add():
+    p = request.get_json(silent=True) or {}
+    sym = str(p.get("symbol") or "").strip().upper()
+    market = str(p.get("market") or "spot").lower()
+    kind = str(p.get("kind") or "").lower()
+    p1, p2 = _num_or_none(p.get("p1")), _num_or_none(p.get("p2"))
+    try:
+        t1 = int(p.get("t1")); t2 = int(p["t2"]) if p.get("t2") is not None else None
+    except (TypeError, ValueError):
+        return jsonify({"ok": False, "error": "t1 / t2 must be times in ms"}), 400
+    if not re.fullmatch(r"[A-Z0-9]{2,20}USDT", sym):
+        return jsonify({"ok": False, "error": "symbol must look like BTCUSDT"}), 400
+    if market not in ("spot", "futures") or kind not in _DRAW_KINDS:
+        return jsonify({"ok": False, "error": "bad market or kind"}), 400
+    if not (p1 and p1 > 0) or (kind in ("zone", "trend") and not (p2 and p2 > 0)):
+        return jsonify({"ok": False, "error": "prices must be positive"}), 400
+    if kind == "trend" and t2 is None:
+        return jsonify({"ok": False, "error": "a trend line needs two points"}), 400
+    d = dict(symbol=sym, market=market, kind=kind, p1=p1, p2=p2 if kind in ("zone", "trend") else None,
+             t1=t1, t2=t2 if kind == "trend" else None,
+             dir=p.get("dir") if kind == "note" and p.get("dir") in ("up", "down") else None,
+             text=(str(p.get("text") or "").strip()[:280] or None),
+             price_at=_num_or_none(p.get("price_at")), created_ms=int(time.time() * 1000))
+    return jsonify({"ok": True, "drawing": _db.drawing_insert(d)}), 201
+
+
+@app.route("/api/drawings/<int:did>", methods=["PUT"])
+def api_drawings_edit(did):
+    p = request.get_json(silent=True) or {}
+    f = {}
+    if "status" in p:
+        if p["status"] not in ("open", "right", "wrong"):
+            return jsonify({"ok": False, "error": "status must be open, right or wrong"}), 400
+        f["status"] = p["status"]
+    if "text" in p:
+        f["text"] = (str(p.get("text") or "").strip()[:280] or None)
+    row = _db.drawing_update(did, **f)
+    if not row:
+        return jsonify({"ok": False, "error": "no such drawing"}), 404
+    return jsonify({"ok": True, "drawing": row})
+
+
+@app.route("/api/drawings/<int:did>", methods=["DELETE"])
+def api_drawings_delete(did):
+    if not _db.drawing_delete(did):
+        return jsonify({"ok": False, "error": "no such drawing"}), 404
+    return jsonify({"ok": True})
 
 
 # ── Events list (scheduled macro data, FOMC, earnings, your own events) ──────────
