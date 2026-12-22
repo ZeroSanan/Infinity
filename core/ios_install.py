@@ -11,9 +11,11 @@ never public: its signing profile lists the owner's device ids.
 from __future__ import annotations
 
 import io
+import json
 import os
 import plistlib
 import re
+import uuid
 import zipfile
 from typing import Optional
 
@@ -70,3 +72,61 @@ def manifest(ipa_url: str, info: dict) -> bytes:
         "metadata": {"bundle-identifier": BUNDLE_ID, "bundle-version": info["version"],
                      "kind": "software", "title": "Infinity"},
     }]})
+
+
+# ── Device ids ────────────────────────────────────────────────────────────────
+# Apple only installs an Ad Hoc app on registered devices, and iOS shows the device
+# id (UDID) nowhere. A "Profile Service" profile makes the device send its own id
+# here once; nothing stays installed on it.
+
+MAX_DEVICES = 20
+MAX_REPLY = 64 * 1024
+
+
+def udid_profile(reply_url: str) -> bytes:
+    return plistlib.dumps({
+        "PayloadContent": {"URL": reply_url, "DeviceAttributes": ["UDID", "PRODUCT"]},
+        "PayloadOrganization": "Infinity",
+        "PayloadDisplayName": "Infinity device ID",
+        "PayloadDescription": "Sends this device's ID to your own dashboard, once. Nothing is installed.",
+        "PayloadVersion": 1,
+        "PayloadUUID": str(uuid.uuid4()).upper(),
+        "PayloadIdentifier": BUNDLE_ID + ".device-id",
+        "PayloadType": "Profile Service",
+    })
+
+
+def parse_device(body: bytes) -> dict:
+    """{udid, product} from the device's reply: a plist wrapped in a signature."""
+    a, b = body.find(b"<?xml"), body.find(b"</plist>")
+    if a < 0 or b < a:
+        raise ValueError("no device data")
+    try:
+        d = plistlib.loads(body[a:b + len(b"</plist>")])
+    except Exception as exc:                     # plistlib raises several parser errors
+        raise ValueError("unreadable device data") from exc
+    udid = str(d.get("UDID", "")) if isinstance(d, dict) else ""
+    if not re.fullmatch(r"[0-9A-Fa-f]{40}|[0-9A-Fa-f]{8}-[0-9A-Fa-f]{16}", udid):
+        raise ValueError("no device id")
+    return {"udid": udid, "product": re.sub(r"[^A-Za-z0-9, ]", "", str(d.get("PRODUCT", "")))[:40]}
+
+
+def _devices_path() -> str:
+    return os.path.join(os.path.dirname(ipa_path()), "devices.json")
+
+
+def devices() -> list:
+    try:
+        with open(_devices_path()) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return []
+
+
+def add_device(dev: dict) -> None:
+    rows = [dev] + [d for d in devices() if d["udid"] != dev["udid"]]
+    os.makedirs(os.path.dirname(_devices_path()), exist_ok=True)
+    tmp = _devices_path() + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(rows[:MAX_DEVICES], f)
+    os.replace(tmp, _devices_path())

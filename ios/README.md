@@ -8,7 +8,7 @@ Price Action setups, price alerts and signals. It needs iOS 17 or later, and no 
 1. **Server.** After this branch is merged, add `IOS_UPLOAD_TOKEN='…'` to `~/infinity/.env` (make one with
    `openssl rand -hex 32`) and run `sudo systemctl restart infinity-web`.
 2. **Register your devices.** At developer.apple.com → Certificates, Identifiers & Profiles → Devices,
-   add the UDID of the iPhone and the iPad.
+   add the UDID of the iPhone and the iPad. `<dashboard>/ios/udid`, opened in Safari on the device, shows it.
 3. **Apple key.** At appstoreconnect.apple.com → Users and Access → Integrations → App Store Connect API,
    create a **team key** with the **Admin** role (signing in the cloud needs Admin). Download the `.p8` file;
    Apple offers it only once.

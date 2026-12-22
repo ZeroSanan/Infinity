@@ -66,9 +66,9 @@ app.config.update(
 )
 # Paths that work without a login: the login page itself, what the Home Screen app
 # needs to install (no data), and the token-gated deploy webhook.
-# /ios/upload checks its own token and /ios/dl/ a signed, one-hour link (core/ios_install.py).
+# /ios/upload checks its own token; /ios/dl/ and /ios/device/ a signed, one-hour link (core/ios_install.py).
 _PUBLIC_PATHS = {"/login", "/logout", "/manifest.webmanifest", "/deploy", "/ios/upload"}
-_PUBLIC_PREFIXES = ("/static/icons/", "/ios/dl/")
+_PUBLIC_PREFIXES = ("/static/icons/", "/ios/dl/", "/ios/device/")
 _login_fail: dict = {}          # ip -> [failure times]
 _LOGIN_MAX_FAILS, _LOGIN_WINDOW = 5, 15 * 60
 
@@ -3656,9 +3656,9 @@ def webhook_deploy():
 
 # ── Routes — iPhone / iPad app install (core/ios_install.py) ──────────────────
 
-def _ios_signer():
+def _ios_signer(salt: str = "ios-install"):
     from itsdangerous import URLSafeTimedSerializer
-    return URLSafeTimedSerializer(app.secret_key, salt="ios-install")
+    return URLSafeTimedSerializer(app.secret_key, salt=salt)
 
 
 @app.route("/ios")
@@ -3689,6 +3689,37 @@ def ios_download(token, name):
         return send_file(os.path.abspath(ios_install.ipa_path()), mimetype="application/octet-stream")
     return Response(ios_install.manifest(f"https://{request.host}/ios/dl/{token}/Infinity.ipa", info),
                     mimetype="text/xml")
+
+
+@app.route("/ios/udid")
+def ios_udid_page():
+    """Behind the login: shows the ids of devices that reported themselves."""
+    return render_template("ios_udid.html", devices=ios_install.devices())
+
+
+@app.route("/ios/udid.mobileconfig")
+def ios_udid_profile():
+    from flask import Response
+    url = f"https://{request.host}/ios/device/{_ios_signer('ios-udid').dumps('udid')}"
+    return Response(ios_install.udid_profile(url), mimetype="application/x-apple-aspen-config",
+                    headers={"Cache-Control": "no-store"})
+
+
+@app.route("/ios/device/<token>", methods=["POST"])
+def ios_device_reply(token):
+    """iOS posts the device id here (without the login cookie), then opens the redirect in Safari."""
+    from itsdangerous import BadSignature
+    try:
+        _ios_signer("ios-udid").loads(token, max_age=ios_install.LINK_MAX_AGE)
+    except BadSignature:
+        return "Link expired", 404
+    if not request.content_length or request.content_length > ios_install.MAX_REPLY:
+        return "Bad request", 400
+    try:
+        ios_install.add_device(ios_install.parse_device(request.get_data(cache=False)))
+    except ValueError as exc:
+        return str(exc), 400
+    return redirect(f"https://{request.host}/ios/udid", code=301)
 
 
 @app.route("/ios/upload", methods=["POST"])

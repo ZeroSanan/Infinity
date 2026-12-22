@@ -87,3 +87,34 @@ def test_app_login_contract(c):
     assert r.status_code == 401
     r = c.post("/login", data={"username": "sanan", "password": PW, "remember": "on"})
     assert r.status_code == 302 and "infinity_session=" in r.headers["Set-Cookie"]
+
+
+UDID = "00008130-001A2B3C4D5E6F70"
+
+
+def reply(udid=UDID):
+    return b"\x30\x82signature" + plistlib.dumps({"UDID": udid, "PRODUCT": "iPhone16,1"}) + b"\x00cert"
+
+
+def test_udid_flow(c, monkeypatch):
+    assert c.get("/ios/udid").status_code == 302 and c.get("/ios/udid.mobileconfig").status_code == 302
+    c.post("/login", data={"username": "sanan", "password": PW})
+    r = c.get("/ios/udid.mobileconfig")
+    assert r.mimetype == "application/x-apple-aspen-config"
+    p = plistlib.loads(r.data)
+    assert p["PayloadType"] == "Profile Service" and "UDID" in p["PayloadContent"]["DeviceAttributes"]
+    path = urlparse(p["PayloadContent"]["URL"]).path
+    c.get("/logout")                                    # iOS posts without the cookie
+    assert c.post(path, data=b"junk").status_code == 400
+    assert c.post(path, data=reply("<script>")).status_code == 400
+    assert c.post("/ios/device/bad", data=reply()).status_code == 404
+    install = webapp._ios_signer().dumps("7")           # an install link is not a device link
+    assert c.post("/ios/device/" + install, data=reply()).status_code == 404
+    for _ in range(2):
+        r = c.post(path, data=reply())
+        assert r.status_code == 301 and r.headers["Location"].endswith("/ios/udid")
+    assert ios_install.devices() == [{"udid": UDID, "product": "iPhone16,1"}]
+    c.post("/login", data={"username": "sanan", "password": PW})
+    assert UDID in c.get("/ios/udid").get_data(as_text=True)
+    monkeypatch.setattr(ios_install, "LINK_MAX_AGE", -1)
+    assert c.post(path, data=reply()).status_code == 404

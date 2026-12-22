@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Device ID · Infinity</title>
+<meta name="theme-color" content="#191919">
+<style>
+  * { box-sizing:border-box; }
+  html, body { height:100%; margin:0; }
+  body { background:#191919; color:#f2f2f2; font:16px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+         display:flex; align-items:center; justify-content:center; padding:24px; }
+  .box { width:100%; max-width:360px; text-align:center; }
+  img { width:148px; height:148px; border-radius:32px; display:block; margin:0 auto 18px; }
+  h1 { font-size:24px; margin:0 0 4px; }
+  p { color:#a8a8a8; font-size:14px; margin:0 0 22px; }
+  a.go { display:block; padding:14px; border-radius:12px; background:#fff; color:#191919; font-size:17px; font-weight:700; text-decoration:none; margin-bottom:22px; }
+  .id { background:#232323; border:1px solid #3a3a3a; border-radius:12px; padding:14px; margin:0 0 14px; text-align:left; }
+  .id small { color:#a8a8a8; display:block; margin-bottom:4px; }
+  .id code { font:15px ui-monospace, Menlo, monospace; overflow-wrap:anywhere; user-select:all; -webkit-user-select:all; }
+  .id button { margin-top:12px; width:100%; padding:11px; border:0; border-radius:10px; background:#fff; color:#191919; font-size:15px; font-weight:700; }
+  ol { text-align:left; color:#c8c8c8; font-size:14px; padding-left:20px; margin:0 0 22px; }
+  li { margin-bottom:6px; }
+</style>
+</head>
+<body>
+  <main class="box">
+    <img src="/static/icons/icon-512.png" alt="">
+    <h1>Device ID</h1>
+    <p>Apple needs this ID before the app can be installed.</p>
+    {% for d in devices %}
+    <div class="id"><small>{{ d.product or "Device" }}</small><code>{{ d.udid }}</code>
+      <button type="button" data-id="{{ d.udid }}">Copy ID</button></div>
+    {% endfor %}
+    <a class="go" href="/ios/udid.mobileconfig">Get this device's ID</a>
+    <ol>
+      <li>Open this page in Safari on the device, tap the button above, then Allow.</li>
+      <li>Open Settings and tap Profile Downloaded.</li>
+      <li>Tap Install and enter your passcode. It says "Not Signed", which is expected here.</li>
+      <li>Safari comes back to this page with the ID.</li>
+    </ol>
+    <p>The device sends its ID to this dashboard only. No profile stays installed.</p>
+  </main>
+<script>
+document.querySelectorAll('button[data-id]').forEach(b => b.onclick = async () => {
+  try { await navigator.clipboard.writeText(b.dataset.id); b.textContent = 'Copied'; }
+  catch { b.textContent = 'Press and hold the ID to copy it'; }
+});
+</script>
+</body>
+</html>
