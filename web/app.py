@@ -19,7 +19,7 @@ from typing import Optional
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from flask import Flask, jsonify, request, render_template
+from flask import Flask, jsonify, request, render_template, session, redirect
 from flask_cors import CORS
 from dotenv import load_dotenv
 from apscheduler.schedulers.background import BackgroundScheduler
@@ -41,6 +41,97 @@ ENV_PATH = os.path.join(ROOT, ".env")
 
 app = Flask(__name__, template_folder="templates", static_folder="static")
 CORS(app)
+
+# ── Login ─────────────────────────────────────────────────────────────────────
+# Set DASHBOARD_USER + DASHBOARD_PASSWORD_HASH (deploy/enable-login.sh does it) and
+# every page and API needs a login; the browser keeps it in a signed cookie for
+# LOGIN_DAYS (default 90), so you sign in once per device. Without them the
+# dashboard stays open as before (local use, or a proxy doing the login).
+import hmac
+import secrets
+from datetime import timedelta as _td
+
+_AUTH_USER = os.getenv("DASHBOARD_USER", "").strip()
+_AUTH_HASH = os.getenv("DASHBOARD_PASSWORD_HASH", "").strip()
+AUTH_ON = bool(_AUTH_USER and _AUTH_HASH)
+app.secret_key = os.getenv("SECRET_KEY") or secrets.token_hex(32)   # no SECRET_KEY: logins end at restart
+app.config.update(
+    PERMANENT_SESSION_LIFETIME=_td(days=int(os.getenv("LOGIN_DAYS", "90") or 90)),
+    SESSION_COOKIE_NAME="infinity_session",
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+    SESSION_COOKIE_SECURE=os.getenv("COOKIE_SECURE", "1" if os.getenv("DASHBOARD_HOST") == "127.0.0.1" else "0") == "1",
+)
+# Paths that work without a login: the login page itself, what the Home Screen app
+# needs to install (no data), and the token-gated deploy webhook.
+_PUBLIC_PATHS = {"/login", "/logout", "/manifest.webmanifest", "/deploy"}
+_PUBLIC_PREFIXES = ("/static/icons/",)
+_login_fail: dict = {}          # ip -> [failure times]
+_LOGIN_MAX_FAILS, _LOGIN_WINDOW = 5, 15 * 60
+
+
+def _client_ip() -> str:
+    return (request.headers.get("X-Real-IP") or request.remote_addr or "?").strip()
+
+
+@app.before_request
+def _require_login():
+    if not AUTH_ON or session.get("user") == _AUTH_USER:
+        return None
+    p = request.path
+    if p in _PUBLIC_PATHS or p.startswith(_PUBLIC_PREFIXES):
+        return None
+    if p.startswith("/api/"):
+        resp = jsonify({"ok": False, "status": "error", "error": "login required", "message": "login required"})
+        resp.status_code = 401
+        resp.headers["X-Login-Required"] = "1"
+        return resp
+    nxt = p if p.startswith("/") and not p.startswith("//") else "/"
+    return redirect("/login" + ("" if nxt == "/" else "?next=" + requests_quote(nxt)))
+
+
+def requests_quote(v: str) -> str:
+    from urllib.parse import quote
+    return quote(v, safe="/")
+
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    if not AUTH_ON:
+        return redirect("/")
+    nxt = request.values.get("next") or "/"
+    if not nxt.startswith("/") or nxt.startswith("//"):
+        nxt = "/"
+    error = None
+    if request.method == "POST":
+        ip, now = _client_ip(), time.time()
+        fails = [t for t in _login_fail.get(ip, []) if now - t < _LOGIN_WINDOW]
+        if len(fails) >= _LOGIN_MAX_FAILS:
+            wait = int((_LOGIN_WINDOW - (now - fails[0])) / 60) + 1
+            error = f"Too many attempts. Try again in {wait} min."
+        else:
+            from werkzeug.security import check_password_hash
+            user = (request.form.get("username") or "").strip()
+            pw = request.form.get("password") or ""
+            ok_user = hmac.compare_digest(user.encode(), _AUTH_USER.encode())
+            ok_pw = check_password_hash(_AUTH_HASH, pw)
+            if ok_user and ok_pw:
+                _login_fail.pop(ip, None)
+                session.clear()
+                session["user"] = _AUTH_USER
+                session.permanent = request.form.get("remember", "on") == "on"
+                return redirect(nxt)
+            fails.append(now)
+            _login_fail[ip] = fails
+            print(f"⚠️  Login failed from {ip} ({len(fails)}/{_LOGIN_MAX_FAILS})")
+            error = "Wrong username or password."
+    return render_template("login.html", error=error, next=nxt), (401 if error else 200)
+
+
+@app.route("/logout")
+def logout():
+    session.clear()
+    return redirect("/login" if AUTH_ON else "/")
 
 def _get_deploy_time() -> str:
     try:
@@ -116,7 +207,7 @@ def _signal_snapshot(symbol: str) -> dict:
 
 @app.route("/")
 def index():
-    return render_template("index.html", deploy_label=_deploy_label(_DEPLOY_TIME))
+    return render_template("index.html", deploy_label=_deploy_label(_DEPLOY_TIME), auth_on=AUTH_ON)
 
 
 @app.route("/manifest.webmanifest")

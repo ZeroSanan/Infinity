@@ -1424,6 +1424,8 @@
   .app-brand { display:flex; align-items:baseline; gap:6px; min-width:0; }
   .app-name { font-size:14px; font-weight:700; letter-spacing:.2px; color:var(--text); }
   .app-deploy { font-size:12px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .app-hdr-r { display:flex; align-items:center; gap:10px; }
+  .app-logout { font-size:13px; color:var(--text2); text-decoration:none; padding:6px 8px; }
   .app-refresh { width:34px; height:34px; flex:0 0 34px; border-radius:50%; border:1px solid var(--border2); background:var(--surface); color:var(--text2); font-size:17px; line-height:1; cursor:pointer; box-shadow:var(--shadow-sm); }
   .app-refresh:active { transform:scale(.94); }
   .app-refresh.spin { animation:appSpin .6s linear; }
@@ -1884,7 +1886,10 @@
       <span class="app-name">Infinity</span>
       {% if deploy_label %}<span class="app-deploy" title="Last deploy">· {{ deploy_label }}</span>{% endif %}
     </div>
-    <button class="app-refresh" id="app-refresh" onclick="refreshActivePage(true)" aria-label="Refresh" title="Refresh">↻</button>
+    <div class="app-hdr-r">
+      {% if auth_on %}<a class="app-logout" href="/logout" title="Sign out">Sign out</a>{% endif %}
+      <button class="app-refresh" id="app-refresh" onclick="refreshActivePage(true)" aria-label="Refresh" title="Refresh">↻</button>
+    </div>
   </header>
 
 
@@ -2636,6 +2641,17 @@ const fmt    = (n,d=2) => n==null ? '—' : Number(n).toLocaleString('en-US',{mi
 const fmtPct = (n,d=2) => n==null ? '—' : `${n>0?'+':''}${fmt(n,d)}%`;
 const fmtP   = (n) => n==null ? '—' : '$' + fmt(n, n >= 1000 ? 0 : 2);
 const esc    = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+
+// Signed out (session expired, or signed out on this device): any API answer 401 with
+// X-Login-Required sends the page to the login screen, whichever code made the call.
+(() => {
+  const f = window.fetch.bind(window);
+  window.fetch = async (...a) => {
+    const r = await f(...a);
+    if (r.status === 401 && r.headers.get('X-Login-Required')) location.href = '/login';
+    return r;
+  };
+})();
 
 async function api(path, method='GET', body=null){
   const opts = { method, headers: { 'Content-Type': 'application/json' } };

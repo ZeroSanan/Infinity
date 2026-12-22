@@ -1545,6 +1545,7 @@ The dashboard installs on an iPhone as a home-screen app — no App Store, no Xc
 | `MOVERS_EXCLUDE_BASES` | No | Extra base assets to drop from Movers and Mover Events, e.g. newly listed bStocks: `ABCB,XYZB`. |
 | `MOVERS_STOCK_BASES` | No | Newly listed tokenized stocks to show in the Movers *Stocks & gold* view (and keep out of the crypto lists), e.g. `ABCB,XYZB` (§13A.2). |
 | `DASHBOARD_PORT` | No | Default 5050 |
+| `DASHBOARD_USER` / `DASHBOARD_PASSWORD_HASH` / `SECRET_KEY` | For the login | Built-in sign-in (§15); set by `deploy/enable-login.sh`. `LOGIN_DAYS` (default 90) sets how long a device stays signed in |
 | `DASHBOARD_HOST` | No | Address the app listens on. Default `0.0.0.0`; `127.0.0.1` behind the HTTPS proxy (§15) |
 | `DEPLOY_TOKEN` | For webhook | Shared secret for `POST /deploy` |
 
@@ -1562,7 +1563,7 @@ Missing-key handling is graceful throughout: a fetcher with no key returns `{"st
 | **API keys at rest** | Stored in `.env` (git-ignored, `EnvironmentFile` for systemd). The settings endpoint returns only a **masked** key (first 6 + dots + last 4). |
 | **Deploy webhook** | Token-gated via `X-Deploy-Token`; rejects with 401 when `DEPLOY_TOKEN` is unset, so an unconfigured deployment fails closed. |
 | **CORS** | `CORS(app)` is applied with default settings — **all origins allowed**. Acceptable only because the dashboard is expected to sit behind a private network, VPN, or reverse-proxy auth. |
-| **Authentication** | **There is none.** Anyone who can reach port 5050 can read all data, write all manual fields, trigger evaluations, and consume Anthropic API credit through `/api/ai/analysis`. Access control must be provided by the network layer. |
+| **Authentication** | **Built-in sign-in page** (since 2026-12-22) when `DASHBOARD_USER` and `DASHBOARD_PASSWORD_HASH` are set (`deploy/enable-login.sh` writes them; the password is stored only as a werkzeug scrypt hash). Every page and `/api/*` route then needs a login, except `/login`, `/logout`, the web-app manifest, the icons and the token-gated `/deploy`. The login is a signed `infinity_session` cookie (HttpOnly, SameSite=Lax, Secure behind HTTPS) kept for `LOGIN_DAYS` (default 90) per device, signed with `SECRET_KEY`; 5 failed attempts per IP lock the form for 15 minutes; an API call without a login answers 401 with `X-Login-Required` and the page goes to `/login`. Changing the password (run the script again) also changes `SECRET_KEY`, which signs out every device. Without those variables the dashboard is open, as before. |
 | **SQL injection** | All queries are parameterised; no string interpolation of user input into SQL. |
 | **XSS** | AI output and all user-entered manual values are HTML-escaped (`esc` / `aiEsc`) before insertion. |
 | **Outbound** | Only to documented public APIs, Anthropic, and Telegram. All calls carry explicit timeouts (8 s market data, 10 s Telegram) so a hung upstream cannot exhaust request threads. |

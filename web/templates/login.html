@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sign in · Infinity</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="/static/icons/favicon-32.png">
+<link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png?v=2">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Infinity">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#191919">
+<style>
+  * { box-sizing:border-box; }
+  html, body { height:100%; margin:0; }
+  body { background:#191919; color:#f2f2f2; font:16px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+         display:flex; align-items:center; justify-content:center; padding:24px; padding-top:max(24px, env(safe-area-inset-top)); }
+  .box { width:100%; max-width:360px; text-align:center; }
+  .logo { width:148px; height:148px; border-radius:32px; display:block; margin:0 auto 18px; }
+  h1 { font-size:24px; font-weight:700; letter-spacing:.3px; margin:0 0 4px; }
+  p.sub { color:#9a9a9a; font-size:14px; margin:0 0 26px; }
+  form { text-align:left; }
+  label { display:block; font-size:13px; color:#b5b5b5; margin:0 0 6px 2px; }
+  input[type=text], input[type=password] { width:100%; padding:13px 14px; margin:0 0 14px; border-radius:12px; border:1px solid #3a3a3a;
+         background:#232323; color:#fff; font-size:17px; outline:none; }
+  input:focus { border-color:#fff; }
+  .rem { display:flex; align-items:center; gap:8px; font-size:14px; color:#cfcfcf; margin:2px 0 20px 2px; }
+  .rem input { width:18px; height:18px; accent-color:#fff; }
+  button { width:100%; padding:14px; border:none; border-radius:12px; background:#fff; color:#191919; font-size:17px; font-weight:700; cursor:pointer; }
+  button:active { opacity:.85; }
+  .err { background:rgba(255,69,58,.14); border:1px solid rgba(255,69,58,.45); color:#ff8a80; border-radius:10px; padding:10px 12px; font-size:14px; margin:0 0 16px; }
+</style>
+</head>
+<body>
+  <main class="box">
+    <img class="logo" src="/static/icons/icon-512.png" alt="">
+    <h1>Infinity</h1>
+    <p class="sub">Sign in to your dashboard</p>
+    {% if error %}<div class="err" role="alert">{{ error }}</div>{% endif %}
+    <form method="post" action="/login" autocomplete="on">
+      <input type="hidden" name="next" value="{{ next }}">
+      <label for="u">Username</label>
+      <input id="u" type="text" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required autofocus>
+      <label for="p">Password</label>
+      <input id="p" type="password" name="password" autocomplete="current-password" required>
+      <label class="rem"><input type="checkbox" name="remember" checked> Keep me signed in on this device</label>
+      <button type="submit">Sign in</button>
+    </form>
+  </main>
+</body>
+</html>
