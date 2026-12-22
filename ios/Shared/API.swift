@@ -122,7 +122,8 @@ enum API {
             l.savedAt = Date()
             Vault.login = l
         }
-        // 4xx answers with a JSON {"error": …} are read by the caller
+        // 4xx answers with a JSON {"error": …} are read by the caller; a 5xx may explain itself too
+        if http.statusCode >= 500, let e = try? decoder.decode(ServerError.self, from: data) { throw APIError.message(e.error) }
         if http.statusCode >= 500 || (300..<400).contains(http.statusCode) {
             throw APIError.message("The server had a problem (HTTP \(http.statusCode)).")
         }
@@ -141,6 +142,8 @@ enum API {
             throw APIError.message("The server sent something this version of the app can't read.")
         }
     }
+
+    private struct ServerError: Decodable { var error: String }
 
     // MARK: Endpoints
 
@@ -213,6 +216,9 @@ enum Demo {
         case "/api/movers/quotes": name = query["symbols"] == nil ? "bases" : "quotes"
         case "/api/price-alerts": name = "alerts"
         case "/api/pam/signals": name = "signals"
+        case "/api/paper/trades": name = "paper-trades"
+        case "/api/paper/stats": name = "paper-stats"
+        case "/api/paper/preview": name = "paper-preview"
         default: name = path.hasPrefix("/api/movers/pam/") ? "coin" : "none"
         }
         guard let url = Bundle.main.url(forResource: "demo-\(name)", withExtension: "json") else {

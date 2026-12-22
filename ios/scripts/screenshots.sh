@@ -23,5 +23,5 @@ shoot() {   # shoot NAME DEVICE screens…
   done
   xcrun simctl shutdown "$id"
 }
-shoot iphone "$(pick 'iPhone')" login movers coin alerts signals widget
-shoot ipad "$(pick 'iPad Pro')" movers alerts
+shoot iphone "$(pick 'iPhone')" login movers coin alerts signals paper ticket widget
+shoot ipad "$(pick 'iPad Pro')" movers paper

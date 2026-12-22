@@ -5,7 +5,10 @@ struct CoinView: View {
     @EnvironmentObject private var session: SessionModel
     @Environment(\.horizontalSizeClass) private var width
     var coin: CoinRef
+    var openTicket: TradeSide?      // demo screenshots only
 
+    @State private var trades: [PaperTrade] = []
+    @State private var ticket: TicketDraft?
     @State private var data: CoinResponse?
     @State private var quote: QuotesResponse.Quote?
     @State private var alerts: [PriceAlert] = []
@@ -23,6 +26,7 @@ struct CoinView: View {
                     chartBlock(chart)
                     sidePicker(chart)
                     if let p = plan(side, chart) { PlanCard(side: side, plan: p) }
+                    paperButtons(chart)
                     trends(chart)
                 } else if let error {
                     StateView(title: "The chart didn't load", detail: error) { Task { await load() } }
@@ -49,12 +53,47 @@ struct CoinView: View {
                 if !Task.isCancelled { await load() }
             }
         }
+        .sheet(item: $ticket) { t in
+            TicketView(draft: t) { Task { await load() } }
+        }
         .sheet(item: $draft) { d in
             AlertEditor(draft: d) {
                 picked = nil
                 Task { await load() }
             }
         }
+    }
+
+    private func paperButtons(_ chart: ChartData) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 12) {
+                paperButton("Paper buy", Ink.up) { ticket = draftTicket(.LONG, chart) }
+                paperButton("Paper sell", Ink.down) { ticket = draftTicket(.SHORT, chart) }
+            }
+            Text("Practice only. No real order is placed.").font(.caption).foregroundStyle(Ink.dim)
+        }
+    }
+
+    private func paperButton(_ title: String, _ color: Color, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(.headline).frame(maxWidth: .infinity).padding(.vertical, 13)
+                .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(color, lineWidth: 1.5))
+                .foregroundStyle(color).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// The setup on screen fills the ticket when it points the same way.
+    private func draftTicket(_ s: TradeSide, _ chart: ChartData) -> TicketDraft {
+        var t = TicketDraft(coin: coin, side: s, chart: chart, price: quote?.lastPrice ?? chart.candles.last?.c)
+        let long = side == .bull || side == .zlong
+        if long == (s == .LONG), let p = plan(side, chart), p.status != "BLOCKED" {
+            t.stop = p.stop
+            t.target = p.tp
+            let zone = side == .zlong || side == .zshort
+            if let e = p.entry, zone ? p.order == "limit" : p.status == "WAITING" { t.limit = e }
+        }
+        return t
     }
 
     private var header: some View {
@@ -159,6 +198,12 @@ struct CoinView: View {
                 if let t = p.tp { out.append(.init(price: t, label: "Target" + tail, color: Ink.up.opacity(fade))) }
             }
         }
+        for t in trades {
+            let tone = Color.white.opacity(0.75)
+            if let e = t.entry ?? t.limitPrice { out.append(.init(price: e, label: t.status == "open" ? "Paper entry" : "Paper limit", color: tone)) }
+            out.append(.init(price: t.stop, label: "Paper stop", color: Ink.down))
+            out.append(.init(price: t.tp, label: "Paper target", color: Ink.up))
+        }
         for a in alerts { out.append(.init(price: a.targetPrice, label: "Alert", color: Ink.alert, dash: [2, 3])) }
         return out
     }
@@ -170,6 +215,7 @@ struct CoinView: View {
     private func load(first: Bool = false) async {
         async let q = try? API.quotes([coin.symbol], market: coin.market)
         async let a = try? API.alerts()
+        async let pt = try? API.paperTrades(["status": "open,pending", "live": "0", "symbol": coin.symbol])
         do {
             let r = try await API.coin(coin.symbol, market: coin.market)
             data = r
@@ -178,6 +224,8 @@ struct CoinView: View {
             if let c = r.chart, !sides(c).contains(side) { side = defaultSide(c) }
         } catch { if let t = session.text(for: error), data == nil { self.error = t } }
         if let new = await q?[coin.symbol] { quote = new }
+        if let list = await pt { trades = list.filter { $0.symbol == coin.symbol && $0.market == coin.market && $0.isActive } }
+        if first, let s = openTicket, let c = data?.chart { ticket = draftTicket(s, c) }
         if let list = await a {
             alerts = list.filter { $0.isActive && $0.symbol == coin.symbol && ($0.market ?? "spot") == coin.market }
         }

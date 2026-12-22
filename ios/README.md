@@ -1,7 +1,7 @@
 # Infinity for iPhone and iPad
 
 SwiftUI app plus a price-alerts widget. It shows the dashboard's own data: Movers, charts with
-Price Action setups, price alerts and signals. It needs iOS 17 or later, and no Mac: GitHub builds it.
+Price Action setups, price alerts, signals and paper trading (practice only, never a real order). It needs iOS 17 or later, and no Mac: GitHub builds it.
 
 ## First install
 
@@ -32,6 +32,6 @@ A signed build works for up to one year. Run the workflow again for a new versio
 - `project.yml` is the project; `xcodegen generate` writes `Infinity.xcodeproj` (not committed).
 - `Shared/` is compiled into both the app and the widget. `Vault.swift` holds the login in a shared keychain group.
 - Debug builds started with `-demo` use `Infinity/Demo/*.json` instead of a server
-  (`python3 ios/scripts/make_demo_data.py` regenerates it). `-screen movers|coin|alerts|signals|login|widget` picks a screen.
+  (`python3 ios/scripts/make_demo_data.py` regenerates it). `-screen movers|coin|alerts|signals|paper|ticket|login|widget` picks a screen.
 - Pushes to `ios-app` compile the app and attach simulator screenshots to the run.
 - This repository is public: never commit keys, and never attach the signed app to a run.

@@ -18,7 +18,7 @@ struct InfinityApp: App {
 
 @MainActor
 final class SessionModel: ObservableObject {
-    enum Tab: Hashable { case movers, alerts, signals }
+    enum Tab: Hashable { case movers, alerts, signals, paper }
 
     @Published private(set) var login: Vault.Login?
     @Published var tab: Tab = .movers
@@ -75,6 +75,8 @@ struct RootView: View {
         #if DEBUG
         if Demo.on && Demo.screen == "coin" {
             NavigationStack { CoinView(coin: CoinRef(symbol: "BTCUSDT", market: "spot")) }
+        } else if Demo.on && Demo.screen == "ticket" {
+            NavigationStack { CoinView(coin: CoinRef(symbol: "BTCUSDT", market: "spot"), openTicket: .LONG) }
         } else if Demo.on && Demo.screen == "widget" {
             WidgetPreviewScreen()
         } else { tabs }
@@ -88,6 +90,7 @@ struct RootView: View {
             MoversView().tabItem { Label("Movers", systemImage: "arrow.up.arrow.down") }.tag(SessionModel.Tab.movers)
             AlertsView().tabItem { Label("Alerts", systemImage: "bell") }.tag(SessionModel.Tab.alerts)
             SignalsView().tabItem { Label("Signals", systemImage: "waveform.path.ecg") }.tag(SessionModel.Tab.signals)
+            PaperView().tabItem { Label("Paper", systemImage: "doc.text") }.tag(SessionModel.Tab.paper)
         }
         .onOpenURL { if $0.host == "alerts" { session.tab = .alerts } }
         #if DEBUG
@@ -95,6 +98,7 @@ struct RootView: View {
             guard Demo.on else { return }
             if Demo.screen == "alerts" { session.tab = .alerts }
             if Demo.screen == "signals" { session.tab = .signals }
+            if Demo.screen == "paper" { session.tab = .paper }
         }
         #endif
     }
