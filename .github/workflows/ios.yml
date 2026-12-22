@@ -34,18 +34,34 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: screenshots, path: ios/build/shots, retention-days: 14 }
 
-  release:
+  secrets-check:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[ios release]')
-    runs-on: macos-26-intel   # the Apple-chip machines are often fully booked
-    timeout-minutes: 40
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - name: Build, sign and upload
-        env:
+      - run: python3 -m venv /tmp/v && /tmp/v/bin/pip install -q pyjwt cryptography
+      - name: Test the secrets
+        env: &secrets
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           INFINITY_URL: ${{ secrets.INFINITY_URL }}
           IOS_UPLOAD_TOKEN: ${{ secrets.IOS_UPLOAD_TOKEN }}
+        run: /tmp/v/bin/python ios/scripts/check_secrets.py
+
+  release:
+    needs: secrets-check
+    runs-on: macos-26-intel   # the Apple-chip machines are often fully booked
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate project
+        run: |
+          curl -fsSL -o /tmp/xg.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  /tmp/xg.zip" | shasum -a 256 -c -
+          unzip -q /tmp/xg.zip -d /tmp/xg && cd ios && /tmp/xg/xcodegen/bin/xcodegen generate
+      - name: Build, sign and upload
+        env: *secrets
         run: bash ios/scripts/release.sh

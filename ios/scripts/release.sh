@@ -5,14 +5,15 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 for v in ASC_KEY_ID ASC_ISSUER_ID ASC_PRIVATE_KEY APPLE_TEAM_ID INFINITY_URL IOS_UPLOAD_TOKEN; do
+  printf -v "$v" '%s' "$(printf '%s' "${!v:-}" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
   [ -n "${!v:-}" ] || { echo "::error::Missing GitHub secret $v (see ios/README.md)"; exit 1; }
 done
 case "$INFINITY_URL" in https://*) ;; *) echo "::error::INFINITY_URL must start with https://"; exit 1;; esac
 WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
-KEY="$WORK/key.p8"; (umask 077; printf '%s\n' "$ASC_PRIVATE_KEY" > "$KEY")
+KEY="$WORK/key.p8"; python3 scripts/check_secrets.py --write-key "$KEY"
 
-command -v xcodegen >/dev/null || brew install --quiet xcodegen
-xcodegen generate
+# Infinity.xcodeproj comes from the step before (xcodegen generate)
+[ -d Infinity.xcodeproj ] || xcodegen generate
 
 # Archive without a certificate: a fresh machine would otherwise create a new development
 # certificate on every run. The real signing happens in the export step.
