@@ -206,6 +206,7 @@ struct PaperRow: View {
                 if let pnl { Text(Fmt.usd(pnl)) }
             }
             .font(.caption).foregroundStyle(Ink.dim).monospacedDigit()
+            if trade.isActive { StopTargetMoney(trade: trade, font: .caption) }
         }
         .padding(.vertical, 5)
     }
@@ -213,6 +214,22 @@ struct PaperRow: View {
         if trade.status == "open" { return trade.live?.price.map { "Now \(Fmt.price($0))" } ?? "No price right now" }
         if trade.status == "pending" { return "Stop \(Fmt.price(trade.stop)), target \(Fmt.price(trade.tp))" }
         return [trade.outcome, trade.closedMs.map(Fmt.when)].compactMap { $0 }.joined(separator: ", ")
+    }
+}
+
+/// What the stop would cost and the target would pay, in dollars.
+struct StopTargetMoney: View {
+    var trade: PaperTrade
+    var font: Font
+    var body: some View {
+        if let lose = trade.pnlAtStop, let win = trade.pnlAtTarget {
+            HStack {
+                Text("Stop ").foregroundStyle(Ink.dim) + Text(Fmt.usd(lose)).foregroundStyle(Ink.change(lose)).fontWeight(.semibold)
+                Spacer()
+                Text("Target ").foregroundStyle(Ink.dim) + Text(Fmt.usd(win)).foregroundStyle(Ink.change(win)).fontWeight(.semibold)
+            }
+            .font(font).monospacedDigit()
+        }
     }
 }
 
@@ -269,6 +286,7 @@ struct PaperTradeView: View {
                             .font(.caption).foregroundStyle(Ink.dim).monospacedDigit()
                         }
                     }
+                    if t.isActive { outcomes(t) }
                     if let error { Text(error).font(.subheadline).foregroundStyle(Ink.down) }
                     if t.isActive { actions(t) }
                     facts(t)
@@ -294,6 +312,29 @@ struct PaperTradeView: View {
         .navigationTitle(first.map { "\($0.ticker) \($0.side.title.lowercased())" } ?? "Trade").navigationBarTitleDisplayMode(.inline)
         .refreshable { await changed() }
         .sheet(isPresented: $editing) { if let t = first { PaperEditView(trade: t) { await changed() } } }
+    }
+
+    @ViewBuilder private func outcomes(_ t: PaperTrade) -> some View {
+        if let lose = t.pnlAtStop, let win = t.pnlAtTarget {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 12) {
+                    outcome("If the stop hits", lose, t.stop)
+                    outcome("If the target hits", win, t.tp)
+                }
+                Text("After trading fees.").font(.caption).foregroundStyle(Ink.dim)
+            }
+        }
+    }
+
+    private func outcome(_ title: String, _ money: Double, _ price: Double) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title).font(.caption).foregroundStyle(Ink.dim)
+            Text(Fmt.usd(money)).font(.title2.weight(.bold)).foregroundStyle(Ink.change(money)).lineLimit(1).minimumScaleFactor(0.7)
+            Text("at \(Fmt.price(price))").font(.caption).foregroundStyle(Ink.dim)
+        }
+        .monospacedDigit().padding(14).frame(maxWidth: .infinity, alignment: .leading)
+        .background(Ink.panel, in: RoundedRectangle(cornerRadius: 14))
+        .accessibilityElement(children: .combine)
     }
 
     private func top(_ t: PaperTrade) -> some View {

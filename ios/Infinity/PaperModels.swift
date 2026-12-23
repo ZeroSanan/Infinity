@@ -44,6 +44,16 @@ struct PaperTrade: Decodable, Identifiable {
     var ticker: String { symbol.hasSuffix("USDT") ? String(symbol.dropLast(4)) : symbol }
     var isActive: Bool { status == "open" || status == "pending" }
     var start: Double? { entry ?? limitPrice }
+
+    /// Dollars made or lost if the trade ends at `exit`, after the 0.05 % fee on each side
+    /// (the same sum as core/paper.py).
+    func pnl(at exit: Double) -> Double? {
+        guard let e = start, e > 0, let size = positionUsd else { return nil }
+        let qty = size / e, s: Double = side == .LONG ? 1 : -1
+        return qty * s * (exit - e) - (size + qty * exit) * 0.0005
+    }
+    var pnlAtStop: Double? { pnl(at: stop) }
+    var pnlAtTarget: Double? { pnl(at: tp) }
     var outcome: String {
         switch status {
         case "open": return "Open"

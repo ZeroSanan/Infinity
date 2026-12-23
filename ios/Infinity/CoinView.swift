@@ -227,12 +227,14 @@ struct CoinView: View {
         for t in trades {
             let tone = Color.white.opacity(0.75)
             if let e = t.entry ?? t.limitPrice { out.append(.init(price: e, label: t.status == "open" ? "Paper entry" : "Paper limit", color: tone)) }
-            out.append(.init(price: t.stop, label: "Paper stop", color: Ink.down))
-            out.append(.init(price: t.tp, label: "Paper target", color: Ink.up))
+            out.append(.init(price: t.stop, label: "Paper stop" + money(t.pnlAtStop), color: Ink.down))
+            out.append(.init(price: t.tp, label: "Paper target" + money(t.pnlAtTarget), color: Ink.up))
         }
         for a in alerts { out.append(.init(price: a.targetPrice, label: "Alert", color: Ink.alert, dash: [2, 3])) }
         return out
     }
+
+    private func money(_ v: Double?) -> String { v.map { " " + Fmt.usd($0) } ?? "" }
 
     private func newAlert(at price: Double?) {
         draft = AlertDraft(coin: coin.ticker, market: coin.market, target: price, last: quote?.lastPrice)
