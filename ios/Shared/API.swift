@@ -216,6 +216,7 @@ enum Demo {
         case "/api/movers/quotes": name = query["symbols"] == nil ? "bases" : "quotes"
         case "/api/price-alerts": name = "alerts"
         case "/api/pam/signals": name = "signals"
+        case "/api/events": name = "events"
         case "/api/paper/trades": name = "paper-trades"
         case "/api/paper/stats": name = "paper-stats"
         case "/api/paper/preview": name = "paper-preview"

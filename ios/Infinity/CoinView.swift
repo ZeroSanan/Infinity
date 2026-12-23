@@ -8,6 +8,7 @@ struct CoinView: View {
     var openTicket: TradeSide?      // demo screenshots only
 
     @State private var tradingView = false
+    @State private var news = false
     @State private var trades: [PaperTrade] = []
     @State private var ticket: TicketDraft?
     @State private var data: CoinResponse?
@@ -23,7 +24,7 @@ struct CoinView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 header
-                tradingViewButton
+                tradingViewButtons
                 if let chart = data?.chart {
                     chartBlock(chart)
                     sidePicker(chart)
@@ -56,6 +57,7 @@ struct CoinView: View {
             }
         }
         .fullScreenCover(isPresented: $tradingView) { TradingViewScreen(coin: coin) }
+        .sheet(isPresented: $news) { CoinNewsView(coin: coin) }
         .sheet(item: $ticket) { t in
             TicketView(draft: t) { Task { await load() } }
         }
@@ -67,13 +69,20 @@ struct CoinView: View {
         }
     }
 
-    /// Above the chart, so it is there for new listings too, which have no Price Action chart yet.
-    private var tradingViewButton: some View {
-        Button { tradingView = true } label: {
+    /// Above the chart, so they are there for new listings too, which have no Price Action chart yet.
+    private var tradingViewButtons: some View {
+        HStack(spacing: 12) {
+            wide("TradingView chart", "arrow.up.left.and.arrow.down.right") { tradingView = true }
+            wide("News", "newspaper") { news = true }.frame(maxWidth: 130)
+        }
+    }
+
+    private func wide(_ title: String, _ icon: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
             HStack {
-                Text("TradingView chart").font(.subheadline.weight(.semibold))
+                Text(title).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
                 Spacer()
-                Image(systemName: "arrow.up.left.and.arrow.down.right").font(.subheadline)
+                Image(systemName: icon).font(.subheadline)
             }
             .padding(.horizontal, 14).padding(.vertical, 12)
             .background(Ink.panel, in: RoundedRectangle(cornerRadius: 12)).contentShape(Rectangle())

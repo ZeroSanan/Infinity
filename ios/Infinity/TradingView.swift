@@ -49,17 +49,31 @@ struct TradingViewScreen: View {
         .preferredColorScheme(.dark)
     }
 
-    private var symbol: String {
-        let base = coin.ticker.uppercased().filter { $0.isLetter || $0.isNumber }
-        return "BINANCE:\(base)USDT\(coin.market == "futures" ? ".P" : "")"
-    }
+    private var symbol: String { coin.tradingView + (coin.market == "futures" ? ".P" : "") }
 
     private var html: String {
-        let options: [String: Any] = [
+        TradingViewWeb.page(script: "advanced-chart", options: [
             "autosize": true, "symbol": symbol, "interval": frame, "timezone": "Etc/UTC", "theme": "dark", "style": "1",
             "locale": "en", "allow_symbol_change": true, "hide_side_toolbar": false, "withdateranges": true,
             "save_image": false, "calendar": false, "backgroundColor": "#191919", "support_host": "https://www.tradingview.com",
-        ]
+        ])
+    }
+}
+
+extension CoinRef {
+    /// Spot symbol on TradingView, e.g. BINANCE:BTCUSDT.
+    var tradingView: String { "BINANCE:\(ticker.uppercased().filter { $0.isASCII && ($0.isLetter || $0.isNumber) })USDT" }
+}
+
+/// One TradingView widget filling the view.
+struct TradingViewWeb: UIViewRepresentable {
+    var html: String
+    var base: URL?
+    /// Where tapped links go; Safari or the TradingView app when not set.
+    var link: ((URL) -> Void)?
+    var failed: () -> Void
+
+    static func page(script: String, options: [String: Any]) -> String {
         let data = (try? JSONSerialization.data(withJSONObject: options, options: [.sortedKeys])) ?? Data("{}".utf8)
         return """
         <!DOCTYPE html><html><head><meta charset="utf-8">
@@ -67,17 +81,11 @@ struct TradingViewScreen: View {
         <style>html,body{margin:0;height:100%;background:#191919;overflow:hidden}
         .tradingview-widget-container,.tradingview-widget-container__widget{height:100%;width:100%}</style></head>
         <body><div class="tradingview-widget-container"><div class="tradingview-widget-container__widget"></div>
-        <script src="https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js" async
+        <script src="https://s3.tradingview.com/external-embedding/embed-widget-\(script).js" async
          onerror="window.webkit.messageHandlers.failed.postMessage('')">\(String(decoding: data, as: UTF8.self))</script>
         </div></body></html>
         """
     }
-}
-
-private struct TradingViewWeb: UIViewRepresentable {
-    var html: String
-    var base: URL?
-    var failed: () -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -96,6 +104,7 @@ private struct TradingViewWeb: UIViewRepresentable {
 
     func updateUIView(_ v: WKWebView, context: Context) {
         context.coordinator.failed = failed
+        context.coordinator.link = link
         guard context.coordinator.shown != html else { return }
         context.coordinator.shown = html
         context.coordinator.base = base
@@ -111,6 +120,7 @@ private struct TradingViewWeb: UIViewRepresentable {
         var shown = ""
         var base: URL?
         var failed: () -> Void = {}
+        var link: ((URL) -> Void)?
 
         func userContentController(_ c: WKUserContentController, didReceive message: WKScriptMessage) { failed() }
 
@@ -133,7 +143,7 @@ private struct TradingViewWeb: UIViewRepresentable {
 
         private func open(_ url: URL?) {
             guard let url, url.scheme == "https" else { return }
-            UIApplication.shared.open(url)
+            if let link { link(url) } else { UIApplication.shared.open(url) }
         }
     }
 }

@@ -46,7 +46,7 @@ c = w.app.test_client()
 syms = ",".join(b + "USDT" for b in COINS)
 for name, url in {"movers": "/api/movers?min_vol=0", "pam": f"/api/movers/pam?symbols={syms}",
                   "coin": "/api/movers/pam/BTCUSDT?change_pct=1.8", "alerts": "/api/price-alerts",
-                  "quotes": f"/api/movers/quotes?symbols={syms}", "bases": "/api/movers/quotes"}.items():
+                  "quotes": f"/api/movers/quotes?symbols={syms}", "bases": "/api/movers/quotes", "events": "/api/events?days=60"}.items():
     r = c.get(url); assert r.status_code == 200, (name, r.data[:200])
     json.dump(r.get_json(), open(os.path.join(OUT, f"demo-{name}.json"), "w"))
     print(name, len(r.data))

@@ -18,7 +18,7 @@ struct InfinityApp: App {
 
 @MainActor
 final class SessionModel: ObservableObject {
-    enum Tab: Hashable { case movers, alerts, signals, paper }
+    enum Tab: Hashable { case movers, alerts, signals, paper, news }
 
     @Published private(set) var login: Vault.Login?
     @Published var tab: Tab = .movers
@@ -91,6 +91,7 @@ struct RootView: View {
             AlertsView().tabItem { Label("Alerts", systemImage: "bell") }.tag(SessionModel.Tab.alerts)
             SignalsView().tabItem { Label("Signals", systemImage: "waveform.path.ecg") }.tag(SessionModel.Tab.signals)
             PaperView().tabItem { Label("Paper", systemImage: "doc.text") }.tag(SessionModel.Tab.paper)
+            NewsView().tabItem { Label("News", systemImage: "newspaper") }.tag(SessionModel.Tab.news)
         }
         .onOpenURL { if $0.host == "alerts" { session.tab = .alerts } }
         #if DEBUG
@@ -99,6 +100,7 @@ struct RootView: View {
             if Demo.screen == "alerts" { session.tab = .alerts }
             if Demo.screen == "signals" { session.tab = .signals }
             if Demo.screen == "paper" { session.tab = .paper }
+            if Demo.screen == "news" { session.tab = .news }
         }
         #endif
     }
