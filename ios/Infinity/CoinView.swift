@@ -7,6 +7,7 @@ struct CoinView: View {
     var coin: CoinRef
     var openTicket: TradeSide?      // demo screenshots only
 
+    @State private var tradingView = false
     @State private var trades: [PaperTrade] = []
     @State private var ticket: TicketDraft?
     @State private var data: CoinResponse?
@@ -22,6 +23,7 @@ struct CoinView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 header
+                tradingViewButton
                 if let chart = data?.chart {
                     chartBlock(chart)
                     sidePicker(chart)
@@ -53,6 +55,7 @@ struct CoinView: View {
                 if !Task.isCancelled { await load() }
             }
         }
+        .fullScreenCover(isPresented: $tradingView) { TradingViewScreen(coin: coin) }
         .sheet(item: $ticket) { t in
             TicketView(draft: t) { Task { await load() } }
         }
@@ -62,6 +65,20 @@ struct CoinView: View {
                 Task { await load() }
             }
         }
+    }
+
+    /// Above the chart, so it is there for new listings too, which have no Price Action chart yet.
+    private var tradingViewButton: some View {
+        Button { tradingView = true } label: {
+            HStack {
+                Text("TradingView chart").font(.subheadline.weight(.semibold))
+                Spacer()
+                Image(systemName: "arrow.up.left.and.arrow.down.right").font(.subheadline)
+            }
+            .padding(.horizontal, 14).padding(.vertical, 12)
+            .background(Ink.panel, in: RoundedRectangle(cornerRadius: 12)).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private func paperButtons(_ chart: ChartData) -> some View {

@@ -1,7 +1,8 @@
 # Infinity for iPhone and iPad
 
 SwiftUI app plus a price-alerts widget. It shows the dashboard's own data: Movers, charts with
-Price Action setups, price alerts, signals and paper trading (practice only, never a real order). It needs iOS 17 or later, and no Mac: GitHub builds it.
+Price Action setups, price alerts, signals and paper trading (practice only, never a real order).
+A TradingView chart opens full screen from every coin and paper trade. It needs iOS 17 or later, and no Mac: GitHub builds it.
 
 ## First install
 

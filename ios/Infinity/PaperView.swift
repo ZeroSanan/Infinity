@@ -247,6 +247,7 @@ struct PaperTradeView: View {
     var first: PaperTrade?
     var changed: () async -> Void
 
+    @State private var tradingView = false
     @State private var asking = false
     @State private var editing = false
     @State private var busy = false
@@ -280,6 +281,9 @@ struct PaperTradeView: View {
                     NavigationLink(value: CoinRef(symbol: t.symbol, market: t.market)) {
                         Label("Open the \(t.ticker) chart", systemImage: "chart.xyaxis.line").font(.subheadline.weight(.semibold))
                     }
+                    Button("TradingView chart", systemImage: "arrow.up.left.and.arrow.down.right") { tradingView = true }
+                        .font(.subheadline.weight(.semibold))
+                        .fullScreenCover(isPresented: $tradingView) { TradingViewScreen(coin: CoinRef(symbol: t.symbol, market: t.market)) }
                 }
                 .padding(16).frame(maxWidth: 640).frame(maxWidth: .infinity)
             } else {
