@@ -1,4 +1,4 @@
-"""Movers "Stocks & gold" view: tokenized stocks (bStocks) and gold instead of crypto.
+"""Movers "Stocks" view: tokenized stocks (bStocks) and gold instead of crypto.
 Binance is mocked. Run:  python3 -m pytest tests/test_movers_stocks.py -q
 """
 import os

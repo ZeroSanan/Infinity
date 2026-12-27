@@ -748,7 +748,7 @@ def _movers_fetch_tickers(market: str) -> tuple[list, float]:
 _MOVERS_UNIVERSES = ("crypto", "stocks", "top")
 _TOP_N = 25
 # Wrapped, staked, bridged and gold tokens: they track another asset, so they are
-# not "coins" in a market-cap top list (gold is in the Stocks & gold view).
+# not "coins" in a market-cap top list (gold is in the Stocks view).
 _TOP_SKIP = {"WBTC", "WETH", "STETH", "WSTETH", "WEETH", "WBETH", "CBBTC", "CBETH", "RETH",
              "BSC-USD", "XAUT", "PAXG", "LBTC", "SOLVBTC", "BNSOL", "JITOSOL", "MSOL", "EZETH",
              "RSETH", "METH", "SUSDE", "SUSDS", "USDS", "USDE", "USD1", "BUIDL", "USYC", "USTB"}

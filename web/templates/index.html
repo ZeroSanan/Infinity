@@ -2566,7 +2566,7 @@
     </div>
     <div class="mv-pop" id="mv-info" hidden>
       <div data-for="live">Top 24h gainers and losers on Binance. USDT pairs only — stablecoins, leveraged tokens and tokenized stocks/ETFs are excluded.
-        <strong>Stocks &amp; gold</strong> switches the lists to Binance's tokenized stocks (bStocks such as SPCXB = SpaceX, ANTB = Anthropic) and gold (XAUT), spot only and without a volume floor. They trade 24/7 on Binance while the real stock market is closed at night and on weekends, so moves outside market hours can be thin.
+        <strong>Stocks</strong> switches the lists to Binance's tokenized stocks (bStocks such as SPCXB = SpaceX, ANTB = Anthropic) and gold (XAUT), spot only and without a volume floor. They trade 24/7 on Binance while the real stock market is closed at night and on weekends, so moves outside market hours can be thin.
         Range bar = where the price sits between its 24h low and high. <strong>TRACKED</strong> = a coin on the Signals tab.
         <br><strong>Setup</strong> = what the Price Action Model says could happen next, per side (4H candles, Daily trend):
         <em>signal</em> = a setup passed every gate on one of the last 2 candles · <em>armed</em> = price is in an entry area, waiting for a 4H trigger ·
@@ -2586,7 +2586,7 @@
         <div class="mv-seg" id="mv-uni-seg" role="group" aria-label="Asset type">
           <button class="active" data-uni="crypto" onclick="mvSetUniverse('crypto')">Crypto</button>
           <button data-uni="top" onclick="mvSetUniverse('top')" title="The 25 most valuable coins by market cap">Top 25</button>
-          <button data-uni="stocks" onclick="mvSetUniverse('stocks')" title="Every tokenized stock (SpaceX, Anthropic, Tesla…) and gold">Stocks &amp; gold</button>
+          <button data-uni="stocks" onclick="mvSetUniverse('stocks')" title="Every tokenized stock (SpaceX, Anthropic, Tesla…) and gold">Stocks</button>
         </div>
         <button class="mv-filter" id="mv-filter" aria-pressed="false" onclick="mvSetSetupsOnly(!mvSetupsOnly)"
                 title="Show only coins with an active or armed Price Action setup">Setups only</button>
@@ -4112,7 +4112,7 @@ function mvRows(rows, side){
   const stocks = mvShownKey && mvShownKey.endsWith('|stocks');
   if (!rows.length) return side === 'all'
     ? `<div class="mv-empty">Nothing to show on this market right now.</div>`
-    : `<div class="mv-empty">No ${side === 'gain' ? 'gainers' : 'losers'} ${stocks ? 'among tokenized stocks and gold right now' : 'above this volume threshold'}.</div>`;
+    : `<div class="mv-empty">No ${side === 'gain' ? 'gainers' : 'losers'} ${stocks ? 'among stocks right now' : 'above this volume threshold'}.</div>`;
   const body = rows.map((r, i) => {
     const tracked = MV_TRACKED.has(r.base);
     const pos = r.range_pos;
@@ -4140,11 +4140,11 @@ function mvRows(rows, side){
 
 function mvCard(side, inner, sub){
   if (side === 'all') {
-    const title = mvUniverse === 'top' ? 'Top 25 by market cap' : 'All stocks &amp; gold';
+    const title = mvUniverse === 'top' ? 'Top 25 by market cap' : 'All stocks';
     return `<div class="card mv-card all"><div class="mv-card-title"><span class="mv-dot"></span>${title}${sub ? `<span class="mv-card-sub">${sub}</span>` : ''}</div>${inner}</div>`;
   }
   const stocks = mvUniverse === 'stocks';
-  const title = side === 'gain' ? (stocks ? 'Stocks & Gold — Up' : 'Top Gainers') : (stocks ? 'Stocks & Gold — Down' : 'Top Losers');
+  const title = side === 'gain' ? (stocks ? 'Stocks — Up' : 'Top Gainers') : (stocks ? 'Stocks — Down' : 'Top Losers');
   return `<div class="card mv-card ${side}"><div class="mv-card-title"><span class="mv-dot"></span>${title}</div>${inner}</div>`;
 }
 

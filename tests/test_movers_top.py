@@ -1,4 +1,4 @@
-"""Movers 'Top 25' (market cap) and 'Stocks & gold' (every stock) one-list views.
+"""Movers 'Top 25' (market cap) and 'Stocks' (every stock) one-list views.
 Binance and CoinGecko are mocked. Run: python3 -m pytest tests/test_movers_top.py -q"""
 import os
 import sys
