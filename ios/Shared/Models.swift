@@ -117,6 +117,13 @@ struct ChartData: Decodable {
         var zshort: Plan
         var best: String?
     }
+    struct Event: Decodable {
+        var t: Double           // open of the breaking candle, ms
+        var type: String        // BOS_UP, BOS_DN, CHOCH_UP, CHOCH_DN
+        var level: Double
+        var tf: String          // 4H, 1D
+    }
+    var events: [Event]?
     var candles: [Candle]
     var pivots: [Pivot]
     var zones: [Zone]
