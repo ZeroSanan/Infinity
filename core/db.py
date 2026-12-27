@@ -211,6 +211,15 @@ CREATE TABLE IF NOT EXISTS mover_backfill_progress (
 );
 
 -- Price Action Model SIGNALs already handled by the Telegram job (one row each).
+CREATE TABLE IF NOT EXISTS bos_alerts (           -- structure breaks already handled (one message each)
+    symbol   TEXT NOT NULL,
+    tf       TEXT NOT NULL,                        -- '4H' | '1D'
+    bar_time INTEGER NOT NULL,                     -- open of the breaking candle, UTC epoch ms
+    type     TEXT NOT NULL,                        -- 'BOS_UP' | 'BOS_DN'
+    sent_at  INTEGER NOT NULL,
+    PRIMARY KEY (symbol, tf, bar_time, type)
+);
+
 CREATE TABLE IF NOT EXISTS pam_signals (
     symbol     TEXT NOT NULL,                      -- e.g. 'BTCUSDT'
     bar_time   TEXT NOT NULL,                      -- trigger 4H bar open, ISO-8601 UTC
@@ -1066,6 +1075,17 @@ def mover_backfill_reset(market: Optional[str] = None) -> None:
 
 _PAM_SIGNAL_COLS = ("symbol", "bar_time", "side", "grade", "score", "entry", "stop",
                     "tp", "stop_pct", "r", "tp_source", "sent_at", "sent", "setup", "order_type")
+
+
+def bos_alert_exists(symbol: str, tf: str, bar_time: int, type_: str) -> bool:
+    with _conn() as c:
+        return c.execute("SELECT 1 FROM bos_alerts WHERE symbol=? AND tf=? AND bar_time=? AND type=?",
+                         (symbol, tf, bar_time, type_)).fetchone() is not None
+
+
+def bos_alert_insert(symbol: str, tf: str, bar_time: int, type_: str, sent_at: int) -> None:
+    with _conn() as c:
+        c.execute("INSERT OR IGNORE INTO bos_alerts VALUES (?,?,?,?,?)", (symbol, tf, bar_time, type_, sent_at))
 
 
 def pam_signal_exists(symbol: str, bar_time: str, side: str) -> bool:

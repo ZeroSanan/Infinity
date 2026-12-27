@@ -3823,6 +3823,69 @@ def _pam_signals_job() -> None:
             print(f"⚠️  PAM signals {symbol}: {exc}")
 
 
+# ── Break of structure (BOS) alerts ───────────────────────────────────────────
+_BOS_MAX_AGE_H = 6          # an older break (candle close → now) is never sent
+_BOS_BAR_H = {"4H": 4, "1D": 24}
+
+
+def _bos_timeframes() -> set:
+    """BOS_ALERT_TIMEFRAMES, default "4H,1D"; "off" (or empty) sends none."""
+    raw = os.getenv("BOS_ALERT_TIMEFRAMES", "4H,1D").upper()
+    return {t.strip() for t in raw.split(",")} & set(_BOS_BAR_H)
+
+
+def _format_bos(symbol: str, ev: dict, close: Optional[float], daily: Optional[str]) -> str:
+    """Plain-text Telegram message for one BOS. It reports structure, it is not an entry."""
+    up, tf = ev["type"] == "BOS_UP", ev["tf"]
+    coin = symbol[:-4] if symbol.endswith("USDT") else symbol
+    closed = datetime.fromtimestamp(ev["t"] / 1000 + _BOS_BAR_H[tf] * 3600, timezone.utc)
+    lines = [f"{'🟢' if up else '🔴'} {coin}: {'Daily' if tf == '1D' else '4H'} break of structure {'up' if up else 'down'}",
+             f"Closed {'at ' + _pam_fmt_price(close) + ', ' if close else ''}{'above' if up else 'below'} "
+             f"{_pam_fmt_price(ev['level'])} · {closed.strftime('%d %b %H:%M')} UTC"]
+    if tf == "4H":
+        trend = {"BULL": True, "BEAR": False}.get(daily or "")
+        lines.append("Daily trend: not clear, so no setup is allowed yet" if trend is None else
+                     f"Daily trend: {'up' if trend else 'down'} ({'same way' if trend == up else 'against this break'})")
+    lines += ["", "Not an entry. Wait for the pullback and a confirmation."]
+    return "\n".join(lines)
+
+
+def _bos_job() -> None:
+    """Every 4H close + 4 min: one message per new BOS on closed 4H / Daily candles, for the
+    five dashboard coins and every coin with an active price alert. A failed send is retried
+    by the next run while still fresh. With Telegram off the break is recorded, not sent."""
+    tfs = _bos_timeframes()
+    if not tfs:
+        return
+    enabled = _db.signal_config_get_all().get("telegram_enabled", True)
+    try:
+        extra = {c + "USDT" for c, _ in _db.price_alerts_active_keys()}
+    except Exception:
+        extra = set()
+    now = time.time()
+    for symbol in list(_SIGNAL_HISTORY_SYMBOLS) + sorted(extra - set(_SIGNAL_HISTORY_SYMBOLS)):
+        try:
+            d = _pam_chart(symbol)
+            if d.get("status") != "ok":
+                continue                       # new listing, futures-only coin or a failed fetch
+            c = d["chart"]
+            closes = {k[0]: k[4] for k in c["candles"]}
+            for ev in c["events"]:
+                if ev["type"] not in ("BOS_UP", "BOS_DN") or ev["tf"] not in tfs:
+                    continue
+                if now - (ev["t"] / 1000 + _BOS_BAR_H[ev["tf"]] * 3600) > _BOS_MAX_AGE_H * 3600:
+                    continue
+                if _db.bos_alert_exists(symbol, ev["tf"], ev["t"], ev["type"]):
+                    continue
+                close = closes.get(ev["t"] + (_BOS_BAR_H[ev["tf"]] - 4) * 3_600_000)     # last 4H candle of the bar
+                if enabled and not send_telegram_message(_format_bos(symbol, ev, close, c.get("daily_state")),
+                                                         parse_mode=None):
+                    continue
+                _db.bos_alert_insert(symbol, ev["tf"], ev["t"], ev["type"], int(now * 1000))
+        except Exception as exc:
+            print(f"⚠️  BOS alerts {symbol}: {exc}")
+
+
 _LTF_ALERT_MAX_AGE_H = 2    # a 15m confirmation older than this is never sent
 
 
@@ -4543,6 +4606,7 @@ _signal_scheduler.add_job(_pam_signals_job, "cron", hour="*/4", minute=2, id="pa
 _signal_scheduler.add_job(_pam_ltf_job, "cron", minute="1,16,31,46", id="pam_ltf",
                           max_instances=1, coalesce=True)
 _signal_scheduler.add_job(_sr_refresh_job, "cron", hour="*/4", minute=3, id="sr_levels")
+_signal_scheduler.add_job(_bos_job, "cron", hour="*/4", minute=4, id="bos_alerts", max_instances=1, coalesce=True)
 _signal_scheduler.add_job(_paper_job, "cron", second=5, id="paper", max_instances=1, coalesce=True)
 _signal_scheduler.add_job(_sr_refresh_job, "date", id="sr_levels_boot",
                           run_date=datetime.now(timezone.utc) + timedelta(seconds=90))

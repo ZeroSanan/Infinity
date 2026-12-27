@@ -846,6 +846,7 @@ Caches are per-symbol dicts of `{"data": …, "ts": …}` checked against `time.
 | `mover_outcomes` | Every 30 min | Fill due 1h/4h/24h/3d/7d outcomes, ≤ 100 per run (§13B.3) |
 | `check_levels` | Every 60 s | Price alerts (§13): one batched price call per market in use (spot / futures), 1m windows for wick detection, then the check. Nothing active → no requests |
 | `pam_signals` | Cron, 00:02 / 04:02 / … UTC (2 min after each 4H close) | For the five coins: run PAM and send each new SIGNAL to Telegram once (§11.3) |
+| `bos_alerts` | Cron, 00:04 / 04:04 / … UTC (4 min after each 4H close) | One Telegram message per new break of structure (BOS, not CHoCH) on closed 4H and Daily candles, for the five coins and every coin with an active price alert that trades on spot. Sent breaks are kept in the `bos_alerts` table; one older than 6 h is never sent |
 | `pam_ltf` | Cron, minute 1 / 16 / 31 / 46 (1 min after each 15m close) | For the five coins: 15m confirmation of any side at a 4H entry area; send each new CONFIRMED entry once (§11.3) |
 | `sr_levels` | Cron, 00:03 / 04:03 / … UTC (3 min after each 4H close) | Recompute automatic S/R (in memory) for the five dashboard coins and every coin with an active price alert (§12) |
 | `sr_levels_boot` | Once, 90 s after start | The same refresh, so levels exist before the first 4H close |
@@ -1551,6 +1552,7 @@ The dashboard installs on an iPhone as a home-screen app — no App Store, no Xc
 | `FRED_API_KEY` | Recommended | Fed Funds, 10Y yield, CPI. Free. Without it those three cards fall back to manual entry. |
 | `TWELVE_DATA_API_KEY` | Recommended | DXY and VIX. Free tier. Without it, or when the plan does not include the symbol, both fall back to manual entry. |
 | `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` | For alerts | Alert delivery for the Tiered Signal System (§5), price alerts (§13), PAM signals and 15m confirmations (§11.3). Chat ID accepts a comma-separated list. |
+| `BOS_ALERT_TIMEFRAMES` | No | Timeframes that send a BOS message: `4H,1D` (default), one of them, or `off`. |
 | `PRICE_ALERT_DEFAULT_PCT` | No | Default band around a price-alert target. Default 1.0. |
 | `FINNHUB_API_KEY` | No | Earnings dates in the Upcoming events list (§13A.7). Without it, earnings are left out. |
 | `MOVER_THRESHOLD_PCT` | No | Minimum \|24h change\| for a mover event, live and backfill. Default 25. |
