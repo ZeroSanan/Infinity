@@ -3,15 +3,19 @@ import SwiftUI
 struct MoversView: View {
     @EnvironmentObject private var session: SessionModel
     @Environment(\.scenePhase) private var phase
-    @AppStorage("market") private var market = "spot"
+    @AppStorage("market") private var chosenMarket = "spot"
     @AppStorage("universe") private var universe = "crypto"
     @State private var falling = false
     @State private var data: MoversResponse?
     @State private var setups: [String: SetupRead] = [:]
     @State private var bases: [String] = []
+    @State private var names: [String: String] = [:]
     @State private var error: String?
     @State private var search = ""
     @State private var selected: CoinRef?
+
+    /// Binance lists the stocks on spot only.
+    private var market: String { universe == "stocks" ? "spot" : chosenMarket }
 
     var body: some View {
         NavigationSplitView {
@@ -24,7 +28,7 @@ struct MoversView: View {
                     ToolbarItem(placement: .topBarTrailing) { AccountButton() }
                 }
                 .navigationBarTitleDisplayMode(.inline)
-                .searchable(text: $search, prompt: "Find any coin")
+                .searchable(text: $search, prompt: "Find any coin or stock")
         } detail: {
             NavigationStack {
                 if let selected { CoinView(coin: selected).id(selected) }
@@ -38,8 +42,10 @@ struct MoversView: View {
                 try? await Task.sleep(for: .seconds(60))
             }
         }
-        .task(id: market) { bases = (try? await API.bases(market: market)) ?? [] }
-        .onChange(of: market) { reset() }
+        .task(id: market) {
+            if let r = try? await API.bases(market: market) { (bases, names) = (r.all, r.names) }
+        }
+        .onChange(of: chosenMarket) { reset() }
         .onChange(of: universe) { reset() }
         #if DEBUG
         .task { if Demo.on && UIDevice.current.userInterfaceIdiom == .pad { selected = CoinRef(symbol: "BTCUSDT", market: "spot") } }
@@ -54,7 +60,7 @@ struct MoversView: View {
     private var matches: [String] {
         let q = search.trimmingCharacters(in: .whitespaces).uppercased()
         guard !q.isEmpty else { return [] }
-        let hits = bases.filter { $0.contains(q) }
+        let hits = bases.filter { $0.contains(q) || (names[$0]?.uppercased().contains(q) ?? false) }
         return Array(hits.sorted { ($0 == q ? 0 : $0.hasPrefix(q) ? 1 : 2, $0) < ($1 == q ? 0 : $1.hasPrefix(q) ? 1 : 2, $1) }.prefix(40))
     }
 
@@ -62,10 +68,15 @@ struct MoversView: View {
         List(selection: $selected) {
             if !search.isEmpty {
                 ForEach(matches, id: \.self) { b in
-                    NavigationLink(value: CoinRef(symbol: b + "USDT", market: market)) { Text(b).font(.body.weight(.semibold)) }
+                    NavigationLink(value: CoinRef(symbol: b + "USDT", market: market)) {
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Text(b).font(.body.weight(.semibold))
+                            if let n = names[b] { Text(n).font(.caption).foregroundStyle(Ink.dim) }
+                        }
+                    }
                         .listRowBackground(Ink.bg)
                 }
-                if matches.isEmpty { Text("No \(market) coin matches “\(search)”.").foregroundStyle(Ink.dim).listRowBackground(Ink.bg) }
+                if matches.isEmpty { Text("Nothing on \(market) matches “\(search)”.").foregroundStyle(Ink.dim).listRowBackground(Ink.bg) }
             } else {
                 if universe == "crypto" {
                     Picker("Direction", selection: $falling) {
@@ -97,14 +108,16 @@ struct MoversView: View {
 
     private var filterMenu: some View {
         Menu {
-            Picker("Market", selection: $market) {
-                Text("Spot").tag("spot")
-                Text("Futures").tag("futures")
+            if universe != "stocks" {
+                Picker("Market", selection: $chosenMarket) {
+                    Text("Spot").tag("spot")
+                    Text("Futures").tag("futures")
+                }
             }
             Picker("Show", selection: $universe) {
                 Text("All crypto").tag("crypto")
                 Text("Top 25 coins").tag("top")
-                Text("Stocks and gold").tag("stocks")
+                Text("Stocks").tag("stocks")
             }
         } label: {
             Label("Filter", systemImage: "line.3.horizontal.decrease").labelStyle(.iconOnly)
@@ -138,10 +151,13 @@ struct MoverRow: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(mover.base).font(.body.weight(.semibold))
+                    Text(mover.name ?? mover.base).font(.body.weight(.semibold)).lineLimit(1)
                     Text(Fmt.volume(mover.quoteVolume)).font(.caption).foregroundStyle(Ink.dim)
                 }
-                if let setup { setup.view } else if let n = mover.name { Text(n).font(.caption).foregroundStyle(Ink.dim).lineLimit(1) }
+                HStack(spacing: 6) {
+                    if mover.name != nil { Text(mover.base).font(.caption).foregroundStyle(Ink.dim) }
+                    if let setup { setup.view }
+                }
             }
             Spacer(minLength: 4)
             if let p = mover.rangePos { RangeTrack(pos: p) }

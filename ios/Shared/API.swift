@@ -148,7 +148,9 @@ enum API {
     // MARK: Endpoints
 
     static func movers(market: String, universe: String) async throws -> MoversResponse {
-        let r: MoversResponse = try await get("/api/movers", ["market": market, "universe": universe])
+        var q = ["market": market, "universe": universe]
+        if universe == "stocks" { q["min_vol"] = "0" }      // every stock, however quiet (nights, weekends)
+        let r: MoversResponse = try await get("/api/movers", q)
         if r.status != "ok" { throw APIError.message(r.message ?? "Movers are unavailable right now.") }
         return r
     }
@@ -167,9 +169,10 @@ enum API {
         return r.quotes ?? [:]
     }
 
-    static func bases(market: String) async throws -> [String] {
+    /// Every coin that can be opened, and the company names of the stocks among them.
+    static func bases(market: String) async throws -> (all: [String], names: [String: String]) {
         let r: QuotesResponse = try await get("/api/movers/quotes", ["market": market])
-        return r.bases ?? []
+        return (r.bases ?? [], r.names ?? [:])
     }
 
     static func alerts() async throws -> [PriceAlert] {

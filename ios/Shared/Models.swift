@@ -32,6 +32,7 @@ struct QuotesResponse: Decodable {
     var status: String
     var message: String?
     var bases: [String]?
+    var names: [String: String]?
     var quotes: [String: Quote]?
 }
 
