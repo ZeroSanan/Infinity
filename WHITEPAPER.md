@@ -898,6 +898,7 @@ Client intervals mirror server TTLs so a poll generally lands on fresh data rath
 | `/api/movers/events` | GET | Latest mover events with their outcomes; same filters + `limit` (≤ 200) |
 | `/api/movers/pam` | GET | PAM setup chips: `?market=spot\|futures&symbols=AAAUSDT,BBBUSDT` (≤ 50) → `{symbol: {status, daily_state, bull, bear, lead}}`. 400 on a bad market, no symbols or > 50 (§13A.5) |
 | `/api/movers/pam/<symbol>` | GET | Movers detail panel: `chart_data()` for 120 4H bars, the coin's `manual_levels` (its active alert targets) and a Mover Events `history` block; `?market=spot\|futures&change_pct=…` (§13A.5) |
+| `/api/pam/<symbol>/liquidity` | GET | Where the money sits, chart context only (`core/liquidity.py`): volume by price over 20 days of closed 1h candles (each candle's volume spread evenly over its range, so an estimate) with the busiest price and the 70 % value area, and likely stop areas: 4H / Daily swing highs above and lows below price that nothing has traded through since. `?market=`; cached 15 min. Feeds no layer, setup, score or alert |
 
 ### History, state and configuration
 | Route | Method | Description |
