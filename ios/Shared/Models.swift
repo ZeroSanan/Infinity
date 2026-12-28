@@ -191,3 +191,26 @@ struct SignalRow: Decodable, Identifiable {
     var id: String { symbol + barTime + side }
     var ticker: String { symbol.hasSuffix("USDT") ? String(symbol.dropLast(4)) : symbol }
 }
+
+/// Volume by price (20 days, an estimate from 1h candles) and likely stop areas.
+struct Liquidity: Decodable {
+    struct Profile: Decodable {
+        var low: Double
+        var step: Double
+        var volumes: [Double]
+        var poc: Double
+        var valueLow: Double
+        var valueHigh: Double
+    }
+    struct Stops: Decodable, Identifiable {
+        var side: String        // above, below
+        var price: Double
+        var swings: Int
+        var daily: Bool
+        var distancePct: Double
+        var id: String { "\(side)\(price)" }
+    }
+    var status: String
+    var profile: Profile?
+    var stops: [Stops]?
+}

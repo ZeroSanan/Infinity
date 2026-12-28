@@ -163,6 +163,10 @@ enum API {
         try await get("/api/movers/pam/\(symbol)", ["market": market])
     }
 
+    static func liquidity(_ symbol: String, market: String) async throws -> Liquidity {
+        try await get("/api/pam/\(symbol)/liquidity", ["market": market])
+    }
+
     static func quotes(_ symbols: [String], market: String) async throws -> [String: QuotesResponse.Quote] {
         let r: QuotesResponse = try await get("/api/movers/quotes", ["market": market, "symbols": symbols.joined(separator: ",")])
         if r.status != "ok" { throw APIError.message(r.message ?? "Prices are unavailable right now.") }

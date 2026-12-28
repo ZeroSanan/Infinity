@@ -13,6 +13,8 @@ struct PriceChart: View {
     var bars: Int
     var lines: [Line]
     var area: Plan.Area?
+    var profile: Liquidity.Profile? = nil
+    var stops: [Liquidity.Stops] = []
     @Binding var picked: Double?
 
     private let axis: CGFloat = 62
@@ -74,6 +76,17 @@ struct PriceChart: View {
             ctx.draw(Text(Fmt.price(p)).font(.caption2).foregroundColor(Ink.dim), at: CGPoint(x: plotW + 6, y: gy), anchor: .leading)
         }
 
+        // Volume by price: bars from the left edge, the busiest price brighter
+        if let v = profile, let most = v.volumes.max(), most > 0 {
+            for (i, q) in v.volumes.enumerated() where q > 0 {
+                let from = v.low + Double(i) * v.step
+                let top = y(from + v.step), h = max(1, y(from) - top - 1)
+                let busiest = v.poc >= from && v.poc < from + v.step
+                plot.fill(Path(CGRect(x: 0, y: top, width: plotW * 0.30 * CGFloat(q / most), height: h)),
+                          with: .color(.white.opacity(busiest ? 0.34 : 0.12)))
+            }
+        }
+
         for z in chart.zones where z.tf == "4H" {
             let x0 = max(0, x(z.t)), top = y(z.hi)
             let r = CGRect(x: x0, y: top, width: max(0, plotW - x0), height: max(2, y(z.lo) - top))
@@ -108,6 +121,15 @@ struct PriceChart: View {
             let d = Date(timeIntervalSince1970: cs[i].t / 1000)
             ctx.draw(Text(d.formatted(.dateTime.day().month(.abbreviated))).font(.caption2).foregroundColor(Ink.dim),
                      at: CGPoint(x: (CGFloat(i) + 0.5) * step, y: plotH + foot / 2 + 2))
+        }
+
+        // Likely stop areas: short dotted lines beyond which stops tend to sit
+        for s in stops where s.price > lo && s.price < hi {
+            let sy = y(s.price)
+            plot.stroke(Path { $0.move(to: CGPoint(x: plotW * 0.40, y: sy)); $0.addLine(to: CGPoint(x: plotW, y: sy)) },
+                        with: .color(.white.opacity(0.75)), style: StrokeStyle(lineWidth: s.daily ? 2 : 1, dash: [1, 4], dashPhase: 0))
+            plot.draw(Text("Stops").font(.system(size: 10)).foregroundColor(.white.opacity(0.85)),
+                      at: CGPoint(x: plotW * 0.40 - 4, y: sy), anchor: .trailing)
         }
 
         // Lines, then their tags pushed apart so they never cover each other

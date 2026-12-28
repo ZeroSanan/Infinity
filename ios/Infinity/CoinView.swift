@@ -7,6 +7,9 @@ struct CoinView: View {
     var coin: CoinRef
     var openTicket: TradeSide?      // demo screenshots only
 
+    @AppStorage("chart.volume") private var showVolume = true
+    @AppStorage("chart.stops") private var showStops = true
+    @State private var liquidity: Liquidity?
     @State private var tradingView = false
     @State private var news = false
     @State private var trades: [PaperTrade] = []
@@ -31,6 +34,7 @@ struct CoinView: View {
                     if let p = plan(side, chart) { PlanCard(side: side, plan: p) }
                     paperButtons(chart)
                     trends(chart)
+                    if let l = liquidity { MoneyCard(liquidity: l, volume: $showVolume, stops: $showStops) }
                 } else if let error {
                     StateView(title: "The chart didn't load", detail: error) { Task { await load() } }
                 } else if let data, data.status != "ok" {
@@ -133,7 +137,8 @@ struct CoinView: View {
 
     @ViewBuilder private func chartBlock(_ chart: ChartData) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            PriceChart(chart: chart, bars: bars, lines: lines(chart), area: plan(side, chart)?.area, picked: $picked)
+            PriceChart(chart: chart, bars: bars, lines: lines(chart), area: plan(side, chart)?.area,
+                       profile: showVolume ? liquidity?.profile : nil, stops: showStops ? liquidity?.stops ?? [] : [], picked: $picked)
                 .frame(height: width == .regular ? 460 : 320)
             if let p = picked {
                 HStack {
@@ -243,6 +248,7 @@ struct CoinView: View {
     private func load(first: Bool = false) async {
         async let q = try? API.quotes([coin.symbol], market: coin.market)
         async let a = try? API.alerts()
+        async let lq = try? API.liquidity(coin.symbol, market: coin.market)
         async let pt = try? API.paperTrades(["status": "open,pending", "live": "0", "symbol": coin.symbol])
         do {
             let r = try await API.coin(coin.symbol, market: coin.market)
@@ -252,6 +258,7 @@ struct CoinView: View {
             if let c = r.chart, !sides(c).contains(side) { side = defaultSide(c) }
         } catch { if let t = session.text(for: error), data == nil { self.error = t } }
         if let new = await q?[coin.symbol] { quote = new }
+        if let new = await lq, new.status == "ok" { liquidity = new }
         if let list = await pt { trades = list.filter { $0.symbol == coin.symbol && $0.market == coin.market && $0.isActive } }
         if first, let s = openTicket, let c = data?.chart { ticket = draftTicket(s, c) }
         if let list = await a {
@@ -314,5 +321,54 @@ struct PlanCard: View {
     private func sentence(_ s: String?) -> String? {
         guard let s, !s.isEmpty else { return nil }
         return s.prefix(1).uppercased() + s.dropFirst() + (s.hasSuffix(".") ? "" : ".")
+    }
+}
+
+/// The same figures as on the chart, in words, with a switch for each.
+struct MoneyCard: View {
+    var liquidity: Liquidity
+    @Binding var volume: Bool
+    @Binding var stops: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Where the money sits").font(.headline)
+            if let p = liquidity.profile {
+                Toggle(isOn: $volume) { title("Volume by price", "The last 20 days, estimated from 1h candles") }
+                row("Most traded price", Fmt.price(p.poc))
+                row("70% of trading", "\(Fmt.price(p.valueLow)) – \(Fmt.price(p.valueHigh))")
+            }
+            if let s = liquidity.stops {
+                if liquidity.profile != nil { Divider().overlay(Ink.line) }
+                Toggle(isOn: $stops) { title("Likely stop areas", "Highs and lows price hasn't traded through since") }
+                if s.isEmpty { Text("None within 20% of price.").font(.subheadline).foregroundStyle(Ink.dim) }
+                ForEach(s.filter { $0.side == "above" }.reversed()) { stop($0) }
+                ForEach(s.filter { $0.side == "below" }) { stop($0) }
+            }
+            Text("Context only, not a reason to enter. Real stop orders aren't public.").font(.caption).foregroundStyle(Ink.dim)
+        }
+        .tint(Ink.up)
+        .padding(16).background(Ink.panel, in: RoundedRectangle(cornerRadius: 16))
+    }
+
+    private func title(_ t: String, _ d: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(t).font(.subheadline.weight(.semibold))
+            Text(d).font(.caption).foregroundStyle(Ink.dim)
+        }
+    }
+
+    private func stop(_ s: Liquidity.Stops) -> some View {
+        row("\(s.side == "above" ? "Above" : "Below") \(Fmt.price(s.price))\(s.daily ? ", Daily" : "")\(s.swings > 1 ? ", \(s.swings) swings" : "")",
+            Fmt.pct(s.distancePct, 1))
+    }
+
+    private func row(_ k: String, _ v: String) -> some View {
+        HStack {
+            Text(k).foregroundStyle(Ink.dim)
+            Spacer()
+            Text(v).fontWeight(.semibold).monospacedDigit()
+        }
+        .font(.subheadline)
     }
 }
