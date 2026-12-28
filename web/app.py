@@ -1520,6 +1520,48 @@ def api_pam(symbol):
     return jsonify(_get_pam_data(symbol))
 
 
+# ── Where the money sits: volume by price and likely stop areas (core/liquidity.py) ──
+# Chart context only: it feeds no layer, setup, score or alert.
+_liq_cache: dict = {}      # (market, symbol) -> {"data", "ts"}
+_LIQ_TTL = 900
+_LIQ_HOURS = 480           # 20 days of 1h candles, the same span as the chart
+
+
+def _liquidity(symbol: str, market: str = "spot") -> dict:
+    sym = _pam_symbol(symbol)
+    if sym is None:
+        return {"status": "error", "message": "invalid symbol"}
+    if market not in _PAM_MARKETS:
+        return {"status": "error", "message": "market must be spot or futures"}
+    key, now = (market, sym), time.time()
+    hit = _liq_cache.get(key)
+    if hit and now - hit["ts"] < _LIQ_TTL:
+        return hit["data"]
+    try:
+        import requests
+        from core import liquidity
+        resp = requests.get(_PAM_MARKETS[market], params={"symbol": sym, "interval": "1h", "limit": _LIQ_HOURS + 1}, timeout=8)
+        resp.raise_for_status()
+        rows = [[int(k[0]), *(float(k[i]) for i in (1, 2, 3, 4, 7))] for k in resp.json() if int(k[6]) <= now * 1000]
+        frame = _pam_frame(sym, market)["df"]          # None for a new listing: the profile still works
+        data = _pam_jsonable({"status": "ok", "symbol": sym, "market": market, "days": round(len(rows) / 24, 1),
+                              "profile": liquidity.volume_profile(rows),
+                              "stops": liquidity.stop_areas(frame) if frame is not None else []})
+    except Exception as exc:
+        return {"status": "error", "symbol": sym, "market": market, "message": str(exc)}
+    if len(_liq_cache) >= _PAM_CACHE_MAX:
+        for k in [k for k, v in list(_liq_cache.items()) if now - v["ts"] >= _LIQ_TTL]:
+            _liq_cache.pop(k, None)
+    _liq_cache[key] = {"data": data, "ts": now}
+    return data
+
+
+@app.route("/api/pam/<symbol>/liquidity")
+def api_pam_liquidity(symbol):
+    """GET /api/pam/<symbol>/liquidity?market=spot|futures: volume by price and untouched swing highs / lows."""
+    return jsonify(_liquidity(symbol, _pam_market_arg()))
+
+
 # ── PAM 15m confirmation entry (spec §13) ─────────────────────────────────────
 # Only a side that is ARMED or NO_TRADE on 4H (price at an entry area) needs 15m
 # candles, so they are fetched only then: one request per coin per 15m close.
