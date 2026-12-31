@@ -10,6 +10,7 @@ struct SignalsView: View {
     @State private var breaks: [StructureBreak]?
     @State private var breaksAt = Date.distantPast
     @State private var allBreaks = false
+    @State private var h4: [String: String] = [:]
 
     /// The coins the server watches for Price Action signals.
     private let coins = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "ZECUSDT", "XAUTUSDT"]
@@ -60,7 +61,10 @@ struct SignalsView: View {
             HStack {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(ref.ticker).font(.body.weight(.semibold))
-                    Text("Daily: \(trendText(s?.dailyState).lowercased())").font(.caption).foregroundStyle(Ink.dim)
+                    HStack(spacing: 14) {
+                        mini("Daily", Trend(s?.dailyState))
+                        mini("4H", Trend(h4[symbol]))
+                    }
                 }
                 Spacer()
                 VStack(alignment: .trailing, spacing: 3) {
@@ -71,6 +75,16 @@ struct SignalsView: View {
             .padding(.vertical, 5)
         }
         .listRowBackground(Ink.bg).listRowSeparatorTint(Ink.line)
+    }
+
+    @ViewBuilder private func mini(_ name: String, _ t: Trend?) -> some View {
+        if let t {
+            HStack(spacing: 5) {
+                Text(name).font(.caption).foregroundStyle(Ink.dim)
+                TrendGlyph(trend: t, width: 1.6).frame(width: 30, height: 18)
+            }
+            .accessibilityElement().accessibilityLabel("\(name) trend: \(t.title)")
+        }
     }
 
     @ViewBuilder private var breakRows: some View {
@@ -113,16 +127,17 @@ struct SignalsView: View {
         let symbols = coins + Array(Set(alerts).subtracting(coins).sorted().prefix(15))
         var out: [StructureBreak] = []
         var answered = 0
-        await withTaskGroup(of: [StructureBreak]?.self) { g in
+        await withTaskGroup(of: (String, String?, [StructureBreak])?.self) { g in
             for s in symbols {
                 g.addTask {
                     guard let r = try? await API.coin(s, market: "spot"), let c = r.chart else { return nil }
-                    return (c.events ?? []).compactMap { StructureBreak(symbol: s, event: $0) }
+                    return (s, c.h4State, (c.events ?? []).compactMap { StructureBreak(symbol: s, event: $0) })
                 }
             }
             for await r in g {
                 if let r {
-                    out += r
+                    h4[r.0] = r.1
+                    out += r.2
                     answered += 1
                 }
             }

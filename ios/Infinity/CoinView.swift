@@ -29,11 +29,11 @@ struct CoinView: View {
                 header
                 tradingViewButtons
                 if let chart = data?.chart {
+                    TrendPanel(daily: Trend(chart.dailyState), h4: Trend(chart.h4State))
                     chartBlock(chart)
                     sidePicker(chart)
                     if let p = plan(side, chart) { PlanCard(side: side, plan: p) }
                     paperButtons(chart)
-                    trends(chart)
                     if let l = liquidity { MoneyCard(liquidity: l, volume: $showVolume, stops: $showStops) }
                 } else if let error {
                     StateView(title: "The chart didn't load", detail: error) { Task { await load() } }
@@ -168,21 +168,6 @@ struct CoinView: View {
             ForEach(sides(chart)) { Text($0.title).tag($0) }
         }
         .pickerStyle(.segmented)
-    }
-
-    private func trends(_ chart: ChartData) -> some View {
-        HStack(spacing: 24) {
-            fact("Daily trend", trendText(chart.dailyState))
-            fact("4H trend", trendText(chart.h4State))
-            Spacer()
-        }
-    }
-
-    private func fact(_ k: String, _ v: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(k).font(.caption).foregroundStyle(Ink.dim)
-            Text(v).font(.subheadline.weight(.semibold))
-        }
     }
 
     // MARK: Data
